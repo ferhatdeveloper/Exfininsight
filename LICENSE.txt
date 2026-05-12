@@ -1,0 +1,90 @@
+EXFIN INSIGHT - END USER LICENSE AGREEMENT (EULA)
+
+Copyright (c) 2024 EXFIN. All rights reserved.
+
+IMPORTANT - READ CAREFULLY: This End-User License Agreement ("EULA") is a legal 
+agreement between you (either an individual or a single entity) and EXFIN for the 
+EXFIN Insight software product identified above, which includes computer software 
+and may include associated media, printed materials, and "online" or electronic 
+documentation ("SOFTWARE PRODUCT").
+
+By installing, copying, or otherwise using the SOFTWARE PRODUCT, you agree to be 
+bound by the terms of this EULA. If you do not agree to the terms of this EULA, 
+do not install or use the SOFTWARE PRODUCT.
+
+1. GRANT OF LICENSE
+EXFIN grants you the following rights provided that you comply with all terms and 
+conditions of this EULA:
+
+   a. Installation and Use: You may install and use one copy of the SOFTWARE 
+      PRODUCT on a single computer.
+   
+   b. Enterprise License: For enterprise customers, the number of installations 
+      is determined by the purchased license agreement.
+
+2. DESCRIPTION OF OTHER RIGHTS AND LIMITATIONS
+
+   a. Limitations on Reverse Engineering, Decompilation, and Disassembly: You may 
+      not reverse engineer, decompile, or disassemble the SOFTWARE PRODUCT.
+   
+   b. No Rental/Commercial Hosting: You may not rent, lease, or lend the SOFTWARE 
+      PRODUCT. You may not offer the SOFTWARE PRODUCT for commercial hosting 
+      services.
+   
+   c. Support Services: EXFIN may provide you with support services related to 
+      the SOFTWARE PRODUCT ("Support Services").
+   
+   d. Software Transfer: You may permanently transfer all of your rights under 
+      this EULA only as part of a permanent sale or transfer, and only if the 
+      recipient agrees to the terms of this EULA.
+   
+   e. Termination: Without prejudice to any other rights, EXFIN may terminate 
+      this EULA if you fail to comply with the terms and conditions.
+
+3. COPYRIGHT
+All title and copyrights in and to the SOFTWARE PRODUCT (including but not limited 
+to any images, photographs, animations, video, audio, music, text, and "applets" 
+incorporated into the SOFTWARE PRODUCT) are owned by EXFIN.
+
+4. LIMITED WARRANTY
+EXFIN warrants that the SOFTWARE PRODUCT will perform substantially in accordance 
+with the accompanying written materials for a period of 90 days from the date of 
+receipt.
+
+5. CUSTOMER REMEDIES
+EXFIN's entire liability and your exclusive remedy shall be, at EXFIN's option, 
+either (a) return of the price paid, or (b) repair or replacement of the SOFTWARE 
+PRODUCT that does not meet EXFIN's Limited Warranty.
+
+6. NO OTHER WARRANTIES
+TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, EXFIN DISCLAIMS ALL OTHER 
+WARRANTIES, EITHER EXPRESS OR IMPLIED, INCLUDING, BUT NOT LIMITED TO, IMPLIED 
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE.
+
+7. LIMITATION OF LIABILITY
+IN NO EVENT SHALL EXFIN BE LIABLE FOR ANY SPECIAL, INCIDENTAL, INDIRECT, OR 
+CONSEQUENTIAL DAMAGES WHATSOEVER.
+
+8. PRIVACY AND DATA COLLECTION
+EXFIN Insight may collect anonymous usage statistics to improve the software. 
+No personally identifiable information is collected without explicit consent.
+
+9. UPDATES AND MODIFICATIONS
+EXFIN reserves the right to update or modify the SOFTWARE PRODUCT and this EULA 
+at any time. Updates may be automatically downloaded and installed.
+
+10. GOVERNING LAW
+This EULA is governed by the laws of Turkey, without regard to conflict of law 
+principles.
+
+---
+
+For enterprise licensing, volume discounts, or custom deployment options, 
+please contact: enterprise@exfin.com
+
+For technical support: support@exfin.com
+For sales inquiries: sales@exfin.com
+
+EXFIN Insight - Enterprise BI Platform
+Website: https://exfin.com
+Documentation: https://docs.exfin.com

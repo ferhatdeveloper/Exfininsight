@@ -1,0 +1,379 @@
+# EXFIN Insight - Multi-Tenant Configuration
+# Her tenant (firma) için ayrı database bağlantısı ve kullanıcı yönetimi
+
+tenants:
+  # ============================================================================
+  # LOGO ERP - Firma 001
+  # ============================================================================
+  - id: logo_firm001
+    name: ABC Ticaret Ltd. Şti.
+    erp_system: LOGO
+    status: active
+    created_at: 2025-01-15
+    
+    # Database connection
+    database:
+      host: 192.168.1.100
+      port: 1433
+      name: TIGER
+      driver: ODBC Driver 17 for SQL Server
+      firm_no: "001"
+      period: "2025"
+      
+      # Connection pool
+      pool_size: 5
+      max_overflow: 10
+      pool_timeout: 30
+    
+    # Credentials (production'da secrets manager kullanın!)
+    credentials:
+      username: logo_user
+      password: ${LOGO_FIRM001_PASSWORD}  # Environment variable
+    
+    # Users
+    users:
+      - email: admin@abc.com.tr
+        role: admin
+        first_name: Ahmet
+        last_name: Yılmaz
+        firm_no: "001"
+        
+      - email: muhasebe@abc.com.tr
+        role: accountant
+        first_name: Ayşe
+        last_name: Kaya
+        firm_no: "001"
+        
+      - email: satis@abc.com.tr
+        role: sales_manager
+        first_name: Mehmet
+        last_name: Demir
+        firm_no: "001"
+    
+    # Features
+    features:
+      ai_chat: true
+      sql_lab: true
+      scheduled_reports: true
+      api_access: true
+    
+    # Limits
+    limits:
+      max_users: 50
+      max_dashboards: 100
+      max_sql_queries_per_day: 10000
+      data_retention_days: 365
+  
+  # ============================================================================
+  # LOGO ERP - Firma 002
+  # ============================================================================
+  - id: logo_firm002
+    name: XYZ Sanayi A.Ş.
+    erp_system: LOGO
+    status: active
+    created_at: 2025-01-18
+    
+    database:
+      host: 192.168.1.100
+      port: 1433
+      name: TIGER
+      driver: ODBC Driver 17 for SQL Server
+      firm_no: "002"
+      period: "2025"
+      pool_size: 5
+      max_overflow: 10
+      pool_timeout: 30
+    
+    credentials:
+      username: logo_user
+      password: ${LOGO_FIRM002_PASSWORD}
+    
+    users:
+      - email: admin@xyz.com.tr
+        role: admin
+        first_name: Can
+        last_name: Öztürk
+        firm_no: "002"
+    
+    features:
+      ai_chat: true
+      sql_lab: false  # SQL Lab kapalı
+      scheduled_reports: true
+      api_access: false
+    
+    limits:
+      max_users: 20
+      max_dashboards: 50
+      max_sql_queries_per_day: 5000
+      data_retention_days: 180
+  
+  # ============================================================================
+  # NEBIM V3 - Store 001
+  # ============================================================================
+  - id: nebim_store001
+    name: DEF Mağazacılık A.Ş.
+    erp_system: NEBIM
+    status: active
+    created_at: 2025-01-20
+    
+    database:
+      host: 192.168.1.200
+      port: 1433
+      name: NEBIM_V3
+      driver: ODBC Driver 17 for SQL Server
+      store_id: "001"
+      
+      pool_size: 10
+      max_overflow: 20
+      pool_timeout: 30
+    
+    credentials:
+      username: nebim_user
+      password: ${NEBIM_STORE001_PASSWORD}
+    
+    # Multi-location support
+    locations:
+      - id: store_merkez
+        name: Merkez Mağaza
+        store_id: "001"
+        city: İstanbul
+        
+      - id: store_avm
+        name: AVM Şubesi
+        store_id: "002"
+        city: Ankara
+        
+      - id: store_outlet
+        name: Outlet Mağaza
+        store_id: "003"
+        city: İzmir
+    
+    users:
+      - email: gm@def.com.tr
+        role: admin
+        first_name: Zeynep
+        last_name: Arslan
+        stores: ["001", "002", "003"]
+        
+      - email: store001@def.com.tr
+        role: store_manager
+        first_name: Fatma
+        last_name: Şahin
+        stores: ["001"]
+        
+      - email: store002@def.com.tr
+        role: store_manager
+        first_name: Ali
+        last_name: Çelik
+        stores: ["002"]
+    
+    features:
+      ai_chat: true
+      sql_lab: true
+      scheduled_reports: true
+      api_access: true
+      pos_integration: true
+      inventory_sync: true
+    
+    limits:
+      max_users: 100
+      max_dashboards: 200
+      max_sql_queries_per_day: 50000
+      data_retention_days: 730  # 2 yıl
+  
+  # ============================================================================
+  # NEBIM V3 - Store 002
+  # ============================================================================
+  - id: nebim_store002
+    name: GHI Perakende Ltd.
+    erp_system: NEBIM
+    status: trial  # Deneme sürümü
+    created_at: 2025-01-22
+    trial_ends_at: 2025-02-22  # 1 aylık deneme
+    
+    database:
+      host: 192.168.1.201
+      port: 1433
+      name: NEBIM_V3_TRIAL
+      driver: ODBC Driver 17 for SQL Server
+      store_id: "001"
+      pool_size: 3
+      max_overflow: 5
+      pool_timeout: 20
+    
+    credentials:
+      username: nebim_trial
+      password: ${NEBIM_STORE002_PASSWORD}
+    
+    users:
+      - email: trial@ghi.com.tr
+        role: admin
+        first_name: Deneme
+        last_name: Kullanıcı
+        stores: ["001"]
+    
+    features:
+      ai_chat: true  # Deneme süresince aktif
+      sql_lab: false
+      scheduled_reports: false
+      api_access: false
+      pos_integration: true
+      inventory_sync: false
+    
+    limits:
+      max_users: 5
+      max_dashboards: 10
+      max_sql_queries_per_day: 1000
+      data_retention_days: 30
+
+# ============================================================================
+# Global Tenant Settings
+# ============================================================================
+global_settings:
+  # Default role for new users
+  default_role: viewer
+  
+  # Session timeout (minutes)
+  session_timeout: 480  # 8 saat
+  
+  # Password policy
+  password_policy:
+    min_length: 8
+    require_uppercase: true
+    require_lowercase: true
+    require_numbers: true
+    require_special_chars: true
+    expiry_days: 90
+  
+  # Rate limiting
+  rate_limit:
+    sql_queries_per_minute: 60
+    api_requests_per_minute: 300
+    dashboard_loads_per_minute: 30
+  
+  # Data access logs
+  audit_log:
+    enabled: true
+    retention_days: 365
+    log_sql_queries: true
+    log_dashboard_views: true
+    log_data_exports: true
+  
+  # Backup
+  backup:
+    enabled: true
+    schedule: "0 2 * * *"  # Her gün saat 02:00
+    retention_days: 30
+    include_metadata: true
+    include_cache: false
+
+# ============================================================================
+# User Roles & Permissions
+# ============================================================================
+roles:
+  admin:
+    description: Tam yetki sahibi yönetici
+    permissions:
+      - all_datasource_access
+      - all_database_access
+      - can_sql_json
+      - can_dashboard
+      - can_explore_json
+      - can_csv
+      - can_excel
+      - can_delete
+      - can_edit
+      - can_add_user
+      - can_view_audit_log
+  
+  accountant:
+    description: Muhasebe yetkilileri
+    permissions:
+      - datasource_access  # Sadece muhasebe datasource'ları
+      - can_sql_json
+      - can_dashboard
+      - can_explore_json
+      - can_csv
+      - can_excel
+  
+  sales_manager:
+    description: Satış yöneticileri
+    permissions:
+      - datasource_access  # Sadece satış datasource'ları
+      - can_dashboard
+      - can_explore_json
+      - can_csv
+  
+  store_manager:
+    description: Mağaza yöneticileri (NEBIM)
+    permissions:
+      - datasource_access  # Sadece kendi mağaza datasource'ları
+      - can_dashboard
+      - can_csv
+  
+  viewer:
+    description: Sadece görüntüleme yetkisi
+    permissions:
+      - can_dashboard  # Sadece dashboard görüntüleme
+
+# ============================================================================
+# Pricing Tiers (SaaS için)
+# ============================================================================
+pricing_tiers:
+  free:
+    name: Ücretsiz
+    price: 0
+    currency: TRY
+    features:
+      max_users: 3
+      max_dashboards: 5
+      ai_chat: false
+      sql_lab: false
+      data_retention_days: 30
+      support: community
+  
+  starter:
+    name: Başlangıç
+    price: 2500
+    currency: TRY
+    billing_period: monthly
+    features:
+      max_users: 10
+      max_dashboards: 25
+      ai_chat: true
+      sql_lab: true
+      data_retention_days: 180
+      support: email
+  
+  professional:
+    name: Profesyonel
+    price: 7500
+    currency: TRY
+    billing_period: monthly
+    features:
+      max_users: 50
+      max_dashboards: 100
+      ai_chat: true
+      sql_lab: true
+      scheduled_reports: true
+      api_access: true
+      data_retention_days: 365
+      support: priority
+  
+  enterprise:
+    name: Kurumsal
+    price: custom
+    currency: TRY
+    billing_period: yearly
+    features:
+      max_users: unlimited
+      max_dashboards: unlimited
+      ai_chat: true
+      sql_lab: true
+      scheduled_reports: true
+      api_access: true
+      data_retention_days: unlimited
+      support: dedicated
+      on_premise: true
+      white_label: true
+      sla: "99.9%"

@@ -1,0 +1,208 @@
+{
+  "appId": "com.exfin.insight",
+  "productName": "EXFIN Insight",
+  "copyright": "Copyright © 2024 EXFIN",
+  "directories": {
+    "output": "release",
+    "buildResources": "electron/build"
+  },
+  "files": [
+    "dist/**/*",
+    "electron/main.js",
+    "electron/preload.js",
+    "electron/icons/**/*",
+    "package.json"
+  ],
+  "extraMetadata": {
+    "main": "electron/main.js"
+  },
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64", "ia32"]
+      },
+      {
+        "target": "portable",
+        "arch": ["x64"]
+      },
+      {
+        "target": "msi",
+        "arch": ["x64"]
+      }
+    ],
+    "icon": "electron/icons/icon.ico",
+    "requestedExecutionLevel": "asInvoker",
+    "artifactName": "${productName}-${version}-${arch}-Setup.${ext}",
+    "publisherName": "EXFIN",
+    "verifyUpdateCodeSignature": false,
+    "rfc3161TimeStampServer": "http://timestamp.digicert.com",
+    "certificateSubjectName": "EXFIN"
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "EXFIN Insight",
+    "installerIcon": "electron/icons/icon.ico",
+    "uninstallerIcon": "electron/icons/icon.ico",
+    "installerHeaderIcon": "electron/icons/icon.ico",
+    "installerSidebar": "electron/build/installer-sidebar.bmp",
+    "uninstallerSidebar": "electron/build/installer-sidebar.bmp",
+    "license": "LICENSE.txt",
+    "language": "1055",
+    "displayLanguageSelector": true,
+    "runAfterFinish": true,
+    "menuCategory": true,
+    "include": "electron/build/installer.nsh",
+    "warningsAsErrors": false
+  },
+  "portable": {
+    "artifactName": "${productName}-${version}-${arch}-Portable.${ext}"
+  },
+  "msi": {
+    "oneClick": false,
+    "perMachine": true,
+    "runAfterFinish": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "artifactName": "${productName}-${version}-${arch}.${ext}"
+  },
+  "mac": {
+    "target": [
+      {
+        "target": "dmg",
+        "arch": ["x64", "arm64"]
+      },
+      {
+        "target": "zip",
+        "arch": ["x64", "arm64"]
+      }
+    ],
+    "icon": "electron/icons/icon.icns",
+    "category": "public.app-category.business",
+    "hardenedRuntime": true,
+    "gatekeeperAssess": false,
+    "entitlements": "electron/build/entitlements.mac.plist",
+    "entitlementsInherit": "electron/build/entitlements.mac.plist",
+    "type": "distribution",
+    "artifactName": "${productName}-${version}-${arch}.${ext}"
+  },
+  "dmg": {
+    "title": "${productName} ${version}",
+    "icon": "electron/icons/icon.icns",
+    "background": "electron/build/dmg-background.png",
+    "contents": [
+      {
+        "x": 130,
+        "y": 220
+      },
+      {
+        "x": 410,
+        "y": 220,
+        "type": "link",
+        "path": "/Applications"
+      }
+    ],
+    "window": {
+      "width": 540,
+      "height": 380
+    },
+    "artifactName": "${productName}-${version}-${arch}.${ext}"
+  },
+  "linux": {
+    "target": [
+      {
+        "target": "AppImage",
+        "arch": ["x64", "arm64"]
+      },
+      {
+        "target": "deb",
+        "arch": ["x64", "arm64"]
+      },
+      {
+        "target": "rpm",
+        "arch": ["x64", "arm64"]
+      },
+      {
+        "target": "snap",
+        "arch": ["x64"]
+      }
+    ],
+    "icon": "electron/icons/",
+    "category": "Office",
+    "synopsis": "Enterprise BI Platform for LOGO ERP & NEBIM V3",
+    "description": "Apache Superset based enterprise ERP AI BI platform with 190+ reports for LOGO ERP and NEBIM V3 systems.",
+    "desktop": {
+      "Name": "EXFIN Insight",
+      "GenericName": "Business Intelligence",
+      "Comment": "Enterprise BI Platform",
+      "Keywords": "ERP;BI;Analytics;Reports;Dashboard;",
+      "Categories": "Office;Finance;Database;"
+    },
+    "artifactName": "${productName}-${version}-${arch}.${ext}"
+  },
+  "appImage": {
+    "license": "LICENSE.txt",
+    "artifactName": "${productName}-${version}-${arch}.${ext}"
+  },
+  "deb": {
+    "depends": [
+      "gconf2",
+      "gconf-service",
+      "libnotify4",
+      "libappindicator1",
+      "libxtst6",
+      "libnss3"
+    ],
+    "priority": "optional",
+    "afterInstall": "electron/build/after-install.sh",
+    "artifactName": "${productName}-${version}-${arch}.${ext}"
+  },
+  "rpm": {
+    "depends": [
+      "libXScrnSaver",
+      "libappindicator",
+      "libnotify"
+    ],
+    "fpm": [
+      "--rpm-rpmbuild-define=_build_id_links none"
+    ],
+    "afterInstall": "electron/build/after-install.sh",
+    "artifactName": "${productName}-${version}-${arch}.${ext}"
+  },
+  "snap": {
+    "confinement": "strict",
+    "grade": "stable",
+    "summary": "Enterprise BI Platform",
+    "plugs": [
+      "default",
+      "network",
+      "network-bind",
+      "home",
+      "removable-media",
+      "desktop",
+      "desktop-legacy"
+    ],
+    "artifactName": "${productName}-${version}-${arch}.${ext}"
+  },
+  "publish": [
+    {
+      "provider": "github",
+      "owner": "exfin",
+      "repo": "exfin-insight",
+      "releaseType": "release"
+    }
+  ],
+  "compression": "maximum",
+  "asar": true,
+  "asarUnpack": [
+    "**/node_modules/sharp/**/*",
+    "**/node_modules/@img/**/*"
+  ],
+  "protocols": {
+    "name": "EXFIN Insight",
+    "schemes": ["exfin", "exfin-insight"]
+  }
+}
