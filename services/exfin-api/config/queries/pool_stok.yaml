@@ -1,0 +1,132 @@
+# LOGO sorgu havuzu — Stok
+# Kaynak: ugurozpinar/Logo Tablo Açıklamaları (ITEMS, STLINE, STFICHE, STINVTOT)
+queries:
+  - id: logo-006
+    code: L_STOK_001
+    name: Stok Kartları Listesi
+    category: Stok Yönetimi
+    table_name: LG_ITEMS
+    description_tr: Malzeme / stok kartları
+    attribution: ugurozpinar/Logo LG_XXX_ITEMS
+    parameters: [firm_no]
+    sql_template: |
+      SELECT TOP 5000
+        CODE, NAME, SPECODE, SPECODE2, STGRPCODE,
+        UNITSETREF, VAT, PRODUCERCODE, GTIPCODE, ACTIVE, CARDTYPE
+      FROM LG_{FirmNo}_ITEMS WITH (NOLOCK)
+      WHERE CARDTYPE IN (1, 2, 3, 4, 10, 11, 12, 13)
+      ORDER BY CODE
+
+  - id: logo-007
+    code: L_STOK_002
+    name: Ambar Bazlı Stok Miktarları
+    category: Stok Yönetimi
+    table_name: LV_STINVTOT
+    description_tr: Ambar bazında eldeki miktar
+    parameters: [firm_no, period]
+    sql_template: |
+      SELECT
+        I.CODE AS STOK_KODU, I.NAME AS STOK_ADI,
+        W.NR AS AMBAR_NO, W.NAME AS AMBAR_ADI,
+        S.ONHAND AS ELDEKI_MIKTAR,
+        S.RESERVED AS REZERVE,
+        S.ONHAND - S.RESERVED AS KULLANILABILIR
+      FROM LV_{FirmNo}_{Period}_STINVTOT S WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON S.STOCKREF = I.LOGICALREF
+      INNER JOIN L_CAPIWHOUSE W WITH (NOLOCK)
+        ON S.INVENNO = W.NR AND W.FIRMNR = CAST('{FirmNo}' AS INT)
+      WHERE S.ONHAND > 0
+
+  - id: logo-008
+    code: L_STOK_003
+    name: Stok Giriş-Çıkış Hareketleri
+    category: Stok Yönetimi
+    table_name: LG_STLINE
+    description_tr: Detaylı stok hareketleri
+    attribution: ugurozpinar/Logo LG_XXX_XX_STLINE
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        ST.DATE_, I.CODE, I.NAME,
+        ST.TRCODE, ST.IOCODE,
+        CASE WHEN ST.IOCODE = 1 THEN ST.AMOUNT ELSE 0 END AS GIRIS,
+        CASE WHEN ST.IOCODE = 2 THEN ST.AMOUNT ELSE 0 END AS CIKIS,
+        ST.PRICE, ST.TOTAL, ST.LINEEXP
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON ST.STOCKREF = I.LOGICALREF
+      WHERE ST.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY ST.DATE_
+
+  - id: logo-009
+    code: L_STOK_004
+    name: Kritik Stok Seviyeleri
+    category: Stok Yönetimi
+    table_name: LV_STINVTOT
+    description_tr: Minimum seviyenin altındaki stoklar
+    parameters: [firm_no, period]
+    sql_template: |
+      SELECT
+        I.CODE, I.NAME,
+        S.ONHAND AS ELDEKI,
+        I.MINLEVEL AS MINIMUM_SEVIYE,
+        I.MINLEVEL - S.ONHAND AS EKSIK_MIKTAR
+      FROM LV_{FirmNo}_{Period}_STINVTOT S WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON S.STOCKREF = I.LOGICALREF
+      WHERE S.ONHAND < I.MINLEVEL AND I.MINLEVEL > 0
+
+  - id: logo-010
+    code: L_STOK_005
+    name: Stok Devir Hızı
+    category: Stok Yönetimi
+    subcategory: Analiz Raporları
+    table_name: LG_STLINE
+    description_tr: Stok devir hızı analizi (aynı SQL; yalnızca firma/dönem runtime)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        I.CODE, I.NAME,
+        SUM(CASE WHEN ST.IOCODE = 2 THEN ST.AMOUNT ELSE 0 END) AS TOPLAM_CIKIS,
+        AVG(S.ONHAND) AS ORTALAMA_STOK,
+        CASE WHEN AVG(S.ONHAND) > 0
+          THEN SUM(CASE WHEN ST.IOCODE = 2 THEN ST.AMOUNT ELSE 0 END) / AVG(S.ONHAND)
+          ELSE 0 END AS DEVIR_HIZI
+      FROM LG_{FirmNo}_ITEMS I WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+        ON I.LOGICALREF = ST.STOCKREF
+      LEFT JOIN LV_{FirmNo}_{Period}_STINVTOT S WITH (NOLOCK)
+        ON I.LOGICALREF = S.STOCKREF
+      WHERE ST.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY I.CODE, I.NAME
+
+  - id: logo-021
+    code: L_URETIM_001
+    name: Üretim Emirleri
+    category: Üretim
+    subcategory: Emir Raporları
+    table_name: LG_WORKORD
+    description_tr: Üretim emirleri listesi (aynı SQL; yalnızca firma/dönem runtime)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        WO.FICHENO, WO.DATE_, I.CODE, I.NAME,
+        WO.PLNAMOUNT, WO.ACTAMOUNT, WO.WOSTATUS
+      FROM LG_{FirmNo}_{Period}_WORKORD WO WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON WO.ITEMREF = I.LOGICALREF
+      WHERE WO.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY WO.DATE_ DESC
+
+  - id: logo-023
+    code: L_STOK_006
+    name: Stok Fişleri
+    category: Stok Yönetimi
+    table_name: LG_STFICHE
+    description_tr: Stok fiş başlıkları
+    attribution: ugurozpinar/Logo LG_XXX_XX_STFICHE
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        F.LOGICALREF, F.FICHENO, F.DATE_, F.TRCODE, F.IOCODE,
+        F.GENEXP1, F.SOURCEINDEX
+      FROM LG_{FirmNo}_{Period}_STFICHE F WITH (NOLOCK)
+      WHERE F.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY F.DATE_ DESC

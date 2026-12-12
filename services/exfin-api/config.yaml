@@ -1,0 +1,25 @@
+# Optional reference defaults (env / .env overrides).
+# Runtime: pydantic-settings — API_PORT | PORT | UVICORN_PORT (default 8000).
+
+api:
+  host: 0.0.0.0
+  # Change freely; map docker -p HOST:CONTAINER accordingly
+  port: 8000
+
+logo_rest:
+  base_url: ""
+  timeout_sec: 60
+
+logo_object:
+  # CRITICAL: false — pool run uses MSSQL only; Object never on /queries/*/run
+  enabled: false
+  progid: Logo.Object
+
+throttle:
+  max_concurrent_logo_calls: 3
+  query_cache_ttl_sec: 300
+
+cors:
+  origins:
+    - http://localhost:5173
+    - http://127.0.0.1:5173

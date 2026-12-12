@@ -1,0 +1,402 @@
+"""İlk kurulum / API setup — .env yazar, Object DLL yolunu alır."""
+
+from __future__ import annotations
+
+import logging
+import re
+from pathlib import Path
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+
+from app.config import Settings, get_settings
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/api/v1/setup", tags=["setup"])
+
+_BASE_DIR = Path(__file__).resolve().parent.parent.parent
+_ENV_PATH = _BASE_DIR / ".env"
+_SETUP_MARKER = _BASE_DIR / "data" / "setup.completed"
+
+# Keys the wizard may write (whitelist)
+_ENV_KEYS = (
+    "API_HOST",
+    "API_PORT",
+    "CORS_ORIGINS",
+    "AUTH_REQUIRED",
+    "JWT_SECRET",
+    "API_KEY",
+    "MSSQL_HOST",
+    "MSSQL_PORT",
+    "MSSQL_DATABASE",
+    "MSSQL_USER",
+    "MSSQL_PASSWORD",
+    "MSSQL_DRIVER",
+    "MSSQL_ENCRYPT",
+    "MSSQL_TRUST_SERVER_CERTIFICATE",
+    "LOGO_REST_BASE_URL",
+    "LOGO_REST_USERNAME",
+    "LOGO_REST_PASSWORD",
+    "LOGO_REST_API_KEY",
+    "LOGO_OBJECT_ENABLED",
+    "LOGO_OBJECT_PROGID",
+    "LOGO_OBJECT_DLL_PATH",
+    "LOGO_OBJECT_EXE_PATH",
+    "LOGO_OBJECT_MODE",
+    "LOGO_OBJECT_HTTP_URL",
+    "LOGO_OBJECT_HTTP_TOKEN",
+    "LOGO_OBJECT_FIRM_NO",
+    "LOGO_OBJECT_PERIOD",
+    "LOGO_OBJECT_USERNAME",
+    "LOGO_OBJECT_PASSWORD",
+    "LOGO_OBJECT_TIMEOUT_SEC",
+    "DEFAULT_FIRM_NO",
+    "DEFAULT_PERIOD",
+    "FIRM_NO",
+    "PERIOD",
+    "POSTGRES_URL",
+    "AUTH_AI_URL",
+    "ALLOW_ENV_CONNECTION_FALLBACK",
+    "SETUP_COMPLETED",
+)
+
+
+class SetupPayload(BaseModel):
+    # Server
+    api_host: str = "0.0.0.0"
+    api_port: int = 8000
+    cors_origins: str = (
+        "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5180,"
+        "http://127.0.0.1:5180"
+    )
+    auth_required: bool = False
+    jwt_secret: str = ""
+    api_key: str = ""
+
+    # MSSQL
+    mssql_host: str = ""
+    mssql_port: int = 1433
+    mssql_database: str = ""
+    mssql_user: str = ""
+    mssql_password: str = ""
+    mssql_driver: str = "ODBC Driver 17 for SQL Server"
+    mssql_encrypt: bool = False
+    mssql_trust_server_certificate: bool = True
+
+    # LOGO REST (optional)
+    logo_rest_base_url: str = ""
+    logo_rest_username: str = ""
+    logo_rest_password: str = ""
+    logo_rest_api_key: str = ""
+
+    # Logo Object
+    logo_object_enabled: bool = False
+    logo_object_progid: str = "Logo.Object"
+    logo_object_dll_path: str = ""
+    logo_object_exe_path: str = ""
+    logo_object_mode: str = "auto"
+    logo_object_http_url: str = ""
+    logo_object_http_token: str = ""
+    logo_object_firm_no: str = "001"
+    logo_object_period: str = "01"
+    logo_object_username: str = ""
+    logo_object_password: str = ""
+    logo_object_timeout_sec: float = 120.0
+
+    # Defaults
+    default_firm_no: str = "001"
+    default_period: str = "01"
+    postgres_url: str = ""
+    auth_ai_url: str = "http://localhost:3001/ai/nl-to-sql"
+    allow_env_connection_fallback: bool = True
+
+    mark_completed: bool = True
+
+
+class MssqlTestPayload(BaseModel):
+    host: str
+    port: int = 1433
+    database: str
+    username: str = ""
+    password: str = ""
+    driver: str = "ODBC Driver 17 for SQL Server"
+    encrypt: bool = False
+    trust_server_certificate: bool = True
+
+
+class ObjectPathCheck(BaseModel):
+    dll_path: str = ""
+    exe_path: str = ""
+
+
+def _bool_env(v: bool) -> str:
+    return "true" if v else "false"
+
+
+def _quote_env(value: str) -> str:
+    """Escape values that need quotes in .env."""
+    if value is None:
+        return ""
+    s = str(value)
+    if not s:
+        return ""
+    if any(c in s for c in (' ', '#', '"', "'", '\\', '\n', '=')):
+        escaped = s.replace("\\", "\\\\").replace('"', '\\"')
+        return f'"{escaped}"'
+    return s
+
+
+def _read_env_map(path: Path) -> dict[str, str]:
+    out: dict[str, str] = {}
+    if not path.is_file():
+        return out
+    for line in path.read_text(encoding="utf-8").splitlines():
+        raw = line.strip()
+        if not raw or raw.startswith("#"):
+            continue
+        if "=" not in raw:
+            continue
+        key, _, val = raw.partition("=")
+        key = key.strip()
+        val = val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+            val = val[1:-1]
+        out[key] = val
+    return out
+
+
+def _write_env_merged(updates: dict[str, str]) -> Path:
+    existing_lines: list[str] = []
+    if _ENV_PATH.is_file():
+        existing_lines = _ENV_PATH.read_text(encoding="utf-8").splitlines()
+    elif (_BASE_DIR / ".env.example").is_file():
+        existing_lines = (_BASE_DIR / ".env.example").read_text(encoding="utf-8").splitlines()
+
+    seen: set[str] = set()
+    new_lines: list[str] = []
+    key_re = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=")
+
+    for line in existing_lines:
+        m = key_re.match(line.strip()) if line.strip() and not line.strip().startswith("#") else None
+        if m:
+            key = m.group(1)
+            if key in updates:
+                new_lines.append(f"{key}={_quote_env(updates[key])}")
+                seen.add(key)
+                continue
+        new_lines.append(line)
+
+    for key, val in updates.items():
+        if key not in seen and key in _ENV_KEYS:
+            new_lines.append(f"{key}={_quote_env(val)}")
+
+    _ENV_PATH.parent.mkdir(parents=True, exist_ok=True)
+    _ENV_PATH.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+    return _ENV_PATH
+
+
+def _payload_to_env(p: SetupPayload, settings: Settings) -> dict[str, str]:
+    jwt = (p.jwt_secret or "").strip() or settings.jwt_secret
+    return {
+        "API_HOST": p.api_host,
+        "API_PORT": str(p.api_port),
+        "CORS_ORIGINS": p.cors_origins,
+        "AUTH_REQUIRED": _bool_env(p.auth_required),
+        "JWT_SECRET": jwt,
+        "API_KEY": p.api_key or "",
+        "MSSQL_HOST": p.mssql_host,
+        "MSSQL_PORT": str(p.mssql_port),
+        "MSSQL_DATABASE": p.mssql_database,
+        "MSSQL_USER": p.mssql_user,
+        "MSSQL_PASSWORD": p.mssql_password,
+        "MSSQL_DRIVER": p.mssql_driver,
+        "MSSQL_ENCRYPT": _bool_env(p.mssql_encrypt),
+        "MSSQL_TRUST_SERVER_CERTIFICATE": _bool_env(p.mssql_trust_server_certificate),
+        "LOGO_REST_BASE_URL": p.logo_rest_base_url,
+        "LOGO_REST_USERNAME": p.logo_rest_username,
+        "LOGO_REST_PASSWORD": p.logo_rest_password,
+        "LOGO_REST_API_KEY": p.logo_rest_api_key,
+        "LOGO_OBJECT_ENABLED": _bool_env(p.logo_object_enabled),
+        "LOGO_OBJECT_PROGID": p.logo_object_progid or "Logo.Object",
+        "LOGO_OBJECT_DLL_PATH": p.logo_object_dll_path,
+        "LOGO_OBJECT_EXE_PATH": p.logo_object_exe_path,
+        "LOGO_OBJECT_MODE": p.logo_object_mode or "auto",
+        "LOGO_OBJECT_HTTP_URL": p.logo_object_http_url,
+        "LOGO_OBJECT_HTTP_TOKEN": p.logo_object_http_token,
+        "LOGO_OBJECT_FIRM_NO": p.logo_object_firm_no or "001",
+        "LOGO_OBJECT_PERIOD": p.logo_object_period or "01",
+        "LOGO_OBJECT_USERNAME": p.logo_object_username,
+        "LOGO_OBJECT_PASSWORD": p.logo_object_password,
+        "LOGO_OBJECT_TIMEOUT_SEC": str(p.logo_object_timeout_sec),
+        "DEFAULT_FIRM_NO": p.default_firm_no or "001",
+        "DEFAULT_PERIOD": p.default_period or "01",
+        "FIRM_NO": p.default_firm_no or "001",
+        "PERIOD": p.default_period or "01",
+        "POSTGRES_URL": p.postgres_url,
+        "AUTH_AI_URL": p.auth_ai_url,
+        "ALLOW_ENV_CONNECTION_FALLBACK": _bool_env(p.allow_env_connection_fallback),
+        "SETUP_COMPLETED": "true" if p.mark_completed else "false",
+    }
+
+
+def _is_setup_completed(settings: Settings) -> bool:
+    if getattr(settings, "setup_completed", False):
+        return True
+    if _SETUP_MARKER.is_file():
+        return True
+    env = _read_env_map(_ENV_PATH)
+    if env.get("SETUP_COMPLETED", "").lower() in ("1", "true", "yes"):
+        return True
+    # Heuristic: already has MSSQL + decided object flag in .env
+    if env.get("MSSQL_HOST") and env.get("MSSQL_DATABASE") and "LOGO_OBJECT_ENABLED" in env:
+        return True
+    return False
+
+
+@router.get("/status")
+async def setup_status(settings: Settings = Depends(get_settings)):
+    env = _read_env_map(_ENV_PATH)
+    dll = env.get("LOGO_OBJECT_DLL_PATH") or getattr(settings, "logo_object_dll_path", "") or ""
+    exe = env.get("LOGO_OBJECT_EXE_PATH") or settings.logo_object_exe_path or ""
+    return {
+        "completed": _is_setup_completed(settings),
+        "env_file": str(_ENV_PATH),
+        "env_exists": _ENV_PATH.is_file(),
+        "mssql_configured": settings.mssql_configured,
+        "logo_object_enabled": settings.logo_object_enabled,
+        "logo_object_dll_path": dll,
+        "logo_object_exe_path": exe,
+        "logo_object_progid": settings.logo_object_progid,
+        "logo_object_dll_exists": bool(dll) and Path(dll).is_file(),
+        "logo_object_exe_exists": bool(exe) and Path(exe).is_file(),
+        "current": {
+            "api_host": settings.host,
+            "api_port": settings.port,
+            "mssql_host": settings.mssql_host,
+            "mssql_port": settings.mssql_port,
+            "mssql_database": settings.mssql_database,
+            "mssql_user": settings.mssql_user,
+            "mssql_driver": settings.mssql_driver,
+            "logo_rest_base_url": settings.logo_rest_base_url,
+            "logo_object_enabled": settings.logo_object_enabled,
+            "logo_object_progid": settings.logo_object_progid,
+            "logo_object_dll_path": dll,
+            "logo_object_exe_path": exe,
+            "logo_object_mode": settings.logo_object_mode,
+            "logo_object_firm_no": settings.logo_object_firm_no,
+            "logo_object_period": settings.logo_object_period,
+            "default_firm_no": settings.default_firm_no,
+            "default_period": settings.default_period,
+            "postgres_url": settings.pg_url,
+            "auth_ai_url": settings.auth_ai_url,
+        },
+    }
+
+
+@router.post("/apply")
+async def setup_apply(body: SetupPayload, settings: Settings = Depends(get_settings)):
+    if not body.mssql_host or not body.mssql_database:
+        raise HTTPException(status_code=400, detail="MSSQL host ve database zorunlu")
+
+    if body.logo_object_enabled:
+        dll = (body.logo_object_dll_path or "").strip()
+        exe = (body.logo_object_exe_path or "").strip()
+        mode = (body.logo_object_mode or "auto").lower()
+        if mode in ("auto", "com", "exe") and not dll and not exe and mode != "http":
+            if mode == "exe" and not exe:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Logo Object açık (exe): LOGO_OBJECT_EXE_PATH veya DLL yolu gerekli",
+                )
+            if mode in ("auto", "com") and not dll and not body.logo_object_progid:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Logo Object açık: Object DLL yolu veya ProgID gerekli",
+                )
+        if dll and not Path(dll).is_file():
+            raise HTTPException(
+                status_code=400,
+                detail=f"Object DLL bulunamadı: {dll}",
+            )
+        if exe and not Path(exe).is_file():
+            raise HTTPException(
+                status_code=400,
+                detail=f"Object EXE bulunamadı: {exe}",
+            )
+
+    updates = _payload_to_env(body, settings)
+    path = _write_env_merged(updates)
+
+    if body.mark_completed:
+        _SETUP_MARKER.parent.mkdir(parents=True, exist_ok=True)
+        _SETUP_MARKER.write_text("ok\n", encoding="utf-8")
+
+    get_settings.cache_clear()
+    new_settings = get_settings()
+    logger.info(
+        "Setup applied → %s | mssql=%s | object=%s dll=%s",
+        path,
+        new_settings.mssql_configured,
+        new_settings.logo_object_enabled,
+        updates.get("LOGO_OBJECT_DLL_PATH") or "-",
+    )
+
+    return {
+        "success": True,
+        "env_file": str(path),
+        "completed": body.mark_completed,
+        "restart_required": True,
+        "message": (
+            "Ayarlar .env dosyasına yazıldı. "
+            "EXFIN API sürecini yeniden başlatın ki Object DLL / MSSQL yüklensin."
+        ),
+        "status": await setup_status(new_settings),
+    }
+
+
+@router.post("/test-mssql")
+async def setup_test_mssql(body: MssqlTestPayload):
+    try:
+        import pyodbc  # type: ignore
+    except ImportError as e:
+        raise HTTPException(
+            status_code=501,
+            detail="pyodbc yüklü değil. pip install pyodbc",
+        ) from e
+
+    encrypt = "yes" if body.encrypt else "no"
+    trust = "yes" if body.trust_server_certificate else "no"
+    cs = (
+        f"DRIVER={{{body.driver}}};"
+        f"SERVER={body.host},{body.port};"
+        f"DATABASE={body.database};"
+        f"UID={body.username};"
+        f"PWD={body.password};"
+        f"Encrypt={encrypt};"
+        f"TrustServerCertificate={trust};"
+    )
+    try:
+        conn = pyodbc.connect(cs, timeout=8)
+        cur = conn.cursor()
+        cur.execute("SELECT 1")
+        cur.fetchone()
+        cur.close()
+        conn.close()
+        return {"success": True, "message": "MSSQL bağlantısı başarılı"}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"MSSQL test başarısız: {e}") from e
+
+
+@router.post("/check-object-paths")
+async def setup_check_object_paths(body: ObjectPathCheck):
+    dll = (body.dll_path or "").strip()
+    exe = (body.exe_path or "").strip()
+    return {
+        "dll_path": dll,
+        "dll_exists": bool(dll) and Path(dll).is_file(),
+        "exe_path": exe,
+        "exe_exists": bool(exe) and Path(exe).is_file(),
+        "hint": (
+            r"Örnek DLL: C:\Logo\Objects\LogoObjects.dll veya Unity Object DLL yolu"
+        ),
+    }

@@ -1,0 +1,57 @@
+{
+  "title": "LOGO schema / Object memory map (reporting-focused)",
+  "notes": [
+    "Primary reporting path = MSSQL LG_*/LV_* tables via query pool.",
+    "NetOpenX managers listed for optional Object admin path only (LOGO_OBJECT_ENABLED).",
+    "MimLOGO_GO binary string inventory did not yield clean LG_* table names; map prefers known Tiger/GO MSSQL tables + ZEUS SQL surface.",
+    "Do not enable Object for /queries/*/run."
+  ],
+  "mssql_tables": [
+    {"name": "LG_CLCARD", "module": "cari", "period": false},
+    {"name": "LG_CLFLINE", "module": "cari", "period": true},
+    {"name": "LG_CLFICHE", "module": "cari", "period": true},
+    {"name": "LG_ITEMS", "module": "stok", "period": false},
+    {"name": "LG_UNITSETL", "module": "stok", "period": false},
+    {"name": "LG_UNITBARCODE", "module": "stok", "period": false},
+    {"name": "LG_PRCLIST", "module": "fiyat", "period": false},
+    {"name": "LG_STFICHE", "module": "stok", "period": true},
+    {"name": "LG_STLINE", "module": "stok", "period": true},
+    {"name": "LV_STINVTOT", "module": "stok", "period": true},
+    {"name": "LG_INVOICE", "module": "fatura", "period": true},
+    {"name": "LG_ORFICHE", "module": "siparis", "period": true},
+    {"name": "LG_ORFLINE", "module": "siparis", "period": true},
+    {"name": "LG_SHIPINFO", "module": "cari", "period": false},
+    {"name": "LG_PAYPLANS", "module": "finans", "period": false},
+    {"name": "LG_SRVCARD", "module": "hizmet", "period": false},
+    {"name": "LG_SLSMAN", "module": "satis", "period": false},
+    {"name": "L_COUNTRY", "module": "sistem", "period": false},
+    {"name": "L_CAPIWHOUSE", "module": "stok", "period": false}
+  ],
+  "object_xml_roots": [
+    {"root": "SALES_INVOICES", "fixture": "fixtures/logo_object/SALES_INVOICES/", "mssql_hint": "LG_INVOICE + LG_STLINE"},
+    {"root": "DAT_LOCAL", "fixture": "fixtures/logo_object/DAT_LOCAL/", "mssql_hint": "LG_STFICHE + LG_STLINE"},
+    {"root": "STORAGE_TRANSFER", "fixture": "fixtures/logo_object/STORAGE_TRANSFER/", "mssql_hint": "LG_STFICHE + LG_STLINE"}
+  ],
+  "netopenx_managers": [
+    "ARPsManager",
+    "ARPTransactionsManager",
+    "ItemsManager",
+    "ItemSlipsManager",
+    "ItemTransactionsManager",
+    "GLAccountsManager",
+    "GLSlipsManager",
+    "SafeDepositsManager",
+    "CheckAndPNotesMainManager",
+    "ExRatesManager",
+    "QueryManager",
+    "EDocumentManager",
+    "CompaniesManager",
+    "PrintManager"
+  ],
+  "sources": [
+    "Eryaz ZeusSetupSqlScripts.json (LOGO Ids 2001–2011) — SQL surface only",
+    "ZEUS_LOGO_TRANSFER XML samples — structure fixtures",
+    "NetOpenX.Rest.Client.xml — manager inventory (Object optional)",
+    "LogoPlus .repx titles — report ideas only (no DevExpress reverse)"
+  ]
+}

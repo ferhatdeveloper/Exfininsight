@@ -1,0 +1,145 @@
+name: EXFIN API Setup Release
+
+# Veri sunucusu NSIS + WinForms kurulum paketi (RetailEX modeli)
+#
+# Tetikleme:
+#   git tag api-setup-v1.0.0 && git push origin api-setup-v1.0.0
+#   Actions → EXFIN API Setup Release → Run workflow
+#
+# Cikti:
+#   GitHub Release asset: EXFIN.InsightAPI-Setup-<version>.exe
+
+on:
+  push:
+    tags:
+      - 'api-setup-v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Semver (tag api-setup-vX.Y.Z). Bos = package/default 1.0.0'
+        required: false
+        default: '1.0.0'
+      create_release:
+        description: 'GitHub Release olustur / guncelle'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: exfin-api-setup-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows-nsis:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        shell: pwsh
+        run: |
+          $v = "${{ github.event.inputs.version }}"
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $ref = "${{ github.ref_name }}"
+            if ($ref -match '^api-setup-v(.+)$') { $v = $Matches[1] }
+          }
+          if ([string]::IsNullOrWhiteSpace($v)) { $v = "1.0.0" }
+          $v = $v.TrimStart('v')
+          echo "PACKAGE_VERSION=$v" >> $env:GITHUB_ENV
+          echo "RELEASE_TAG=api-setup-v$v" >> $env:GITHUB_ENV
+          echo "ASSET_NAME=EXFIN.InsightAPI-Setup-$v.exe" >> $env:GITHUB_ENV
+          Write-Host "version=$v tag=api-setup-v$v"
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Install NSIS (makensis)
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          $makensis = @(
+            "${env:ProgramFiles(x86)}\NSIS\makensis.exe",
+            "${env:ProgramFiles}\NSIS\makensis.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $makensis) { throw "makensis bulunamadi (choco nsis)" }
+          echo "MAKENSIS=$makensis" >> $env:GITHUB_ENV
+          & $makensis /VERSION
+
+      - name: Build NSIS + WinForms installer
+        shell: pwsh
+        run: |
+          Set-Location services\exfin-api\installer
+          .\build.ps1 -Version $env:PACKAGE_VERSION
+          $out = Join-Path (Get-Location) "output\$env:ASSET_NAME"
+          if (-not (Test-Path $out)) { throw "Cikti yok: $out" }
+          $item = Get-Item $out
+          Write-Host "Built: $($item.FullName) ($([math]::Round($item.Length/1MB,2)) MB)"
+          echo "INSTALLER_PATH=$($item.FullName)" >> $env:GITHUB_ENV
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: exfin-insight-api-setup-${{ env.PACKAGE_VERSION }}
+          path: ${{ env.INSTALLER_PATH }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Create / update GitHub Release
+        if: ${{ github.event_name == 'push' || github.event.inputs.create_release != 'false' }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:RELEASE_TAG
+          $asset = $env:INSTALLER_PATH
+          $title = "EXFIN Insight API Setup $env:PACKAGE_VERSION"
+          $notes = @"
+          ## EXFIN Insight API — veri sunucusu kurulumu
+
+          NSIS + WinForms (RetailEX modeli). **ERP / MSSQL sunucusuna** kurun.
+
+          ### Dosya
+          - ``$env:ASSET_NAME`` — yonetici olarak calistirin
+
+          ### Sonrasi
+          1. WinForms Setup: MSSQL + Object DLL yolu
+          2. Windows Service (ExfinApi)
+          3. BI istemci: ``VITE_EXFIN_API_URL=http://<sunucu-ip>:8000``
+
+          Health: ``http://127.0.0.1:8000/api/v1/health``
+          "@
+
+          $exists = gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Release exists: $tag — uploading asset"
+            gh release upload $tag $asset --clobber
+          } else {
+            Write-Host "Creating release: $tag"
+            gh release create $tag $asset --title $title --notes $notes
+          }
+
+          $url = gh release view $tag --json url -q .url
+          $assets = gh release view $tag --json assets -q ".assets[] | select(.name==\"$env:ASSET_NAME\") | .url"
+          Write-Host "Release: $url"
+          Write-Host "Asset page: $assets"
+          echo "RELEASE_URL=$url" >> $env:GITHUB_ENV
+
+      - name: Summary
+        shell: pwsh
+        run: |
+          @"
+          ## EXFIN API Setup
+
+          - **Version:** $($env:PACKAGE_VERSION)
+          - **Tag:** $($env:RELEASE_TAG)
+          - **Asset:** $($env:ASSET_NAME)
+          - **Release:** $($env:RELEASE_URL)
+
+          Download: https://github.com/${{ github.repository }}/releases/tag/$($env:RELEASE_TAG)
+          "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8

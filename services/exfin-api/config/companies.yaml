@@ -1,0 +1,7 @@
+# Örnek şirket listesi (MSSQL L_CAPIFIRM yoksa kullanılır)
+- id: 1
+  logo_nr: 1
+  code: "001"
+  name: "Demo Firma"
+  is_active: true
+  is_default: true

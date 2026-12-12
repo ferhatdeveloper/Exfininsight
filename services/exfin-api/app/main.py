@@ -1,0 +1,130 @@
+"""EXFIN API — FastAPI application entry (canonical Logo / EXFIN gateway)."""
+
+from __future__ import annotations
+
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app import __version__
+from app.clients.logo_rest import get_logo_client
+from app.config import get_settings
+from app.logging_config import setup_logging
+from app.realtime.poller import get_realtime_poller
+from app.routers import (
+    ai,
+    auth,
+    companies,
+    connections,
+    database,
+    health,
+    logo_object,
+    logo_rest,
+    metrics_router,
+    queries,
+    realtime,
+    schema,
+    setup,
+)
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings = get_settings()
+    setup_logging(settings.log_level)
+    logo = get_logo_client()
+    await logo.start()
+    poller = get_realtime_poller()
+    await poller.start()
+    logger.info(
+        "exfin-api v%s starting | mssql_env=%s | pg=%s | multi_firma=on | "
+        "logo_rest=%s | logo_object=%s | realtime=sse_cache | "
+        "poller=%s | local_mirror=off | port=%s",
+        __version__,
+        settings.mssql_configured,
+        bool(settings.pg_url),
+        bool(settings.logo_rest_base_url),
+        settings.logo_object_enabled,
+        settings.realtime_poller_enabled,
+        settings.api_port,
+    )
+    yield
+    await poller.stop()
+    await logo.stop()
+    logger.info("exfin-api stopped")
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    setup_logging(settings.log_level)
+
+    app = FastAPI(
+        title="EXFIN API",
+        description=(
+            "Canonical EXFIN / Logo gateway. Multi-firma: per-tenant MSSQL (+ optional "
+            "Logo) credentials via /api/v1/connections; resolve with X-Tenant-Code / "
+            "X-Firm-Code. Query pool + MSSQL (+ TTL cache) primary — Logo Object NOT on "
+            "pool run. Realtime = SSE + cache invalidation (no local ERP mirror)."
+        ),
+        version=__version__,
+        lifespan=lifespan,
+    )
+
+    origins = settings.cors_origin_list
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=origins if origins != ["*"] else ["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    app.include_router(health.router)
+    app.include_router(setup.router)
+    app.include_router(metrics_router.router)
+    app.include_router(auth.router)
+    app.include_router(connections.router)
+    app.include_router(database.router)
+    app.include_router(companies.router)
+    app.include_router(queries.router)
+    app.include_router(realtime.router)
+    app.include_router(logo_rest.router)
+    if hasattr(logo_rest, "alias_router"):
+        app.include_router(logo_rest.alias_router)
+    app.include_router(logo_object.router)
+    app.include_router(schema.router)
+    app.include_router(ai.router)
+
+    @app.get("/")
+    async def root():
+        return {
+            "service": "exfin-api",
+            "version": __version__,
+            "docs": "/docs",
+            "health": "/api/v1/health",
+            "setup": "/api/v1/setup/status",
+            "metrics": "/metrics",
+            "query_pool": "/api/v1/queries",
+            "connections": "/api/v1/connections",
+            "realtime": "/api/v1/realtime/events",
+            "realtime_mode": "sse_cache",
+            "local_mirror": False,
+            "pool_runtime": "mssql_only",
+            "multi_firma": True,
+            "logo_rest": "/api/v1/logo/rest",
+            "logo_object": "/api/v1/logo/object",
+            "logo_object_enabled": settings.logo_object_enabled,
+            "logo_object_on_pool_run": False,
+            "mssql_env_fallback": settings.mssql_configured,
+            "allow_env_connection_fallback": settings.allow_env_connection_fallback,
+            "port": settings.api_port,
+        }
+
+    return app
+
+
+app = create_app()

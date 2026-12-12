@@ -1,0 +1,448 @@
+# EXFIN Insight - AI Configuration
+# NL→SQL, Rapor Yorumlama ve AI Chat için yapılandırma
+
+# ============================================================================
+# AI Provider Selection
+# ============================================================================
+ai:
+  # Provider: openai | anthropic | local_llm | azure_openai
+  provider: openai
+  
+  # Fallback provider (primary başarısız olursa)
+  fallback_provider: local_llm
+  
+  # Provider öncelik sırası
+  provider_priority:
+    - openai
+    - local_llm
+
+# ============================================================================
+# OpenAI Configuration
+# ============================================================================
+openai:
+  # API Key (environment variable kullanın!)
+  api_key: ${OPENAI_API_KEY}
+  
+  # Model selection
+  model: gpt-4-turbo-preview
+  
+  # Alternative models for different tasks
+  models:
+    nl_to_sql: gpt-4-turbo-preview
+    report_analysis: gpt-4-turbo-preview
+    chat: gpt-3.5-turbo
+    embeddings: text-embedding-3-small
+  
+  # Parameters
+  temperature: 0.3  # Düşük = daha deterministik
+  max_tokens: 2000
+  top_p: 0.95
+  frequency_penalty: 0
+  presence_penalty: 0
+  
+  # Rate limiting
+  requests_per_minute: 60
+  tokens_per_minute: 90000
+  
+  # Timeout
+  timeout: 30  # seconds
+  
+  # Organization (optional)
+  organization: ${OPENAI_ORG_ID}
+
+# ============================================================================
+# Azure OpenAI Configuration (Alternative)
+# ============================================================================
+azure_openai:
+  enabled: false
+  api_key: ${AZURE_OPENAI_KEY}
+  endpoint: ${AZURE_OPENAI_ENDPOINT}
+  api_version: "2024-02-15-preview"
+  deployment_name: gpt-4-turbo
+  temperature: 0.3
+  max_tokens: 2000
+
+# ============================================================================
+# Anthropic Claude Configuration (Alternative)
+# ============================================================================
+anthropic:
+  enabled: false
+  api_key: ${ANTHROPIC_API_KEY}
+  model: claude-3-opus-20240229
+  max_tokens: 4096
+  temperature: 0.3
+
+# ============================================================================
+# Local LLM Configuration
+# ============================================================================
+local_llm:
+  enabled: true
+  
+  # LLM Server
+  host: localhost
+  port: 8000
+  protocol: http
+  
+  # Model path (for local deployment)
+  model_path: ./models/llama-2-7b-chat
+  model_name: llama-2-7b-chat
+  
+  # Alternative: Ollama
+  ollama:
+    enabled: true
+    base_url: http://localhost:11434
+    model: llama2:7b
+  
+  # Parameters
+  temperature: 0.3
+  max_tokens: 2000
+  context_length: 4096
+  
+  # GPU settings
+  gpu_layers: 35  # -1 for CPU only
+  threads: 8
+  
+  # Timeout
+  timeout: 60  # seconds
+
+# ============================================================================
+# NL→SQL Configuration
+# ============================================================================
+nl_to_sql:
+  enabled: true
+  
+  # Supported languages
+  languages:
+    - tr  # Türkçe
+    - ar  # Arapça
+    - en  # İngilizce
+    - ku-sorani  # Sorani
+  
+  # Default language
+  default_language: tr
+  
+  # Auto language detection
+  auto_detect_language: true
+  
+  # SQL Dialects
+  sql_dialects:
+    LOGO: mssql  # Microsoft SQL Server
+    NEBIM: mssql
+  
+  # Safety features
+  safety:
+    # Allowed SQL operations
+    allowed_operations:
+      - SELECT
+      - WITH  # CTE support
+    
+    # Blocked operations
+    blocked_operations:
+      - INSERT
+      - UPDATE
+      - DELETE
+      - DROP
+      - TRUNCATE
+      - ALTER
+      - CREATE
+      - EXEC
+      - EXECUTE
+    
+    # Blocked patterns (regex)
+    blocked_patterns:
+      - "xp_.*"  # Extended stored procedures
+      - "sp_.*"  # System stored procedures
+      - "INFORMATION_SCHEMA"
+      - "sys\\..*"
+      - "master\\..*"
+    
+    # Max query complexity
+    max_joins: 10
+    max_subqueries: 5
+    max_result_rows: 100000
+  
+  # Query optimization
+  optimization:
+    auto_add_limits: true
+    default_limit: 1000
+    max_limit: 100000
+    
+    auto_add_indexes_hint: false
+    force_query_timeout: 300  # seconds
+  
+  # Prompt engineering
+  prompts:
+    system_prompt_path: ./ai/prompts/nl-to-sql/turkish-prompts.md
+    
+    # Few-shot examples
+    use_few_shot: true
+    max_examples: 5
+    
+    # Schema injection
+    include_schema: true
+    include_sample_data: false
+  
+  # Response format
+  response:
+    include_sql: true
+    include_explanation: true
+    include_confidence_score: true
+    include_suggested_viz: true  # Önerilen grafik tipi
+
+# ============================================================================
+# Report Analysis Configuration
+# ============================================================================
+report_analysis:
+  enabled: true
+  
+  # Analysis types
+  analysis_types:
+    - trend_analysis
+    - anomaly_detection
+    - comparison
+    - forecasting
+    - summary
+  
+  # Insights
+  insights:
+    min_confidence: 0.7
+    max_insights: 10
+    
+    include_recommendations: true
+    include_sector_benchmarks: false  # Gelecek özellik
+  
+  # Visualization recommendations
+  viz_recommendations:
+    enabled: true
+    chart_types:
+      - bar
+      - line
+      - pie
+      - area
+      - scatter
+      - table
+  
+  # Natural language generation
+  nlg:
+    style: professional  # professional | casual | technical
+    length: medium  # short | medium | long
+    language: auto  # auto | tr | en | ar | ku
+
+# ============================================================================
+# AI Chat Configuration
+# ============================================================================
+chat:
+  enabled: true
+  
+  # Conversation settings
+  conversation:
+    max_history: 20  # Son 20 mesaj
+    context_window: 4096
+    
+    save_history: true
+    history_retention_days: 90
+  
+  # Personality
+  personality:
+    name: EXFIN Assistant
+    role: ERP & BI Uzmanı
+    tone: professional_friendly
+    language: tr
+  
+  # Quick responses
+  quick_questions:
+    enabled: true
+    categories:
+      - Satış Raporları
+      - Stok Yönetimi
+      - Cari Hesap
+      - Finans
+  
+  # Streaming
+  streaming:
+    enabled: true
+    chunk_size: 10  # tokens
+
+# ============================================================================
+# Embeddings & Vector Search
+# ============================================================================
+embeddings:
+  enabled: true
+  
+  # Provider
+  provider: openai  # openai | local | sentence_transformers
+  
+  # OpenAI embeddings
+  model: text-embedding-3-small
+  dimensions: 1536
+  
+  # Local embeddings (alternative)
+  local_model: all-MiniLM-L6-v2
+  
+  # Vector database
+  vector_db:
+    type: faiss  # faiss | chromadb | pinecone
+    path: ./data/embeddings
+    
+    # Index settings
+    index_type: IVF
+    n_clusters: 100
+  
+  # Use cases
+  use_cases:
+    - semantic_report_search
+    - similar_queries
+    - documentation_search
+
+# ============================================================================
+# Prompt Templates
+# ============================================================================
+prompt_templates:
+  nl_to_sql:
+    turkish: ./ai/prompts/nl-to-sql/turkish-prompts.md
+    arabic: ./ai/prompts/nl-to-sql/arabic-prompts.md
+    english: ./ai/prompts/nl-to-sql/english-prompts.md
+    sorani: ./ai/prompts/nl-to-sql/sorani-prompts.md
+  
+  report_analysis:
+    path: ./ai/prompts/report-analysis/
+  
+  chat:
+    path: ./ai/prompts/chat/
+
+# ============================================================================
+# Logging & Monitoring
+# ============================================================================
+logging:
+  enabled: true
+  level: INFO  # DEBUG | INFO | WARNING | ERROR
+  
+  # Log all AI requests
+  log_requests: true
+  log_responses: true
+  
+  # Log file
+  log_path: ./logs/ai.log
+  
+  # Metrics
+  metrics:
+    enabled: true
+    
+    track:
+      - request_count
+      - response_time
+      - token_usage
+      - error_rate
+      - user_satisfaction
+
+# ============================================================================
+# Cost Management
+# ============================================================================
+cost_management:
+  enabled: true
+  
+  # Budget limits (USD per month)
+  budget:
+    monthly_limit: 500
+    
+    alerts:
+      - threshold: 0.5  # 50%
+        action: email
+      - threshold: 0.8  # 80%
+        action: email_admin
+      - threshold: 0.95  # 95%
+        action: throttle
+  
+  # Per-user limits
+  user_limits:
+    free_tier_requests_per_day: 10
+    paid_tier_requests_per_day: 1000
+    admin_requests_per_day: unlimited
+  
+  # Cost tracking
+  tracking:
+    granularity: daily
+    retention_days: 365
+    
+    breakdown_by:
+      - user
+      - tenant
+      - feature
+      - model
+
+# ============================================================================
+# Fine-tuning & Custom Models
+# ============================================================================
+fine_tuning:
+  enabled: false  # Gelecek özellik
+  
+  # Training data
+  training_data_path: ./ai/training/
+  
+  # Models
+  custom_models:
+    nl_to_sql_logo:
+      base_model: gpt-3.5-turbo
+      fine_tuned_model_id: ${LOGO_FINETUNED_MODEL}
+      
+    nl_to_sql_nebim:
+      base_model: gpt-3.5-turbo
+      fine_tuned_model_id: ${NEBIM_FINETUNED_MODEL}
+
+# ============================================================================
+# Experimental Features
+# ============================================================================
+experimental:
+  # Multi-modal (görsel analiz)
+  multimodal:
+    enabled: false
+    model: gpt-4-vision-preview
+  
+  # Code interpreter
+  code_interpreter:
+    enabled: false
+    sandbox: docker
+  
+  # Function calling
+  function_calling:
+    enabled: true
+    functions:
+      - get_report_data
+      - execute_sql
+      - export_to_excel
+      - send_email
+
+# ============================================================================
+# Compliance & Privacy
+# ============================================================================
+compliance:
+  # GDPR/KVKK compliance
+  gdpr_compliant: true
+  
+  # Data retention
+  data_retention:
+    chat_history_days: 90
+    query_logs_days: 365
+    embeddings_days: 365
+  
+  # PII detection
+  pii_detection:
+    enabled: true
+    auto_redact: true
+    
+    patterns:
+      - email
+      - phone
+      - ssn  # TC Kimlik No
+      - credit_card
+  
+  # Data encryption
+  encryption:
+    at_rest: true
+    in_transit: true
+    algorithm: AES-256
+
+print("✅ AI Configuration Loaded")
+print(f"🤖 Provider: {ai['provider']}")
+print(f"🌐 Languages: {', '.join(nl_to_sql['languages'])}")
+print(f"💰 Monthly Budget: ${cost_management['budget']['monthly_limit']}")

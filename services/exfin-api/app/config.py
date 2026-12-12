@@ -1,0 +1,303 @@
+"""Ayarlar: .env + isteğe bağlı config.yaml."""
+
+from __future__ import annotations
+
+import json
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, Optional
+
+import yaml
+from pydantic import AliasChoices, Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_BASE_DIR = Path(__file__).resolve().parent.parent
+_CONFIG_YAML = _BASE_DIR / "config" / "config.yaml"
+_ROOT_CONFIG_YAML = _BASE_DIR / "config.yaml"
+
+
+def _load_yaml_defaults() -> dict[str, Any]:
+    for path in (_CONFIG_YAML, _ROOT_CONFIG_YAML):
+        if not path.is_file():
+            continue
+        try:
+            with path.open("r", encoding="utf-8") as f:
+                data = yaml.safe_load(f) or {}
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            continue
+    return {}
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=str(_BASE_DIR / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+        populate_by_name=True,
+    )
+
+    # Server — PORT / API_PORT / UVICORN_PORT (varsayılan 8000; ops’ta serbest)
+    host: str = Field(
+        default="0.0.0.0",
+        validation_alias=AliasChoices("API_HOST", "HOST", "UVICORN_HOST"),
+    )
+    port: int = Field(
+        default=8000,
+        validation_alias=AliasChoices("API_PORT", "PORT", "UVICORN_PORT"),
+    )
+    log_level: str = "INFO"
+    log_dir: str = str(_BASE_DIR / "logs")
+    cors_origins: str = "http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173"
+    auth_required: bool = False
+    rate_limit_per_minute: int = 120
+    max_concurrent_logo_calls: int = 3
+    query_cache_ttl_sec: int = 300
+
+    # Realtime: SSE + cache invalidation (no local ERP/SQLite mirror)
+    realtime_heartbeat_sec: int = 15
+    realtime_poller_enabled: bool = False
+    realtime_poller_interval_sec: int = 60
+    realtime_poller_max_concurrent: int = 1
+    # Comma-separated pool query ids (empty = poller no-op even if enabled)
+    realtime_poller_query_ids: str = ""
+    # Comma-separated tenant codes (required when poller enabled; never scan all)
+    realtime_poller_tenants: str = ""
+
+    # JWT / API key (auth gateway ile aynı JWT_SECRET kullanılabilir)
+    jwt_secret: str = "exfin-dev-jwt-secret-change-me-in-production-32chars"
+    jwt_algorithm: str = "HS256"
+    api_key: str = ""
+
+    # Default firm / period
+    default_firm_no: str = "001"
+    default_period: str = "01"
+    firm_no: str = "001"
+    period: str = "01"
+    tenant_firm_map: str = (
+        '{"DEMO":{"firm_no":"001","period":"01"},'
+        '"ACME":{"firm_no":"002","period":"01"}}'
+    )
+
+    # MSSQL (birincil yol — Logo Object / LOGO REST gerekmez)
+    mssql_host: str = ""
+    mssql_port: int = 1433
+    mssql_database: str = ""
+    mssql_user: str = ""
+    mssql_password: str = ""
+    mssql_driver: str = "ODBC Driver 17 for SQL Server"
+    mssql_encrypt: bool = False
+    mssql_trust_server_certificate: bool = True
+    mssql_query_timeout_sec: int = 60
+    mssql_max_rows: int = 5000
+
+    # Postgres (katalog + logo_connections multi-firma)
+    postgres_url: str = ""
+    database_url: str = ""  # alias for postgres_url
+
+    # Per-tenant connection encryption / local store (Postgres yoksa)
+    credentials_encryption_key: str = ""
+    connections_store_path: str = ""  # default: data/firm_connections.json
+    # true: kayıtlı bağlantı yoksa global MSSQL_* kullan (dev); prod'da false önerilir
+    allow_env_connection_fallback: bool = True
+
+    # Local query catalog fallback
+    queries_dir: str = str(_BASE_DIR / "config" / "queries")
+    companies_yaml: str = str(_BASE_DIR / "config" / "companies.yaml")
+
+    # Optional LOGO REST upstream (nadiren; MSSQL tercih edilir)
+    logo_rest_base_url: str = ""
+    logo_rest_username: str = ""
+    logo_rest_password: str = ""
+    logo_rest_api_key: str = ""
+    logo_rest_timeout_sec: float = 30.0
+
+    # İlk kurulum tamamlandı mı? (UI setup wizard)
+    setup_completed: bool = False
+
+    # Logo Object — varsayılan KAPALI (eski ENABLE_OBJECT_DESIGNER alias)
+    logo_object_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("LOGO_OBJECT_ENABLED", "ENABLE_OBJECT_DESIGNER"),
+    )
+    logo_object_dll_path: str = Field(
+        default="",
+        validation_alias=AliasChoices("LOGO_OBJECT_DLL_PATH", "OBJECT_DLL_PATH"),
+    )
+    logo_object_exe_path: str = ""
+    logo_object_progid: str = "Logo.Object"
+    logo_object_mode: str = Field(
+        default="auto",
+        validation_alias=AliasChoices("LOGO_OBJECT_MODE", "OBJECT_DESIGNER_MODE"),
+    )  # auto | com | exe | stub | http
+    logo_object_timeout_sec: float = 120.0
+    logo_object_username: str = ""
+    logo_object_password: str = ""
+    logo_object_firm_no: str = "001"
+    logo_object_period: str = "01"
+    logo_object_http_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("LOGO_OBJECT_HTTP_URL", "OBJECT_DESIGNER_HTTP_URL"),
+    )
+    logo_object_http_token: str = Field(
+        default="",
+        validation_alias=AliasChoices(
+            "LOGO_OBJECT_HTTP_TOKEN", "OBJECT_DESIGNER_HTTP_TOKEN"
+        ),
+    )
+
+    # Optional NL→SQL proxy
+    auth_ai_url: str = "http://localhost:3001/ai/nl-to-sql"
+    nl2sql_enabled: bool = True
+
+    # Windows service metadata
+    service_name: str = "ExfinApi"
+    service_display_name: str = "EXFIN Insight API"
+    service_description: str = (
+        "EXFIN Insight FastAPI — LOGO MSSQL / opsiyonel Logo Object"
+    )
+
+    @field_validator(
+        "logo_rest_base_url",
+        "postgres_url",
+        "database_url",
+        "auth_ai_url",
+        "logo_object_http_url",
+        mode="before",
+    )
+    @classmethod
+    def strip_slash(cls, v: Any) -> Any:
+        if isinstance(v, str):
+            return v.rstrip("/")
+        return v
+
+    @property
+    def api_host(self) -> str:
+        return self.host
+
+    @property
+    def api_port(self) -> int:
+        return self.port
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        if not self.cors_origins or self.cors_origins.strip() == "*":
+            return ["*"]
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def realtime_poller_query_id_list(self) -> list[str]:
+        raw = (self.realtime_poller_query_ids or "").strip()
+        if not raw:
+            return []
+        return [p.strip() for p in raw.split(",") if p.strip()]
+
+    @property
+    def realtime_poller_tenant_list(self) -> list[str]:
+        raw = (self.realtime_poller_tenants or "").strip()
+        if not raw:
+            return []
+        return [p.strip().upper() for p in raw.split(",") if p.strip()]
+
+    @property
+    def logo_rest_configured(self) -> bool:
+        return bool(self.logo_rest_base_url)
+
+    @property
+    def mssql_configured(self) -> bool:
+        return bool(self.mssql_host and self.mssql_database)
+
+    @property
+    def pg_url(self) -> str:
+        return self.postgres_url or self.database_url or ""
+
+    def firm_map(self) -> dict[str, dict[str, str]]:
+        raw = (self.tenant_firm_map or "").strip()
+        if not raw:
+            return {}
+        try:
+            data = json.loads(raw)
+            if not isinstance(data, dict):
+                return {}
+            out: dict[str, dict[str, str]] = {}
+            for code, cfg in data.items():
+                if isinstance(cfg, dict):
+                    out[str(code).upper()] = {
+                        "firm_no": str(cfg.get("firm_no") or self.default_firm_no),
+                        "period": str(cfg.get("period") or self.default_period),
+                        "mssql_database": str(cfg.get("mssql_database") or ""),
+                        "mssql_host": str(cfg.get("mssql_host") or ""),
+                    }
+            return out
+        except json.JSONDecodeError:
+            return {}
+
+    def resolve_tenant(self, firm_code: Optional[str] = None) -> dict[str, str]:
+        code = (firm_code or "").strip().upper()
+        mapping = self.firm_map()
+        if code and code in mapping:
+            return {"firm_code": code, **mapping[code]}
+        return {
+            "firm_code": code or "DEFAULT",
+            "firm_no": self.firm_no or self.default_firm_no,
+            "period": self.period or self.default_period,
+            "mssql_database": "",
+            "mssql_host": "",
+        }
+
+    def mssql_odbc_string(
+        self,
+        *,
+        host: Optional[str] = None,
+        database: Optional[str] = None,
+        port: Optional[int] = None,
+        user: Optional[str] = None,
+        password: Optional[str] = None,
+        driver: Optional[str] = None,
+        encrypt: Optional[bool] = None,
+        trust_server_certificate: Optional[bool] = None,
+    ) -> str:
+        h = host or self.mssql_host
+        db = database or self.mssql_database
+        p = port if port is not None else self.mssql_port
+        uid = user if user is not None else self.mssql_user
+        pwd = password if password is not None else self.mssql_password
+        drv = driver or self.mssql_driver
+        enc = self.mssql_encrypt if encrypt is None else encrypt
+        trust = (
+            self.mssql_trust_server_certificate
+            if trust_server_certificate is None
+            else trust_server_certificate
+        )
+        encrypt_s = "yes" if enc else "no"
+        trust_s = "yes" if trust else "no"
+        return (
+            f"DRIVER={{{drv}}};"
+            f"SERVER={h},{p};"
+            f"DATABASE={db};"
+            f"UID={uid};"
+            f"PWD={pwd};"
+            f"Encrypt={encrypt_s};"
+            f"TrustServerCertificate={trust_s};"
+        )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Önce config.yaml varsayılanları (boş olmayan), sonra .env / ortam ezer."""
+    yaml_defaults = _load_yaml_defaults()
+    flat: dict[str, Any] = {}
+    for key, val in yaml_defaults.items():
+        if isinstance(val, dict) and key in {"mssql", "logo_object"}:
+            prefix = "mssql_" if key == "mssql" else "logo_object_"
+            for k2, v2 in val.items():
+                if v2 is None or v2 == "":
+                    continue
+                flat[f"{prefix}{k2}"] = v2
+        elif val is not None and val != "":
+            flat[key] = val
+    # Init kwargs pydantic-settings'te env'den ÖNCE gelir; bu yüzden
+    # yalnızca dolu yaml alanları geçirilir — .env gerçek sırları taşır.
+    return Settings(**flat) if flat else Settings()

@@ -1,0 +1,238 @@
+# EXFIN Insight API (`services/exfin-api`)
+
+FastAPI servisi: LOGO ERP sorgularını **sorgu havuzu + MSSQL** ile yürütür.
+
+## Dağıtım modeli (önemli)
+
+| Parça | Nerede | Ne |
+|--------|--------|-----|
+| **`ExfinApiSetup.exe`** | **Veri sunucusu** (MSSQL / LOGO Object’in olduğu Windows) | Kurulum sihirbazı: MSSQL, **Object DLL yolu**, port, Windows Service |
+| **EXFIN API (runtime)** | Aynı veri sunucusu | `:8000` — BI istemcileri buraya bağlanır |
+| **BI UI / Electron** | Kullanıcı PC / ofis | Sadece `VITE_EXFIN_API_URL=http://<sunucu-ip>:8000` |
+
+```text
+[ BI istemci ]  --HTTP-->  [ ExfinApi @ ERP sunucu ]  -->  MSSQL / Object DLL
+```
+
+### Veri sunucusuna kurulum (NSIS + WinForms — RetailEX modeli)
+
+```powershell
+# Build (Windows: .NET 8 SDK + NSIS)
+cd services\exfin-api\installer
+.\build.ps1
+# → output\EXFIN.InsightAPI-Setup-1.0.0.exe
+
+# ERP / MSSQL sunucusunda yönetici olarak çalıştır
+# NSIS dosyaları kurar → WinForms Setup açılır (MSSQL + Object DLL + Service)
+```
+
+Detay: [`installer/README.md`](installer/README.md)
+
+Yedek (Python Tkinter / PyInstaller): `scripts\server_setup_wizard.py` · `scripts\build-setup-exe.ps1`  
+Servis yalnızca: `installer\install-service.ps1` veya `scripts\install-windows-service.ps1`
+
+## Multi-firma (SaaS)
+
+Her firma (`tenant_code`) kendi MSSQL ve (opsiyonel) Logo kullanıcı/şifresine sahiptir.
+Kimlik bilgileri **API ile kaydedilir**; sabit tek firma `.env` yolu yalnızca tek-tenant/dev yedeğidir.
+
+| Method | Path | Açıklama |
+|--------|------|----------|
+| POST | `/api/v1/connections` | Firma bağlantısı oluştur / güncelle |
+| GET | `/api/v1/connections` | Liste (şifreler `***`) |
+| PATCH/DELETE | `/api/v1/connections/{id}` | Güncelle / sil |
+| PUT | `/api/v1/tenants/{code}/connection` | Kod ile upsert |
+| GET | `/api/v1/tenants/{code}/connection` | Kod ile getir |
+| POST | `/api/v1/connections/test` | MSSQL test |
+
+İstek header’ları: `X-Tenant-Code` veya `X-Firm-Code`, `X-Firm-No`, `X-Period`.
+
+Saklama: Postgres `logo_connections` (`POSTGRES_URL` + migration `003_logo_connections_mssql.sql`) veya yerel şifreli `data/firm_connections.json`. Şifreler Fernet (`CREDENTIALS_ENCRYPTION_KEY` / `JWT_SECRET`).
+
+## Logo Object meşgul edilmez
+
+| Yol | Ne yapar | Logo Object? |
+|-----|----------|-------------|
+| **Havuz list / run** | `GET/POST /api/v1/queries…` | **Hayır** — yalnızca MSSQL + cache |
+| **Ham SQL** | `POST /api/v1/database/execute` | **Hayır** |
+| **Object execute** | `/api/v1/logo/object/*` | Evet (flag; varsayılan kapalı) |
+
+**Source of truth:** `config/queries/*.yaml` (+ isteğe bağlı Postgres `logo_query_catalog`).  
+Her kullanıcı isteğinde Object açılmaz / script çalıştırılmaz. Object yalnızca nadir admin (`LOGO_OBJECT_ENABLED=true`) içindir.
+
+## Realtime (SSE + cache — yerel mirror yok)
+
+ERP satırları **sürekli SQLite/local mirror ile sync edilmez**. Kaynak: sorgu havuzu + MSSQL; sonuçlar `QUERY_CACHE_TTL_SEC` TTL cache’te tutulur. Realtime = cache invalidation + tenant/firm SSE.
+
+| Method | Path | Açıklama |
+|--------|------|----------|
+| GET | `/api/v1/realtime/events?tenant=&firm_no=` | SSE abonelik (`cache_invalidated`, `query_ready`, `heartbeat`, `alert_tick`) |
+| POST | `/api/v1/realtime/invalidate` | Body: `tenant_code`, `firm_no?`, `query_id?`, `cache_key?` — cache temizle + SSE |
+| POST | `/api/v1/realtime/alert-tick` | Opsiyonel `alert_tick` yayını |
+| GET | `/api/v1/realtime/status` | Hub + poller durumu |
+
+**Abone ol:**
+
+```bash
+# AUTH_REQUIRED=false (dev)
+curl -N 'http://localhost:8000/api/v1/realtime/events?tenant=ACME&firm_no=002' \
+  -H 'X-Tenant-Code: ACME'
+
+# EventSource header gönderemez → token query param
+# new EventSource('/api/v1/realtime/events?tenant=ACME&access_token=JWT')
+```
+
+**Invalidate:**
+
+```bash
+curl -s -X POST http://localhost:8000/api/v1/realtime/invalidate \
+  -H 'Content-Type: application/json' \
+  -H 'X-Tenant-Code: ACME' \
+  -d '{"tenant_code":"ACME","firm_no":"002","query_id":"logo-001"}'
+```
+
+Cross-tenant yayın yok: kanal `TENANT` / `TENANT:firm_no`; başka tenant’ın cache’i silinmez / SSE gitmez.
+
+**Opsiyonel poller (varsayılan kapalı):** seçili havuz `query_id` + açık tenant listesi ile fingerprint kontrolü. `REALTIME_POLLER_MAX_CONCURRENT` varsayılan **1** (LOGO DB’yi ezmemek için). Tenant listesi boşsa poller no-op.
+
+Frontend: `src/lib/realtime-client.ts`
+
+## Port ayarı
+
+Varsayılan **8000**; tamamen yapılandırılabilir:
+
+| Kaynak | Anahtar |
+|--------|---------|
+| Ortam / `.env` | `API_PORT` **veya** `PORT` **veya** `UVICORN_PORT` |
+| `config/config.yaml` | `port: 8000` |
+| Windows NSSM | `install-windows-service.ps1 -Port 8080` (veya `.env` okur) |
+| Docker | `-e API_PORT=8080 -p 8080:8080` |
+
+```bash
+# örnek
+API_PORT=8080 python run.py
+# veya
+uvicorn app.main:app --host 0.0.0.0 --port ${API_PORT:-8000}
+```
+
+## Geliştirme
+
+```bash
+cd services/exfin-api
+python -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env
+# LOGO_OBJECT_ENABLED=false kalsın
+# Multi-firma: bağlantıyı API ile kaydedin (aşağıdaki örnek); MSSQL_* yalnızca dev fallback
+python run.py
+# veya: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+Firma kaydı örneği:
+
+```bash
+curl -s -X POST http://localhost:8000/api/v1/connections \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "tenant_code": "ACME",
+    "name": "ACME Logo DB",
+    "firm_no": "002",
+    "period": "01",
+    "mssql": {
+      "host": "10.0.0.5",
+      "port": 1433,
+      "database": "LOGO_ACME",
+      "username": "logo_ro",
+      "password": "secret",
+      "driver": "ODBC Driver 17 for SQL Server"
+    },
+    "logo": {
+      "username": "LOGOUSER",
+      "password": "logopass",
+      "firm_no": "002",
+      "period": "01"
+    }
+  }'
+
+# Sonra sorguları bu firma bağlantısıyla çalıştırın:
+curl -s "http://localhost:8000/api/v1/queries/logo-001/run?firm_no=002&period=01" \
+  -H 'X-Tenant-Code: ACME'
+```
+
+Health: `http://localhost:<PORT>/api/v1/health`
+
+Gateway (repo kök `.env`):
+
+```env
+EXFIN_API_URL=http://host.docker.internal:8000
+VITE_EXFIN_API_URL=http://localhost:8000
+```
+
+## Sorgu havuzu (pool)
+
+Dosyalar: `config/queries/pool_*.yaml` — attribution: `config/queries/SOURCES.md`  
+(Tablo adları: [ugurozpinar/Logo Tablo Açıklamaları](https://github.com/ugurozpinar/Logo/blob/master/Tablo%20A%C3%A7%C4%B1klamalar%C4%B1/README.md))
+
+| Method | Path | Açıklama |
+|--------|------|----------|
+| GET | `/api/v1/queries` | Havuzu listele |
+| GET | `/api/v1/queries/pool` | Aynı (alias) |
+| GET | `/api/v1/queries/{id}` | Tek kayıt |
+| GET | `/api/v1/queries/{id}/run?firm_no=&period=&date_from=&date_to=` | MSSQL çalıştır |
+| POST | `/api/v1/queries/{id}/run` | Body: firm_no, period, date_from/to |
+| POST | `/api/v1/database/execute` | Ham SQL (MSSQL) |
+| POST | `/api/v1/logo/object/generate-query` | Şablon üret (varsayılan Object yok) |
+
+Tenant header’ları: `X-Tenant-Code` / `X-Firm-Code`, `X-Firm-No`, `X-Period` —
+havuz `/run` ve `database/execute` **çözülen firma MSSQL** bağlantısını kullanır.
+
+## Logo Object (opsiyonel, nadir)
+
+```env
+LOGO_OBJECT_ENABLED=false   # önerilen
+```
+
+Açıkken bile **havuz `/run` Object çağırmaz**. Object endpoint’leri kapalıyken `501` döner.
+
+## Windows Service
+
+```powershell
+cd C:\path\to\Exfininsight-main\services\exfin-api
+.\scripts\install-windows-service.ps1
+# veya: .\scripts\install-windows-service.ps1 -Port 8080
+```
+
+## Ana endpoint’ler (özet)
+
+| Method | Path | Açıklama |
+|--------|------|----------|
+| GET | `/api/v1/health` | Sağlık |
+| GET/POST | `/api/v1/connections` | **Firma MSSQL/Logo bağlantıları** |
+| PUT | `/api/v1/tenants/{code}/connection` | Kod ile bağlantı upsert |
+| GET | `/api/v1/companies/companies` | Firmalar |
+| POST | `/api/v1/database/execute` | Ham SQL — çözülen firma MSSQL |
+| GET | `/api/v1/queries` | **Havuz listesi** |
+| GET/POST | `/api/v1/queries/{id}/run` | **Havuzdan çalıştır (firma MSSQL)** |
+| GET | `/api/v1/realtime/events` | **SSE** (tenant/firm; mirror yok) |
+| POST | `/api/v1/realtime/invalidate` | Cache invalidate + SSE |
+| GET/POST | `/api/v1/logo/object/*` | Opsiyonel Object (kapalıysa 501) |
+| GET | `/metrics` | Prometheus |
+
+## Docker (opsiyonel)
+
+```bash
+docker build -t exfin-api .
+docker run --env-file .env -e API_PORT=8000 -p 8000:8000 exfin-api
+# farklı port: -e API_PORT=8080 -p 8080:8080
+```
+
+Logo Object container içinde yok; MSSQL + havuz kullanılır.
+
+## Güvenlik
+
+- `.env` ve `data/firm_connections.json` commit etmeyin.
+- MSSQL / Logo şifreleri Fernet ile saklanır; API yanıtlarında `***`.
+- Log’larda parola yazılmaz (yalnızca host/database).
+- Execute yalnızca SELECT/WITH (DDL/DML engelli).
+- Üretimde `ALLOW_ENV_CONNECTION_FALLBACK=false` ve güçlü `CREDENTIALS_ENCRYPTION_KEY` kullanın.

@@ -1,0 +1,384 @@
+# LOGO sorgu havuzu — Eryaz ZEUS Setup SQL (Ids 2002–2011) uyarlaması
+# Kaynak: ZeusSetupSqlScripts.json ErpTypeCode=LOGO
+# Placeholder: LG_{LogoCompany} → LG_{FirmNo}; LG_{LogoCompany}_{LogoTerm} → LG_{FirmNo}_{Period}
+# Çalıştırma: yalnızca MSSQL; Logo Object çağrılmaz. WMS / SP create kopyalanmaz — rapor SELECT şablonları.
+queries:
+  - id: logo-040
+    code: L_ZEUS_CLIENT
+    name: ZEUS Cari Kart (CLIENT)
+    category: Cari Hesap
+    subcategory: ZEUS Şablonları
+    table_name: LG_CLCARD
+    description_tr: Eryaz ZEUS ERYAZ_ZEUS_CLIENT görünümü — aktif cari kart özeti (rapor SELECT)
+    attribution: Eryaz ZEUS ZeusSetupSqlScripts Id=2003 (uyarlanmış şablon; WMS kodu değil)
+    parameters: [firm_no]
+    sql_template: |
+      SELECT TOP 5000
+        CAST(C.LOGICALREF AS NVARCHAR(10)) AS ErpEntegreId,
+        C.CODE,
+        C.DEFINITION_ AS Name,
+        ISNULL((CASE WHEN RTRIM(ISNULL(C.TCKNO, '')) <> '' THEN C.TCKNO ELSE C.TAXNR END), '') AS TaxNumber,
+        ISNULL(C.TAXOFFICE, '') AS TaxOffice,
+        ISNULL(C.TELNRS1, '') AS Tel1,
+        ISNULL(C.EMAILADDR, '') AS Email,
+        ISNULL(RTRIM(ISNULL(C.ADDR1, '')) + ' ' + RTRIM(ISNULL(C.ADDR2, '')), '') AS Address,
+        ISNULL(C.COUNTRY, '') AS Country,
+        ISNULL(C.CITY, '') AS City,
+        ISNULL(C.TOWN, '') AS Town,
+        CAST((CASE WHEN C.ACCEPTEINV = 1 THEN 1 ELSE 0 END) AS BIT) AS IsEInvoice,
+        C.SPECODE2 AS SpeCode2
+      FROM LG_{FirmNo}_CLCARD AS C WITH (NOLOCK)
+      WHERE C.ACTIVE = 0
+        AND C.CODE <> 'ÿ'
+        AND ISNULL(C.LOGICALREF, 0) <> 0
+      ORDER BY C.CODE
+
+  - id: logo-041
+    code: L_ZEUS_PRODUCT
+    name: ZEUS Ürün Kart (PRODUCT)
+    category: Stok Yönetimi
+    subcategory: ZEUS Şablonları
+    table_name: LG_ITEMS
+    description_tr: Eryaz ZEUS ERYAZ_ZEUS_PRODUCT — stok + birim + satış/alış fiyat (PRCLIST)
+    attribution: Eryaz ZEUS ZeusSetupSqlScripts Id=2004 (uyarlanmış)
+    parameters: [firm_no]
+    sql_template: |
+      SELECT TOP 5000
+        CAST(ST.LOGICALREF AS NVARCHAR(50)) AS ErpEntegreId,
+        ST.CODE,
+        ST.NAME AS Definition,
+        ST.NAME3 AS Definition2,
+        ST.STGRPCODE AS Manufacturer,
+        ST.SPECODE5 AS ManufacturerCode,
+        ISNULL(U.CODE, 'ADET') AS Unit,
+        ISNULL((
+          SELECT TOP (1) P.PRICE
+          FROM LG_{FirmNo}_PRCLIST AS P WITH (NOLOCK)
+          WHERE P.PRIORITY = 0 AND P.CARDREF = ST.LOGICALREF
+            AND P.PTYPE = 2 AND P.ACTIVE = 0 AND P.ENDDATE >= GETDATE()
+          ORDER BY P.BEGDATE DESC
+        ), 0) AS SalesPrice,
+        ISNULL((
+          SELECT TOP (1) P.PRICE
+          FROM LG_{FirmNo}_PRCLIST AS P WITH (NOLOCK)
+          WHERE P.PRIORITY = 0 AND P.CARDREF = ST.LOGICALREF
+            AND P.PTYPE = 1 AND P.ACTIVE = 0 AND P.ENDDATE >= GETDATE()
+          ORDER BY P.BEGDATE DESC
+        ), 0) AS PurchasePrice,
+        ISNULL(COU.NAME, '') AS OriginStr
+      FROM LG_{FirmNo}_ITEMS AS ST WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_UNITSETL AS U WITH (NOLOCK)
+        ON U.UNITSETREF = ST.UNITSETREF AND U.LINENR = 1
+      LEFT JOIN L_COUNTRY AS COU WITH (NOLOCK)
+        ON ST.PUBLICCOUNTRYREF = COU.LOGICALREF
+      WHERE ST.ACTIVE = 0
+      ORDER BY ST.CODE
+
+  - id: logo-042
+    code: L_ZEUS_BARCODE
+    name: ZEUS Barkod / Üretici Kod
+    category: Stok Yönetimi
+    subcategory: ZEUS Şablonları
+    table_name: LG_ITEMS
+    description_tr: Eryaz ZEUS ERYAZ_ZEUS_BARCODE — stok kodu ve üretici/barkod alanı
+    attribution: Eryaz ZEUS ZeusSetupSqlScripts Id=2002 (uyarlanmış; UNITBARCODE join opsiyonel)
+    parameters: [firm_no]
+    sql_template: |
+      SELECT TOP 5000
+        CAST(ST.LOGICALREF AS NVARCHAR(10)) AS ErpEntegreId,
+        ST.CODE,
+        ISNULL(ST.PRODUCERCODE, '') AS Barcode,
+        ST.NAME
+      FROM LG_{FirmNo}_ITEMS AS ST WITH (NOLOCK)
+      WHERE ST.ACTIVE = 0
+      ORDER BY ST.CODE
+
+  - id: logo-043
+    code: L_ZEUS_ORDER_HEADER
+    name: ZEUS Sipariş Başlık
+    category: Sipariş
+    subcategory: ZEUS Şablonları
+    table_name: LG_ORFICHE
+    description_tr: Eryaz ZEUS GET_ORDER_HEADER — sipariş fiş başlıkları (tarih aralığı; rapor)
+    attribution: Eryaz ZEUS ZeusSetupSqlScripts Id=2005 (SELECT uyarlaması; CREATE PROCEDURE değil)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        ORD_H.CAPIBLOCK_CREADEDDATE,
+        CAST(ORD_H.LOGICALREF AS VARCHAR(10)) AS EntegreId,
+        ORD_H.SOURCEINDEX AS WarehouseIndex,
+        (CASE ORD_H.TYP WHEN 0 THEN '1' ELSE '2' END) AS OrderType,
+        C.CODE AS ClientCode,
+        C.DEFINITION_ AS ClientName,
+        ORD_H.FICHENO AS DocumentNo,
+        ORD_H.DATE_ AS DocumentDate,
+        ORD_H.DATE_ AS ShipmentDate,
+        ISNULL(ORD_H.GENEXP1 + ORD_H.GENEXP2 + ORD_H.GENEXP3 + ORD_H.GENEXP4, '') AS Notes,
+        ORD_H.STATUS,
+        ORD_H.TRCODE,
+        ORD_H.NETTOTAL,
+        (SELECT COUNT(*)
+         FROM LG_{FirmNo}_{Period}_ORFLINE AS ORD_L WITH (NOLOCK)
+         WHERE ORD_L.ORDFICHEREF = ORD_H.LOGICALREF
+           AND ORD_L.LINETYPE = 0 AND ORD_L.CANCELLED = 0) AS DetailCount
+      FROM LG_{FirmNo}_{Period}_ORFICHE AS ORD_H WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_CLCARD AS C WITH (NOLOCK)
+        ON ORD_H.CLIENTREF = C.LOGICALREF
+      WHERE ORD_H.CANCELLED = 0
+        AND ORD_H.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY ORD_H.DATE_ DESC
+
+  - id: logo-044
+    code: L_ZEUS_ORDER_DETAIL
+    name: ZEUS Sipariş Satır
+    category: Sipariş
+    subcategory: ZEUS Şablonları
+    table_name: LG_ORFLINE
+    description_tr: Eryaz ZEUS GETLIST_ORDER_DETAIL — sipariş satırları (tarih aralığı)
+    attribution: Eryaz ZEUS ZeusSetupSqlScripts Id=2008 (SELECT uyarlaması)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        CAST(ORD_L.LOGICALREF AS VARCHAR(10)) AS ErpEntegreId,
+        C.CODE AS ClientCode,
+        ORD_H.FICHENO AS DocumentNo,
+        I.CODE AS ProductCode,
+        I.NAME AS ProductName,
+        ORD_L.AMOUNT AS Quantity,
+        ORD_L.SHIPPEDAMOUNT,
+        ORD_L.AMOUNT - ISNULL(ORD_L.SHIPPEDAMOUNT, 0) AS Remaining,
+        CASE WHEN ORD_L.AMOUNT = 0 THEN 0 ELSE ORD_L.VATMATRAH / ORD_L.AMOUNT END AS PriceNet,
+        ORD_L.PRICE,
+        ORD_L.TOTAL,
+        ORD_L.VAT,
+        (CASE ORD_L.TRCURR WHEN 1 THEN 'USD' WHEN 20 THEN 'EUR' ELSE 'TL' END) AS Currency,
+        ORD_L.DATE_
+      FROM LG_{FirmNo}_{Period}_ORFLINE AS ORD_L WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_{Period}_ORFICHE AS ORD_H WITH (NOLOCK)
+        ON ORD_L.ORDFICHEREF = ORD_H.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_CLCARD AS C WITH (NOLOCK)
+        ON ORD_H.CLIENTREF = C.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_ITEMS AS I WITH (NOLOCK)
+        ON ORD_L.STOCKREF = I.LOGICALREF
+      WHERE ORD_L.LINETYPE = 0
+        AND ORD_L.CANCELLED = 0
+        AND ORD_L.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY ORD_L.DATE_, ORD_H.FICHENO
+
+  - id: logo-045
+    code: L_ZEUS_INVOICE_HEADER
+    name: ZEUS Fatura Başlık
+    category: Satış
+    subcategory: ZEUS Şablonları
+    table_name: LG_INVOICE
+    description_tr: Eryaz ZEUS GETLIST_INVOICE_HEADER — fatura başlık + cari (tarih aralığı)
+    attribution: Eryaz ZEUS ZeusSetupSqlScripts Id=2007 (SELECT uyarlaması)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        CAST(INV.LOGICALREF AS VARCHAR(50)) AS ErpEntegreId,
+        INV.FICHENO AS DocumentNo,
+        INV.DATE_ AS DocumentDate,
+        INV.TRCODE,
+        (CASE WHEN INV.TRCODE IN (7, 8, 9, 37, 38) THEN 'SATIS'
+              WHEN INV.TRCODE IN (6) THEN 'IADE'
+              WHEN INV.TRCODE IN (1, 2, 3, 31, 34) THEN 'ALIS'
+              ELSE CAST(INV.TRCODE AS VARCHAR(10)) END) AS InvoiceTypeStr,
+        CAST((CASE INV.EINVOICE WHEN 1 THEN 1 ELSE 0 END) AS BIT) AS IsEInvoice,
+        RTRIM(LTRIM(ISNULL(INV.GENEXP1, '') + ISNULL(INV.GENEXP2, '') + ISNULL(INV.GENEXP3, '') + ISNULL(INV.GENEXP4, ''))) AS Notes,
+        C.CODE AS ClientCode,
+        RTRIM(LTRIM(C.DEFINITION_)) AS ClientName,
+        RTRIM(LTRIM(ISNULL(C.ADDR1, '') + ISNULL(C.ADDR2, ''))) AS ClientAddress,
+        C.CITY AS ClientAddressCity,
+        C.COUNTRY AS ClientAddressCountry,
+        (CASE ISNULL(C.TAXNR, ' ') WHEN ' ' THEN C.TCKNO ELSE C.TAXNR END) AS ClientTaxNumber,
+        C.TAXOFFICE AS ClientTaxOffice,
+        (CASE INV.TRCURR WHEN 1 THEN 'USD' WHEN 20 THEN 'EUR' ELSE 'TL' END) AS DocumentCurrency,
+        (CASE INV.TRRATE WHEN 0 THEN 1 ELSE INV.TRRATE END) AS DocumentCurrencyRate,
+        INV.NETTOTAL,
+        INV.GROSSTOTAL
+      FROM LG_{FirmNo}_{Period}_INVOICE AS INV WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_CLCARD AS C WITH (NOLOCK)
+        ON INV.CLIENTREF = C.LOGICALREF
+      WHERE INV.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY INV.DATE_ DESC
+
+  - id: logo-046
+    code: L_ZEUS_INVOICE_DETAIL
+    name: ZEUS Fatura Satır
+    category: Satış
+    subcategory: ZEUS Şablonları
+    table_name: LG_STLINE
+    description_tr: Eryaz ZEUS GETLIST_INVOICE_DETAIL — fatura kalemleri (malzeme/hizmet; sadeleştirilmiş)
+    attribution: Eryaz ZEUS ZeusSetupSqlScripts Id=2006 (SELECT uyarlaması; iskonto CTE basitleştirildi)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        CAST(INV_D.LOGICALREF AS VARCHAR(50)) AS ErpEntegreId,
+        INV.FICHENO AS DocumentNo,
+        INV.DATE_ AS DocumentDate,
+        (CASE INV_D.LINETYPE WHEN 0 THEN I.CODE ELSE '' END) AS ProductCode,
+        (CASE INV_D.LINETYPE WHEN 0 THEN I.NAME ELSE SRV.DEFINITION_ END) AS ProductName,
+        ISNULL(U.CODE, 'ADET') AS ProductUnit,
+        INV_D.VAT AS TaxRate,
+        INV_D.AMOUNT AS Quantity,
+        INV_D.PRICE,
+        INV_D.TOTAL,
+        INV_D.VATMATRAH AS TotalNet,
+        INV_D.VATAMNT AS TotalTax,
+        INV_D.DISCPER AS DiscPer,
+        (CASE INV_D.TRCURR WHEN 1 THEN 'USD' WHEN 20 THEN 'EUR' ELSE 'TL' END) AS Currency,
+        (CASE WHEN INV_D.TRRATE = 0 THEN 1 ELSE INV_D.TRRATE END) AS CurrencyRate,
+        INV_D.INVOICELNNO,
+        INV_D.LINETYPE
+      FROM LG_{FirmNo}_{Period}_STLINE AS INV_D WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_{Period}_INVOICE AS INV WITH (NOLOCK)
+        ON INV.LOGICALREF = INV_D.INVOICEREF
+      LEFT JOIN LG_{FirmNo}_ITEMS AS I WITH (NOLOCK)
+        ON I.LOGICALREF = INV_D.STOCKREF AND INV_D.LINETYPE = 0
+      LEFT JOIN LG_{FirmNo}_SRVCARD AS SRV WITH (NOLOCK)
+        ON SRV.LOGICALREF = INV_D.STOCKREF AND INV_D.LINETYPE = 4
+      LEFT JOIN LG_{FirmNo}_UNITSETL AS U WITH (NOLOCK)
+        ON U.UNITSETREF = I.UNITSETREF AND U.LINENR = 1
+      WHERE INV_D.LINETYPE IN (0, 4)
+        AND INV.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY INV.DATE_, INV.FICHENO, INV_D.INVOICELNNO
+
+  - id: logo-047
+    code: L_ZEUS_WAYBILL_HEADER
+    name: ZEUS İrsaliye / Stok Fiş Başlık
+    category: Stok Yönetimi
+    subcategory: ZEUS Şablonları
+    table_name: LG_STFICHE
+    description_tr: Eryaz ZEUS WAYBILL_IN_SP / irsaliye başlık — STFICHE + cari (tarih aralığı)
+    attribution: Eryaz ZEUS ZeusSetupSqlScripts Id=2011 (SELECT uyarlaması; WMS ambar filtresi yok)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        CAST(INV.LOGICALREF AS VARCHAR(10)) AS ErpEntegreId,
+        INV.FICHENO AS DocumentNo,
+        INV.DOCODE AS DocumentNo2,
+        INV.DATE_ AS DocumentDate,
+        INV.TRCODE,
+        INV.SOURCEINDEX AS WarehouseCode,
+        (CASE WHEN INV.TRCODE IN (1, 3) THEN 'GIRIS'
+              WHEN INV.TRCODE IN (7, 8) THEN 'CIKIS'
+              ELSE CAST(INV.TRCODE AS VARCHAR(10)) END) AS Type,
+        C.CODE AS ClientCode,
+        C.DEFINITION_ AS ClientName,
+        (SELECT COUNT(*)
+         FROM LG_{FirmNo}_{Period}_STLINE AS D WITH (NOLOCK)
+         WHERE D.STFICHEREF = INV.LOGICALREF AND D.LINETYPE = 0) AS DetailCount,
+        INV.CANCELLED
+      FROM LG_{FirmNo}_{Period}_STFICHE AS INV WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_CLCARD AS C WITH (NOLOCK)
+        ON INV.CLIENTREF = C.LOGICALREF
+      WHERE INV.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        AND ISNULL(INV.CANCELLED, 0) = 0
+      ORDER BY INV.DATE_ DESC
+
+  - id: logo-048
+    code: L_ZEUS_WAYBILL_DETAIL
+    name: ZEUS İrsaliye Satır
+    category: Stok Yönetimi
+    subcategory: ZEUS Şablonları
+    table_name: LG_STLINE
+    description_tr: Eryaz ZEUS GETLIST_WAYBILL_DETAIL — stok fiş satırları (malzeme)
+    attribution: Eryaz ZEUS ZeusSetupSqlScripts Id=2009 (SELECT uyarlaması)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        CAST(INV_D.LOGICALREF AS VARCHAR(10)) AS ErpEntegreId,
+        C.CODE AS ClientCode,
+        INV.FICHENO AS DocumentNo,
+        INV.DOCODE AS DocumentNo2,
+        I.CODE AS ProductCode,
+        I.NAME AS ProductName,
+        INV_D.AMOUNT AS Quantity,
+        INV_D.PRICE,
+        INV_D.TOTAL,
+        INV_D.TRCODE,
+        INV_D.IOCODE,
+        INV_D.STFICHELNNO AS LineNo,
+        INV_D.DATE_
+      FROM LG_{FirmNo}_{Period}_STLINE AS INV_D WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_{Period}_STFICHE AS INV WITH (NOLOCK)
+        ON INV_D.STFICHEREF = INV.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_CLCARD AS C WITH (NOLOCK)
+        ON INV.CLIENTREF = C.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_ITEMS AS I WITH (NOLOCK)
+        ON INV_D.STOCKREF = I.LOGICALREF
+      WHERE INV_D.LINETYPE = 0
+        AND ISNULL(INV_D.CANCELLED, 0) = 0
+        AND INV_D.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY INV_D.DATE_, INV.FICHENO, INV_D.STFICHELNNO
+
+  - id: logo-049
+    code: L_ZEUS_PRCLIST
+    name: ZEUS Fiyat Listesi
+    category: Stok Yönetimi
+    subcategory: ZEUS Şablonları
+    table_name: LG_PRCLIST
+    description_tr: PRCLIST satış/alış fiyatları (PRODUCT şablonundan türetilmiş rapor)
+    attribution: Eryaz ZEUS PRODUCT (Id=2004) PRCLIST kullanımı — rapor listesi
+    parameters: [firm_no]
+    sql_template: |
+      SELECT TOP 5000
+        I.CODE AS ProductCode,
+        I.NAME AS ProductName,
+        P.PTYPE,
+        (CASE P.PTYPE WHEN 1 THEN 'ALIS' WHEN 2 THEN 'SATIS' ELSE CAST(P.PTYPE AS VARCHAR(10)) END) AS PriceType,
+        P.PRICE,
+        (CASE P.CURRENCY WHEN 1 THEN 'USD' WHEN 20 THEN 'EUR' ELSE 'TL' END) AS Currency,
+        P.BEGDATE,
+        P.ENDDATE,
+        P.PRIORITY,
+        P.ACTIVE
+      FROM LG_{FirmNo}_PRCLIST AS P WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_ITEMS AS I WITH (NOLOCK)
+        ON P.CARDREF = I.LOGICALREF
+      WHERE P.ACTIVE = 0
+        AND P.ENDDATE >= GETDATE()
+      ORDER BY I.CODE, P.PTYPE, P.PRIORITY
+
+  - id: logo-050
+    code: L_ZEUS_OPEN_ORDERS
+    name: ZEUS Açık / Bekleyen Siparişler
+    category: Sipariş
+    subcategory: ZEUS Şablonları
+    table_name: LG_ORFICHE
+    description_tr: Eryaz ZEUS ORDER_OUT_SP — açık sipariş başlıkları (WMS depo filtresi olmadan)
+    attribution: Eryaz ZEUS ZeusSetupSqlScripts Id=2010 (SELECT uyarlaması; FN_VirgulAyirici/WMS yok)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        CAST(ORD_H.LOGICALREF AS VARCHAR(10)) AS ErpEntegreId,
+        (CASE ORD_H.TYP WHEN 0 THEN '1' ELSE '2' END) AS Type,
+        C.CODE AS ClientCode,
+        C.DEFINITION_ AS ClientName,
+        ORD_H.FICHENO AS DocumentNo,
+        ORD_H.DOCODE AS DocumentNo2,
+        ORD_H.DATE_ AS DocumentDate,
+        ORD_H.DATE_ AS ShipmentDate,
+        ISNULL(ORD_H.GENEXP1 + ' ' + ORD_H.GENEXP2 + ' ' + ORD_H.GENEXP3, '') AS Notes,
+        ORD_H.STATUS AS StatusFromErp,
+        ORD_H.SOURCEINDEX,
+        ORD_H.TRCODE,
+        SLM.CODE AS Salesman,
+        (CASE WHEN ORD_H.SHIPINFOREF = 0 THEN C.ADDR1 ELSE S.ADDR1 END) AS ShippingAddress,
+        (CASE WHEN ORD_H.SHIPINFOREF = 0 THEN C.CITY ELSE S.CITY END) AS ShippingCity,
+        (SELECT COUNT(*)
+         FROM LG_{FirmNo}_{Period}_ORFLINE AS L WITH (NOLOCK)
+         WHERE L.ORDFICHEREF = ORD_H.LOGICALREF
+           AND L.LINETYPE = 0 AND L.CANCELLED = 0 AND L.CLOSED = 0) AS OpenDetailCount
+      FROM LG_{FirmNo}_{Period}_ORFICHE AS ORD_H WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_CLCARD AS C WITH (NOLOCK)
+        ON ORD_H.CLIENTREF = C.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_SHIPINFO AS S WITH (NOLOCK)
+        ON ORD_H.SHIPINFOREF = S.LOGICALREF
+      LEFT JOIN LG_SLSMAN AS SLM WITH (NOLOCK)
+        ON ORD_H.SALESMANREF = SLM.LOGICALREF
+      WHERE ORD_H.CANCELLED = 0
+        AND ORD_H.STATUS IN (1, 4)
+        AND ORD_H.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY ORD_H.DATE_ DESC

@@ -1,0 +1,32 @@
+# EXFIN API — örnek yapılandırma (.env değerleri bunu ezer)
+# Port: host/port burada veya API_HOST / API_PORT / PORT / UVICORN_PORT
+host: "0.0.0.0"
+port: 8000
+log_level: INFO
+auth_required: false
+cors_origins: "http://localhost:5173,http://localhost:3000"
+
+mssql:
+  host: ""
+  port: 1433
+  database: ""
+  user: ""
+  password: ""
+  driver: "ODBC Driver 17 for SQL Server"
+  encrypt: false
+  trust_server_certificate: true
+  query_timeout_sec: 60
+  max_rows: 5000
+
+# Havuz /run Object çağırmaz — enabled false kalsın (nadir admin)
+logo_object:
+  enabled: false
+  exe_path: ""
+  progid: "Logo.Object"
+  mode: auto
+  timeout_sec: 120
+  firm_no: "001"
+  period: "01"
+
+default_firm_no: "001"
+default_period: "01"

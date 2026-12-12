@@ -1,0 +1,14 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: exfin-auth-gateway
+    static_configs:
+      - targets: ["auth:3001"]
+    metrics_path: /metrics
+
+  # Host Windows / local uvicorn — EXFIN API erişilebilir olduğunda açın
+  # - job_name: exfin-api
+  #   static_configs:
+  #     - targets: ["host.docker.internal:8000"]
+  #   metrics_path: /metrics

@@ -1,0 +1,180 @@
+# LOGO sorgu havuzu — Fatura / Sipariş
+# Kaynak: ugurozpinar/Logo (INVOICE, ORFICHE, ORFLINE) + CLFLINE TRCODE (38 satış, 31 alış vb.)
+queries:
+  - id: logo-011
+    code: L_SATIS_001
+    name: Satış Faturaları
+    category: Satış
+    table_name: LG_INVOICE
+    description_tr: Satış faturaları (TRCODE satış grubu)
+    attribution: ugurozpinar/Logo LG_XXX_XX_INVOICE; TRCODE 37/38 satış
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        I.FICHENO, I.DATE_, C.DEFINITION_ AS CARI_ADI,
+        I.GENEXP1, I.NETTOTAL, I.GROSSTOTAL, I.TRCODE
+      FROM LG_{FirmNo}_{Period}_INVOICE I WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON I.CLIENTREF = C.LOGICALREF
+      WHERE I.TRCODE IN (7, 8, 9, 37, 38)
+        AND I.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY I.DATE_ DESC
+
+  - id: logo-016
+    code: L_ALIM_001
+    name: Alış Faturaları
+    category: Satın Alma
+    table_name: LG_INVOICE
+    description_tr: Alış faturaları
+    attribution: ugurozpinar/Logo; TRCODE 31 alış faturası
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        I.FICHENO, I.DATE_, C.DEFINITION_ AS TEDARIKCI,
+        I.GENEXP1, I.NETTOTAL, I.GROSSTOTAL, I.TRCODE
+      FROM LG_{FirmNo}_{Period}_INVOICE I WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON I.CLIENTREF = C.LOGICALREF
+      WHERE I.TRCODE IN (1, 2, 3, 31, 34)
+        AND I.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY I.DATE_ DESC
+
+  - id: logo-012
+    code: L_SATIS_002
+    name: Satış Fatura Detayları
+    category: Satış
+    table_name: LG_STLINE
+    description_tr: Satış fatura kalemleri
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        ST.DATE_, ST.FICHENO, C.DEFINITION_ AS CARI_ADI,
+        I.CODE AS STOK_KODU, I.NAME AS STOK_ADI,
+        ST.AMOUNT, ST.PRICE, ST.TOTAL, ST.VAT
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON ST.STOCKREF = I.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON ST.CLIENTREF = C.LOGICALREF
+      WHERE ST.TRCODE IN (7, 8, 37, 38)
+        AND ST.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY ST.DATE_
+
+  - id: logo-013
+    code: L_SATIS_003
+    name: Cari Bazlı Satış Analizi
+    category: Satış
+    subcategory: Analiz Raporları
+    table_name: LG_INVOICE
+    description_tr: Cari hesap bazında satış analizleri (aynı SQL; yalnızca firma/dönem runtime)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        C.CODE, C.DEFINITION_,
+        COUNT(I.LOGICALREF) AS FATURA_ADEDI,
+        SUM(I.NETTOTAL) AS TOPLAM_SATIS,
+        AVG(I.NETTOTAL) AS ORTALAMA_FATURA
+      FROM LG_{FirmNo}_{Period}_INVOICE I WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON I.CLIENTREF = C.LOGICALREF
+      WHERE I.TRCODE IN (7, 8, 9, 37, 38)
+        AND I.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY C.CODE, C.DEFINITION_
+      ORDER BY TOPLAM_SATIS DESC
+
+  - id: logo-014
+    code: L_SATIS_004
+    name: Ürün Bazlı Satış Analizi
+    category: Satış
+    subcategory: Analiz Raporları
+    table_name: LG_STLINE
+    description_tr: Ürün bazında satış analizleri (aynı SQL; yalnızca firma/dönem runtime)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        I.CODE, I.NAME,
+        SUM(ST.AMOUNT) AS TOPLAM_MIKTAR,
+        SUM(ST.TOTAL) AS TOPLAM_TUTAR,
+        AVG(ST.PRICE) AS ORTALAMA_FIYAT,
+        COUNT(DISTINCT ST.CLIENTREF) AS MUSTERI_SAYISI
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON ST.STOCKREF = I.LOGICALREF
+      WHERE ST.TRCODE IN (7, 8, 37, 38)
+        AND ST.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY I.CODE, I.NAME
+      ORDER BY TOPLAM_TUTAR DESC
+
+  - id: logo-015
+    code: L_SATIS_005
+    name: Aylık Satış Trendi
+    category: Satış
+    subcategory: Trend Raporları
+    table_name: LG_INVOICE
+    description_tr: Aylık satış trend analizi (aynı SQL; yalnızca firma/dönem runtime)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        YEAR(DATE_) AS YIL,
+        MONTH(DATE_) AS AY,
+        COUNT(LOGICALREF) AS FATURA_ADEDI,
+        SUM(NETTOTAL) AS TOPLAM_SATIS,
+        AVG(NETTOTAL) AS ORTALAMA_FATURA
+      FROM LG_{FirmNo}_{Period}_INVOICE WITH (NOLOCK)
+      WHERE TRCODE IN (7, 8, 9, 37, 38)
+        AND DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY YEAR(DATE_), MONTH(DATE_)
+      ORDER BY YIL, AY
+
+  - id: logo-017
+    code: L_ALIM_002
+    name: Tedarikçi Bazlı Alım Analizi
+    category: Satın Alma
+    subcategory: Analiz Raporları
+    table_name: LG_INVOICE
+    description_tr: Tedarikçi bazında alım analizleri (aynı SQL; yalnızca firma/dönem runtime)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        C.CODE, C.DEFINITION_,
+        COUNT(I.LOGICALREF) AS FATURA_ADEDI,
+        SUM(I.NETTOTAL) AS TOPLAM_ALIM,
+        AVG(I.NETTOTAL) AS ORTALAMA_FATURA
+      FROM LG_{FirmNo}_{Period}_INVOICE I WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON I.CLIENTREF = C.LOGICALREF
+      WHERE I.TRCODE IN (1, 2, 3, 31, 34)
+        AND I.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY C.CODE, C.DEFINITION_
+      ORDER BY TOPLAM_ALIM DESC
+
+  - id: logo-024
+    code: L_SIP_001
+    name: Sipariş Fişleri
+    category: Sipariş
+    table_name: LG_ORFICHE
+    description_tr: Alınan/verilen sipariş fişleri
+    attribution: ugurozpinar/Logo LG_XXX_XX_ORFICHE; TRCODE 81 alınan / 82 verilen
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        O.LOGICALREF, O.FICHENO, O.DATE_, O.TRCODE,
+        CASE O.TRCODE WHEN 1 THEN 'Alınan' WHEN 2 THEN 'Verilen' ELSE CAST(O.TRCODE AS varchar) END AS TIP,
+        C.CODE AS CARI_KODU, C.DEFINITION_ AS CARI_ADI,
+        O.GENEXP1, O.NETTOTAL
+      FROM LG_{FirmNo}_{Period}_ORFICHE O WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON O.CLIENTREF = C.LOGICALREF
+      WHERE O.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY O.DATE_ DESC
+
+  - id: logo-025
+    code: L_SIP_002
+    name: Sipariş Satırları
+    category: Sipariş
+    table_name: LG_ORFLINE
+    description_tr: Sipariş hareket satırları
+    attribution: ugurozpinar/Logo LG_XXX_XX_ORFLINE
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        OL.DATE_, O.FICHENO, I.CODE AS STOK_KODU, I.NAME AS STOK_ADI,
+        OL.AMOUNT, OL.PRICE, OL.TOTAL, OL.SHIPPEDAMOUNT,
+        OL.AMOUNT - ISNULL(OL.SHIPPEDAMOUNT, 0) AS KALAN
+      FROM LG_{FirmNo}_{Period}_ORFLINE OL WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_{Period}_ORFICHE O WITH (NOLOCK) ON OL.ORDFICHEREF = O.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON OL.STOCKREF = I.LOGICALREF
+      WHERE OL.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY OL.DATE_

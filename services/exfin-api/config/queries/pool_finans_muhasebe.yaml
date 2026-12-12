@@ -1,0 +1,184 @@
+# LOGO sorgu havuzu — Kasa / Banka / Çek / Muhasebe
+# Kaynak: ugurozpinar/Logo Tablo Açıklamaları + banka_hareketleri.sql / cekler.sql (şablonlaştırılmış)
+queries:
+  - id: logo-018
+    code: L_KASA_001
+    name: Kasa Hareketleri
+    category: Kasa/Banka
+    table_name: LG_KSLINES
+    description_tr: Kasa işlem satırları
+    attribution: ugurozpinar/Logo LG_XXX_XX_KSLINES
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        K.DATE_, K.FICHENO, KS.CODE AS KASA_KODU, KS.DEFINITION_ AS KASA_ADI,
+        C.DEFINITION_ AS CARI, K.LINEEXP, K.AMOUNT, K.TRCODE
+      FROM LG_{FirmNo}_{Period}_KSLINES K WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_KSCARD KS WITH (NOLOCK) ON K.CARDREF = KS.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON K.CLIENTREF = C.LOGICALREF
+      WHERE K.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY K.DATE_
+
+  - id: logo-026
+    code: L_KASA_003
+    name: Kasa Kartları
+    category: Kasa/Banka
+    table_name: LG_KSCARD
+    description_tr: Kasa tanımları
+    attribution: ugurozpinar/Logo LG_XXX_KSCARD
+    parameters: [firm_no]
+    sql_template: |
+      SELECT LOGICALREF, CODE, DEFINITION_, SPECODE, ACTIVE
+      FROM LG_{FirmNo}_KSCARD WITH (NOLOCK)
+      ORDER BY CODE
+
+  - id: logo-019
+    code: L_BANKA_001
+    name: Banka Hareketleri
+    category: Kasa/Banka
+    table_name: LG_BNFLINE
+    description_tr: Banka hesap hareketleri (TRCODE açıklamalı)
+    attribution: ugurozpinar/Logo banka_hareketleri.sql (şablonlaştırıldı)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        BNL.DATE_ AS Tarih,
+        BNL.TRANNO AS IslemNo,
+        CASE BNL.TRCODE
+          WHEN 1 THEN N'Banka İşlem Fişi'
+          WHEN 2 THEN N'Banka Virman Fişi'
+          WHEN 3 THEN N'Gelen Havale'
+          WHEN 4 THEN N'Gönderilen Havale'
+          WHEN 5 THEN N'Banka Açılış Fişi'
+          WHEN 6 THEN N'Banka Kur Farkı Fişi'
+          WHEN 16 THEN N'Banka Alınan Hizmet Faturası'
+          WHEN 17 THEN N'Banka Verilen Hizmet Faturası'
+          WHEN 18 THEN N'Bankadan Çek Ödemesi'
+          WHEN 19 THEN N'Bankadan Senet Ödemesi'
+          ELSE CAST(BNL.TRCODE AS varchar(10))
+        END AS IslemTipi,
+        BNC.CODE AS BankaKodu,
+        BNC.DEFINITION_ AS BankaAdi,
+        BACC.CODE AS HesapKodu,
+        CA.DEFINITION_ AS Cari,
+        BNL.LINEEXP AS Aciklama,
+        BNL.DEBIT, BNL.CREDIT, BNL.TRNET, BNL.SIGN
+      FROM LG_{FirmNo}_{Period}_BNFLINE BNL WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_{Period}_BNFICHE BNF WITH (NOLOCK) ON BNF.LOGICALREF = BNL.SOURCEFREF
+      LEFT JOIN LG_{FirmNo}_BNCARD BNC WITH (NOLOCK) ON BNC.LOGICALREF = BNL.BANKREF
+      LEFT JOIN LG_{FirmNo}_CLCARD CA WITH (NOLOCK) ON CA.LOGICALREF = BNL.CLIENTREF
+      LEFT JOIN LG_{FirmNo}_BANKACC BACC WITH (NOLOCK) ON BACC.LOGICALREF = BNL.BNACCREF
+      WHERE BNL.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        AND BNL.TRCODE IN (1, 2, 3, 4, 5, 6, 16, 17, 18, 19)
+      ORDER BY BNL.DATE_
+
+  - id: logo-020
+    code: L_BANKA_002
+    name: Banka Hesap Bakiyeleri
+    category: Kasa/Banka
+    table_name: LG_BNCARD
+    description_tr: Banka kart bakiyeleri
+    attribution: ugurozpinar/Logo LG_XXX_BNCARD
+    parameters: [firm_no, period]
+    sql_template: |
+      SELECT
+        B.CODE, B.DEFINITION_,
+        ISNULL((
+          SELECT SUM(DEBIT - CREDIT)
+          FROM LG_{FirmNo}_{Period}_BNFLINE WITH (NOLOCK)
+          WHERE BANKREF = B.LOGICALREF OR BANKACCREF = B.LOGICALREF
+        ), 0) AS BAKIYE
+      FROM LG_{FirmNo}_BNCARD B WITH (NOLOCK)
+      ORDER BY B.CODE
+
+  - id: logo-027
+    code: L_BANKA_003
+    name: Banka Hesap Kartları
+    category: Kasa/Banka
+    table_name: LG_BANKACC
+    description_tr: Banka hesap tanımları
+    attribution: ugurozpinar/Logo LG_XXX_BANKACC
+    parameters: [firm_no]
+    sql_template: |
+      SELECT LOGICALREF, CODE, DEFINITION_, CURRCODE, BANKREF, ACTIVE
+      FROM LG_{FirmNo}_BANKACC WITH (NOLOCK)
+      ORDER BY CODE
+
+  - id: logo-028
+    code: L_CEK_001
+    name: Çek/Senet Kartları (Portföy)
+    category: Kasa/Banka
+    table_name: LG_CSCARD
+    description_tr: Portföydeki çek/senetler
+    attribution: ugurozpinar/Logo cekler.sql / LG_XXX_XX_CSCARD
+    parameters: [firm_no, period]
+    sql_template: |
+      SELECT TOP 5000
+        C.LOGICALREF, C.DOC AS CEK_SENET,
+        C.BANKNAME, C.NEWSERINO, C.AMOUNT, C.DUEDATE, C.CURRSTAT, C.OWING
+      FROM LG_{FirmNo}_{Period}_CSCARD C WITH (NOLOCK)
+      WHERE C.CURRSTAT IN (1, 2, 3, 4)
+      ORDER BY C.DUEDATE
+
+  - id: logo-029
+    code: L_MUH_001
+    name: Muhasebe Fişleri
+    category: Muhasebe
+    table_name: LG_EMFICHE
+    description_tr: Muhasebe fiş başlıkları
+    attribution: ugurozpinar/Logo LG_XXX_XX_EMFICHE
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        F.LOGICALREF, F.FICHENO, F.DATE_, F.TRCODE, F.SPECODE, F.GENEXP1
+      FROM LG_{FirmNo}_{Period}_EMFICHE F WITH (NOLOCK)
+      WHERE F.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY F.DATE_ DESC
+
+  - id: logo-030
+    code: L_MUH_002
+    name: Muhasebe Hareketleri
+    category: Muhasebe
+    table_name: LG_EMFLINE
+    description_tr: Muhasebe fiş satırları
+    attribution: ugurozpinar/Logo LG_XXX_XX_EMFLINE
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        E.DATE_, A.CODE AS HESAP_KODU, A.DEFINITION_ AS HESAP_ADI,
+        E.LINEEXP, E.DEBIT, E.CREDIT, E.TRCODE
+      FROM LG_{FirmNo}_{Period}_EMFLINE E WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_EMUHACC A WITH (NOLOCK) ON E.ACCOUNTREF = A.LOGICALREF
+      WHERE E.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY E.DATE_
+
+  - id: logo-031
+    code: L_MUH_003
+    name: Muhasebe Hesap Planı
+    category: Muhasebe
+    table_name: LG_EMUHACC
+    description_tr: Muhasebe hesap kartları
+    attribution: ugurozpinar/Logo LG_XXX_EMUHACC
+    parameters: [firm_no]
+    sql_template: |
+      SELECT TOP 5000
+        LOGICALREF, CODE, DEFINITION_, SPECODE, ACTIVE
+      FROM LG_{FirmNo}_EMUHACC WITH (NOLOCK)
+      ORDER BY CODE
+
+  - id: logo-032
+    code: L_FIN_001
+    name: Ödeme/Tahsilat Hareketleri
+    category: Finans
+    table_name: LG_PAYTRANS
+    description_tr: Ödeme ve tahsilat hareketleri
+    attribution: ugurozpinar/Logo LG_XXX_XX_PAYTRANS
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        P.DATE_, P.FICHENO, P.TRCODE, C.CODE AS CARI_KODU, C.DEFINITION_ AS CARI_ADI,
+        P.TOTAL, P.PAID, P.LINEEXP
+      FROM LG_{FirmNo}_{Period}_PAYTRANS P WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON P.CLIENTREF = C.LOGICALREF
+      WHERE P.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY P.DATE_ DESC

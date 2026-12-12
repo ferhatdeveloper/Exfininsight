@@ -1,0 +1,12 @@
+id: ornek_cariler
+code: ornek_cariler
+name: Cari hesap listesi (örnek)
+category: Cari Hesap
+table_name: LG_CLCARD
+description_tr: Örnek SELECT — havuzdan MSSQL ile çalışır (Object yok)
+attribution: ugurozpinar/Logo LG_CLCARD
+parameters: [firm_no]
+sql_template: |
+  SELECT TOP 100 LOGICALREF, CODE, DEFINITION_
+  FROM LG_{FirmNo}_CLCARD WITH (NOLOCK)
+  ORDER BY CODE
