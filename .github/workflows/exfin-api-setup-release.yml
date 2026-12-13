@@ -96,6 +96,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          $ErrorActionPreference = 'Stop'
           $tag = $env:RELEASE_TAG
           $asset = $env:INSTALLER_PATH
           $title = "EXFIN Insight API Setup $env:PACKAGE_VERSION"
@@ -115,19 +116,27 @@ jobs:
           Health: ``http://127.0.0.1:8000/api/v1/health``
           "@
 
-          $exists = gh release view $tag 2>$null
-          if ($LASTEXITCODE -eq 0) {
+          # Existence check: do not fail the step when the release is missing
+          $ErrorActionPreference = 'Continue'
+          gh release view $tag 2>$null | Out-Null
+          $releaseExists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = 'Stop'
+
+          if ($releaseExists) {
             Write-Host "Release exists: $tag — uploading asset"
             gh release upload $tag $asset --clobber
+            if ($LASTEXITCODE -ne 0) { throw "gh release upload failed ($LASTEXITCODE)" }
           } else {
             Write-Host "Creating release: $tag"
             gh release create $tag $asset --title $title --notes $notes
+            if ($LASTEXITCODE -ne 0) { throw "gh release create failed ($LASTEXITCODE)" }
           }
 
           $url = gh release view $tag --json url -q .url
-          $assets = gh release view $tag --json assets -q ".assets[] | select(.name==\"$env:ASSET_NAME\") | .url"
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($url)) {
+            throw "gh release view failed ($LASTEXITCODE)"
+          }
           Write-Host "Release: $url"
-          Write-Host "Asset page: $assets"
           echo "RELEASE_URL=$url" >> $env:GITHUB_ENV
 
       - name: Summary
