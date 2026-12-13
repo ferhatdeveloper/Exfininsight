@@ -30,7 +30,7 @@ if ($LASTEXITCODE -ne 0) { Write-Error "dotnet publish basarisiz" }
 Copy-Item (Join-Path $Stage "_setup_pub\ExfinApi.Setup.exe") (Join-Path $Stage "ExfinApi.Setup.exe") -Force
 Remove-Item -Recurse -Force (Join-Path $Stage "_setup_pub")
 
-# 2) API kaynak / runtime (python app tree — sunucuda python veya ileride ExfinApi.exe)
+# 2) API kaynak / runtime (python app tree - sunucuda python veya ileride ExfinApi.exe)
 $CopyDirs = @("app", "config", "fixtures", "scripts")
 foreach ($d in $CopyDirs) {
     $src = Join-Path $ApiRoot $d
