@@ -83,7 +83,7 @@ foreach ($f in @("run.py", "requirements.txt", "requirements-windows.txt", ".env
 Copy-Item (Join-Path $InstallerRoot "install-service.ps1") $Stage -Force
 Copy-Item (Join-Path $InstallerRoot "uninstall-service.ps1") $Stage -Force
 
-# Batch launcher: here-string yok. Acilis token'i tek tirnak parcalariyla kurulur.
+# Batch launcher: no here-string. Build @echo off with string concat (ASCII).
 $echoOff = '@' + 'echo off'
 [System.IO.File]::WriteAllLines((Join-Path $Stage "install-service.cmd"), [string[]]@(
     $echoOff
@@ -98,6 +98,54 @@ $echoOff = '@' + 'echo off'
     'pause'
 ), [System.Text.Encoding]::ASCII)
 
+# 5) Bundle nssm.exe (win64) for Windows Service without PATH dependency
+function Find-NssmExe {
+    $candidates = @()
+    if ($env:NSSM_EXE) { $candidates += $env:NSSM_EXE }
+    $candidates += @(
+        (Join-Path $InstallerRoot "tools\nssm.exe"),
+        (Join-Path $InstallerRoot "nssm.exe"),
+        (Join-Path $ApiRoot "tools\nssm.exe")
+    )
+    $choco = Join-Path $env:ProgramData "chocolatey\lib\nssm\tools\nssm.exe"
+    if ($choco) { $candidates += $choco }
+    $cmd = Get-Command nssm -ErrorAction SilentlyContinue
+    if ($cmd) { $candidates += $cmd.Source }
+    foreach ($c in $candidates) {
+        if ($c -and (Test-Path -LiteralPath $c)) { return (Resolve-Path $c).Path }
+    }
+    return $null
+}
+
+$nssmPath = Find-NssmExe
+$nssmTmpRoot = $null
+if (-not $nssmPath) {
+    Write-Host "nssm.exe not found locally - downloading nssm-2.24.zip (win64)..."
+    $zipUrl = "https://nssm.cc/release/nssm-2.24.zip"
+    $nssmTmpRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("nssm-stage-" + [Guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Force -Path $nssmTmpRoot | Out-Null
+    $zipFile = Join-Path $nssmTmpRoot "nssm-2.24.zip"
+    Invoke-WebRequest -Uri $zipUrl -OutFile $zipFile -UseBasicParsing
+    Expand-Archive -Path $zipFile -DestinationPath $nssmTmpRoot -Force
+    $fromZip = Join-Path $nssmTmpRoot "nssm-2.24\win64\nssm.exe"
+    if (-not (Test-Path -LiteralPath $fromZip)) {
+        $hit = Get-ChildItem -Path $nssmTmpRoot -Recurse -Filter "nssm.exe" -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match '[\\/]win64[\\/]nssm\.exe$' } |
+            Select-Object -First 1
+        if ($hit) { $fromZip = $hit.FullName }
+    }
+    if (-not (Test-Path -LiteralPath $fromZip)) {
+        Write-Error ("nssm.exe win64 missing after zip extract under " + $nssmTmpRoot)
+    }
+    $nssmPath = $fromZip
+}
+
+Write-Host ("Staging nssm.exe from: " + $nssmPath)
+Copy-Item $nssmPath (Join-Path $Stage "nssm.exe") -Force
+if ($nssmTmpRoot -and (Test-Path -LiteralPath $nssmTmpRoot)) {
+    Remove-Item -Recurse -Force $nssmTmpRoot -ErrorAction SilentlyContinue
+}
+
 New-Item -ItemType Directory -Force -Path (Join-Path $Stage "logs") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $Stage "data") | Out-Null
 
@@ -105,6 +153,8 @@ $marker = Join-Path $Stage "PAYLOAD_VERSION.txt"
 Set-Content -Path $marker -Value "EXFIN Insight API payload $Version" -Encoding ASCII
 
 $stagedExe = Get-Item (Join-Path $Stage "ExfinApi.exe")
+$stagedNssm = Get-Item (Join-Path $Stage "nssm.exe")
 Write-Host ("Payload ready: " + $Stage)
 Write-Host ("ExfinApi.exe: " + [math]::Round($stagedExe.Length / 1MB, 2) + " MB")
+Write-Host ("nssm.exe: " + [math]::Round($stagedNssm.Length / 1KB, 1) + " KB")
 Get-ChildItem $Stage | Select-Object Name, Length | Format-Table

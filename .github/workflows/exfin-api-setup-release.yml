@@ -92,6 +92,47 @@ jobs:
           echo "MAKENSIS=$makensis" >> $env:GITHUB_ENV
           & $makensis /VERSION
 
+      - name: Download nssm.exe (win64) for payload
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tools = Join-Path $env:GITHUB_WORKSPACE "services\exfin-api\installer\tools"
+          New-Item -ItemType Directory -Force -Path $tools | Out-Null
+          $dest = Join-Path $tools "nssm.exe"
+          $zipUrl = "https://nssm.cc/release/nssm-2.24.zip"
+          $tmp = Join-Path $env:RUNNER_TEMP "nssm-2.24"
+          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+          $zipFile = Join-Path $tmp "nssm-2.24.zip"
+          try {
+            Invoke-WebRequest -Uri $zipUrl -OutFile $zipFile -UseBasicParsing
+          } catch {
+            Write-Host "nssm.cc download failed; trying choco nssm..."
+            choco install nssm -y --no-progress
+            $chocoNssm = Join-Path $env:ProgramData "chocolatey\lib\nssm\tools\nssm.exe"
+            if (-not (Test-Path $chocoNssm)) {
+              $cmd = Get-Command nssm -ErrorAction SilentlyContinue
+              if ($cmd) { $chocoNssm = $cmd.Source }
+            }
+            if (-not (Test-Path $chocoNssm)) { throw "nssm.exe not found after choco fallback" }
+            Copy-Item $chocoNssm $dest -Force
+            echo "NSSM_EXE=$dest" >> $env:GITHUB_ENV
+            Write-Host "nssm via choco: $dest"
+            exit 0
+          }
+          Expand-Archive -Path $zipFile -DestinationPath $tmp -Force
+          $fromZip = Join-Path $tmp "nssm-2.24\win64\nssm.exe"
+          if (-not (Test-Path $fromZip)) {
+            $hit = Get-ChildItem -Path $tmp -Recurse -Filter "nssm.exe" |
+              Where-Object { $_.FullName -match '[\\/]win64[\\/]nssm\.exe$' } |
+              Select-Object -First 1
+            if ($hit) { $fromZip = $hit.FullName }
+          }
+          if (-not (Test-Path $fromZip)) { throw "win64 nssm.exe missing in zip" }
+          Copy-Item $fromZip $dest -Force
+          echo "NSSM_EXE=$dest" >> $env:GITHUB_ENV
+          $item = Get-Item $dest
+          Write-Host "nssm.exe: $($item.FullName) ($([math]::Round($item.Length/1KB,1)) KB)"
+
       - name: Build NSIS + WinForms installer
         shell: pwsh
         run: |
@@ -101,9 +142,11 @@ jobs:
           if (-not (Test-Path $out)) { throw "Cikti yok: $out" }
           $item = Get-Item $out
           Write-Host "Built: $($item.FullName) ($([math]::Round($item.Length/1MB,2)) MB)"
-          # Sanity: staged ExfinApi.exe must exist in payload used by NSIS
+          # Sanity: staged ExfinApi.exe + nssm.exe must exist in payload used by NSIS
           $staged = Join-Path (Get-Location) "payload\ExfinApi.exe"
           if (-not (Test-Path $staged)) { throw "payload\ExfinApi.exe missing after build" }
+          $stagedNssm = Join-Path (Get-Location) "payload\nssm.exe"
+          if (-not (Test-Path $stagedNssm)) { throw "payload\nssm.exe missing after build" }
           echo "INSTALLER_PATH=$($item.FullName)" >> $env:GITHUB_ENV
 
       - name: Upload artifact

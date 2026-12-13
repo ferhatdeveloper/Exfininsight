@@ -1,5 +1,7 @@
 payload/**
 !payload/.gitkeep
+tools/**
+!tools/.gitkeep
 output/
 **/bin/
 **/obj/

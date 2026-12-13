@@ -24,6 +24,14 @@ function Read-EnvPort([string]$EnvPath) {
     return 0
 }
 
+function Resolve-Nssm {
+    $local = Join-Path $Root 'nssm.exe'
+    if (Test-Path -LiteralPath $local) { return $local }
+    $cmd = Get-Command nssm -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    return $null
+}
+
 if ($Status) {
     sc.exe query $ServiceName
     exit 0
@@ -32,9 +40,9 @@ if ($Status) {
 if ($Uninstall) {
     sc.exe stop $ServiceName 2>$null | Out-Null
     Start-Sleep -Seconds 1
-    $nssmUn = Get-Command nssm -ErrorAction SilentlyContinue
+    $nssmUn = Resolve-Nssm
     if ($nssmUn) {
-        & nssm remove $ServiceName confirm 2>$null
+        & $nssmUn remove $ServiceName confirm 2>$null
     } else {
         sc.exe delete $ServiceName 2>$null | Out-Null
     }
@@ -53,60 +61,54 @@ $Python = $null
 $pyCmd = Get-Command python -ErrorAction SilentlyContinue
 if ($pyCmd) { $Python = $pyCmd.Source }
 
-$nssm = Get-Command nssm -ErrorAction SilentlyContinue
+$nssm = Resolve-Nssm
 $health = 'Health http://127.0.0.1:' + $Port + '/api/v1/health'
 
 if ($nssm) {
-    & nssm stop $ServiceName 2>$null | Out-Null
-    & nssm remove $ServiceName confirm 2>$null | Out-Null
+    & $nssm stop $ServiceName 2>$null | Out-Null
+    & $nssm remove $ServiceName confirm 2>$null | Out-Null
 
-    if (Test-Path $ApiExe) {
-        & nssm install $ServiceName $ApiExe
-        & nssm set $ServiceName AppParameters ('--host 0.0.0.0 --port ' + $Port)
-    } elseif ($Python -and (Test-Path $RunPy)) {
-        & nssm install $ServiceName $Python '-m' 'uvicorn' 'app.main:app' '--host' '0.0.0.0' '--port' ("$Port")
+    if (Test-Path -LiteralPath $ApiExe) {
+        & $nssm install $ServiceName $ApiExe
+        & $nssm set $ServiceName AppParameters ('--host 0.0.0.0 --port ' + $Port)
+    } elseif ($Python -and (Test-Path -LiteralPath $RunPy)) {
+        & $nssm install $ServiceName $Python '-m' 'uvicorn' 'app.main:app' '--host' '0.0.0.0' '--port' ("$Port")
     } else {
         Write-Error ('Missing runtime (ExfinApi.exe or python). Dir: ' + $Root)
     }
 
-    & nssm set $ServiceName AppDirectory $Root
-    & nssm set $ServiceName DisplayName 'EXFIN Insight API'
-    & nssm set $ServiceName Description 'EXFIN Insight API MSSQL pool'
-    & nssm set $ServiceName Start SERVICE_AUTO_START
-    & nssm set $ServiceName AppStdout (Join-Path $Root 'logs\service.out.log')
-    & nssm set $ServiceName AppStderr (Join-Path $Root 'logs\service.err.log')
-    & nssm set $ServiceName AppRotateFiles 1
-    & nssm set $ServiceName AppEnvironmentExtra ('PYTHONUNBUFFERED=1') ('API_PORT=' + $Port) ('PORT=' + $Port) ('EXFIN_API_HOME=' + $Root)
-    & nssm start $ServiceName
-    Write-Host ('OK nssm ' + $ServiceName + ' port=' + $Port)
+    & $nssm set $ServiceName AppDirectory $Root
+    & $nssm set $ServiceName DisplayName 'EXFIN Insight API'
+    & $nssm set $ServiceName Description 'EXFIN Insight API MSSQL pool'
+    & $nssm set $ServiceName Start SERVICE_AUTO_START
+    & $nssm set $ServiceName AppStdout (Join-Path $Root 'logs\service.out.log')
+    & $nssm set $ServiceName AppStderr (Join-Path $Root 'logs\service.err.log')
+    & $nssm set $ServiceName AppRotateFiles 1
+    & $nssm set $ServiceName AppEnvironmentExtra ('PYTHONUNBUFFERED=1') ('API_PORT=' + $Port) ('PORT=' + $Port) ('EXFIN_API_HOME=' + $Root)
+    & $nssm start $ServiceName
+    Write-Host ('OK nssm ' + $ServiceName + ' port=' + $Port + ' via=' + $nssm)
     Write-Host $health
     exit 0
 }
 
-# Fallback: sc.exe + cmd wrapper (no NSSM, no here-string)
-$wrapper = Join-Path $Root 'start-api.cmd'
-$echoOff = '@' + 'echo off'
-$cmdLines = @(
-    $echoOff
-    ('cd /d "' + $Root + '"')
-    ('set API_PORT=' + $Port)
-    ('set PORT=' + $Port)
-    ('set EXFIN_API_HOME=' + $Root)
-)
-if (Test-Path $ApiExe) {
-    $cmdLines += ('"' + $ApiExe + '" --host 0.0.0.0 --port ' + $Port)
-} elseif ($Python -and (Test-Path $RunPy)) {
-    $cmdLines += ('"' + $Python + '" -m uvicorn app.main:app --host 0.0.0.0 --port ' + $Port)
-} else {
-    Write-Error ('Missing runtime (ExfinApi.exe or python). Dir: ' + $Root + ' Reinstall 1.0.3+ package that includes ExfinApi.exe.')
+# Fallback: sc.exe direct ExfinApi.exe (no cmd wrapper; no AppDirectory)
+# Prefer bundled nssm.exe (payload) or: choco install nssm
+if (-not (Test-Path -LiteralPath $ApiExe)) {
+    Write-Error ('Missing ExfinApi.exe and nssm. Dir: ' + $Root + ' Reinstall package that includes ExfinApi.exe + nssm.exe.')
 }
-[System.IO.File]::WriteAllLines($wrapper, [string[]]$cmdLines, [System.Text.Encoding]::ASCII)
 
-$binPath = 'cmd.exe /c "' + $wrapper + '"'
+$binPathValue = '"' + $ApiExe + '" --host 0.0.0.0 --port ' + $Port
 sc.exe stop $ServiceName 2>$null | Out-Null
 sc.exe delete $ServiceName 2>$null | Out-Null
-sc.exe create $ServiceName binPath= $binPath start= auto DisplayName= 'EXFIN Insight API'
-sc.exe start $ServiceName
-Write-Host ('OK sc.exe ' + $ServiceName + ' (prefer: choco install nssm)')
+# binPath= and start= require a space after '='
+& sc.exe create $ServiceName binPath= $binPathValue start= auto DisplayName= 'EXFIN Insight API'
+if ($LASTEXITCODE -ne 0) {
+    Write-Error ('sc create failed for ' + $ServiceName + ' exit=' + $LASTEXITCODE + ' (install nssm or check binPath)')
+}
+& sc.exe start $ServiceName
+if ($LASTEXITCODE -ne 0) {
+    Write-Error ('sc start failed for ' + $ServiceName + ' exit=' + $LASTEXITCODE)
+}
+Write-Host ('OK sc.exe ' + $ServiceName + ' (prefer: bundled nssm.exe)')
 Write-Host $health
 exit 0
