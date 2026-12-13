@@ -1,7 +1,8 @@
-# Stage NSIS payload: WinForms Setup + API runtime + scripts
+# Stage NSIS payload: WinForms Setup + API runtime (ExfinApi.exe) + scripts
 param(
     [string]$Configuration = "Release",
-    [string]$Version = "1.0.0"
+    [string]$Version = "1.0.0",
+    [string]$ExfinApiExe = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -30,7 +31,42 @@ if ($LASTEXITCODE -ne 0) { Write-Error "dotnet publish basarisiz" }
 Copy-Item (Join-Path $Stage "_setup_pub\ExfinApi.Setup.exe") (Join-Path $Stage "ExfinApi.Setup.exe") -Force
 Remove-Item -Recurse -Force (Join-Path $Stage "_setup_pub")
 
-# 2) API kaynak / runtime (python app tree - sunucuda python veya ileride ExfinApi.exe)
+# 2) Resolve / build ExfinApi.exe (self-contained API runtime)
+function Find-ExfinApiExe {
+    param([string]$Hint)
+    $candidates = @()
+    if ($Hint) { $candidates += $Hint }
+    if ($env:EXFIN_API_EXE) { $candidates += $env:EXFIN_API_EXE }
+    $candidates += @(
+        (Join-Path $ApiRoot "dist\ExfinApi.exe"),
+        (Join-Path $ApiRoot "ExfinApi.exe"),
+        (Join-Path $InstallerRoot "ExfinApi.exe")
+    )
+    foreach ($c in $candidates) {
+        if ($c -and (Test-Path $c)) { return (Resolve-Path $c).Path }
+    }
+    return $null
+}
+
+$apiExePath = Find-ExfinApiExe -Hint $ExfinApiExe
+if (-not $apiExePath) {
+    Write-Host "ExfinApi.exe not found - building via PyInstaller..."
+    $buildScript = Join-Path $ApiRoot "scripts\build-api-runtime.ps1"
+    if (-not (Test-Path $buildScript)) {
+        Write-Error "Missing build script and ExfinApi.exe. Expected: $buildScript or dist\ExfinApi.exe"
+    }
+    & $buildScript
+    if ($LASTEXITCODE -ne 0) { Write-Error "build-api-runtime.ps1 failed" }
+    $apiExePath = Find-ExfinApiExe -Hint ""
+}
+if (-not $apiExePath) {
+    Write-Error "ExfinApi.exe missing after build. Check PyInstaller output under dist\"
+}
+
+Write-Host "Staging ExfinApi.exe from: $apiExePath"
+Copy-Item $apiExePath (Join-Path $Stage "ExfinApi.exe") -Force
+
+# 3) API source tree (config/queries + fallback python path)
 $CopyDirs = @("app", "config", "fixtures", "scripts")
 foreach ($d in $CopyDirs) {
     $src = Join-Path $ApiRoot $d
@@ -42,9 +78,8 @@ foreach ($f in @("run.py", "requirements.txt", "requirements-windows.txt", ".env
     $src = Join-Path $ApiRoot $f
     if (Test-Path $src) { Copy-Item $src (Join-Path $Stage $f) -Force }
 }
-# Prefer config/config.yaml already via config/
 
-# 3) Service scripts
+# 4) Service scripts
 Copy-Item (Join-Path $InstallerRoot "install-service.ps1") $Stage -Force
 Copy-Item (Join-Path $InstallerRoot "uninstall-service.ps1") $Stage -Force
 
@@ -63,12 +98,13 @@ $echoOff = '@' + 'echo off'
     'pause'
 ), [System.Text.Encoding]::ASCII)
 
-# Placeholder for optional frozen API binary
 New-Item -ItemType Directory -Force -Path (Join-Path $Stage "logs") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $Stage "data") | Out-Null
 
 $marker = Join-Path $Stage "PAYLOAD_VERSION.txt"
 Set-Content -Path $marker -Value "EXFIN Insight API payload $Version" -Encoding ASCII
 
-Write-Host "Payload hazir: $Stage"
+$stagedExe = Get-Item (Join-Path $Stage "ExfinApi.exe")
+Write-Host ("Payload ready: " + $Stage)
+Write-Host ("ExfinApi.exe: " + [math]::Round($stagedExe.Length / 1MB, 2) + " MB")
 Get-ChildItem $Stage | Select-Object Name, Length | Format-Table

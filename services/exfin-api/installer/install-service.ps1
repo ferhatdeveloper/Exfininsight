@@ -66,7 +66,7 @@ if ($nssm) {
     } elseif ($Python -and (Test-Path $RunPy)) {
         & nssm install $ServiceName $Python '-m' 'uvicorn' 'app.main:app' '--host' '0.0.0.0' '--port' ("$Port")
     } else {
-        Write-Error ('Missing runtime in ' + $Root)
+        Write-Error ('Missing runtime (ExfinApi.exe or python). Dir: ' + $Root)
     }
 
     & nssm set $ServiceName AppDirectory $Root
@@ -98,7 +98,7 @@ if (Test-Path $ApiExe) {
 } elseif ($Python -and (Test-Path $RunPy)) {
     $cmdLines += ('"' + $Python + '" -m uvicorn app.main:app --host 0.0.0.0 --port ' + $Port)
 } else {
-    Write-Error 'Missing runtime (ExfinApi.exe or python).'
+    Write-Error ('Missing runtime (ExfinApi.exe or python). Dir: ' + $Root + ' Reinstall 1.0.3+ package that includes ExfinApi.exe.')
 }
 [System.IO.File]::WriteAllLines($wrapper, [string[]]$cmdLines, [System.Text.Encoding]::ASCII)
 

@@ -6,7 +6,7 @@ RetailEX DeskApp / Portable modeline benzer **hafif** Windows kurulum:
 |--------|-----|
 | **`EXFIN.InsightAPI-Setup-*.exe`** | NSIS installer (dosyaları `Program Files\EXFIN\InsightAPI` altına koyar) |
 | **`ExfinApi.Setup.exe`** | WinForms sihirbaz — MSSQL, **Object DLL yolu**, API port, Windows Service |
-| **API runtime** | `app/` + `run.py` (veya ileride `ExfinApi.exe`) |
+| **API runtime** | `ExfinApi.exe` (PyInstaller self-contained) + `app/` / `config/` |
 
 ```text
 [ BI istemci ] --HTTP--> [ Bu paket @ ERP sunucu ] --> MSSQL / Object DLL

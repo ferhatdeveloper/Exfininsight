@@ -1,0 +1,142 @@
+# -*- mode: python ; coding: utf-8 -*-
+# PyInstaller: ExfinApi.exe - Windows API runtime (self-contained)
+#
+#   cd services\exfin-api
+#   pip install -r requirements.txt pyinstaller
+#   pyinstaller scripts\exfin-api-runtime.spec
+#
+# Output: dist\ExfinApi.exe
+# Service: ExfinApi.exe --host 0.0.0.0 --port 8000
+
+from pathlib import Path
+
+SPECDIR = Path(SPECPATH)
+ROOT = SPECDIR.parent
+
+block_cipher = None
+
+# Bundle query YAML + config next to frozen tree (also copied by prepare-payload)
+_datas = []
+_config_dir = ROOT / 'config'
+if _config_dir.is_dir():
+    _datas.append((str(_config_dir), 'config'))
+_root_yaml = ROOT / 'config.yaml'
+if _root_yaml.is_file():
+    _datas.append((str(_root_yaml), '.'))
+_env_example = ROOT / '.env.example'
+if _env_example.is_file():
+    _datas.append((str(_env_example), '.'))
+
+hidden = [
+    'uvicorn',
+    'uvicorn.logging',
+    'uvicorn.loops',
+    'uvicorn.loops.auto',
+    'uvicorn.protocols',
+    'uvicorn.protocols.http',
+    'uvicorn.protocols.http.auto',
+    'uvicorn.protocols.http.h11_impl',
+    'uvicorn.protocols.http.httptools_impl',
+    'uvicorn.protocols.websockets',
+    'uvicorn.protocols.websockets.auto',
+    'uvicorn.protocols.websockets.wsproto_impl',
+    'uvicorn.protocols.websockets.websockets_impl',
+    'uvicorn.lifespan',
+    'uvicorn.lifespan.on',
+    'uvicorn.lifespan.off',
+    'fastapi',
+    'starlette',
+    'pydantic',
+    'pydantic_settings',
+    'pydantic.deprecated.decorator',
+    'dotenv',
+    'yaml',
+    'pyodbc',
+    'asyncpg',
+    'httpx',
+    'httpx._transports.default',
+    'anyio',
+    'anyio._backends._asyncio',
+    'multipart',
+    'python_multipart',
+    'cryptography',
+    'app',
+    'app.main',
+    'app.config',
+    'app.logging_config',
+    'app.cache',
+    'app.metrics',
+    'app.rate_limit',
+    'app.routers',
+    'app.routers.ai',
+    'app.routers.auth',
+    'app.routers.companies',
+    'app.routers.connections',
+    'app.routers.database',
+    'app.routers.health',
+    'app.routers.logo_object',
+    'app.routers.logo_rest',
+    'app.routers.metrics_router',
+    'app.routers.queries',
+    'app.routers.realtime',
+    'app.routers.schema',
+    'app.routers.setup',
+    'app.clients',
+    'app.clients.connections',
+    'app.clients.catalog',
+    'app.clients.mssql',
+    'app.clients.logo_rest',
+    'app.clients.logo_object_adapter',
+    'app.middleware',
+    'app.middleware.auth',
+    'app.middleware.tenant',
+    'app.models',
+    'app.models.schemas',
+    'app.realtime',
+    'app.realtime.hub',
+    'app.realtime.invalidation',
+    'app.realtime.poller',
+    'app.security',
+    'app.security.crypto',
+]
+
+a = Analysis(
+    [str(ROOT / 'run.py')],
+    pathex=[str(ROOT)],
+    binaries=[],
+    datas=_datas,
+    hiddenimports=hidden,
+    hookspath=[],
+    hooksconfig={},
+    runtime_hooks=[],
+    excludes=['tkinter', 'matplotlib', 'numpy', 'pandas'],
+    win_no_prefer_redirects=False,
+    win_private_assemblies=False,
+    cipher=block_cipher,
+    noarchive=False,
+)
+
+pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
+
+exe = EXE(
+    pyz,
+    a.scripts,
+    a.binaries,
+    a.zipfiles,
+    a.datas,
+    [],
+    name='ExfinApi',
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=False,
+    upx_exclude=[],
+    runtime_tmpdir=None,
+    console=True,
+    disable_windowed_traceback=False,
+    argv_emulation=False,
+    target_arch=None,
+    codesign_identity=None,
+    entitlements_file=None,
+    uac_admin=False,
+)

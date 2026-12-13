@@ -1,10 +1,10 @@
 name: EXFIN API Setup Release
 
-# Veri sunucusu NSIS + WinForms kurulum paketi (RetailEX modeli)
+# Veri sunucusu NSIS + WinForms + ExfinApi.exe (self-contained) kurulum paketi
 #
 # Tetikleme:
-#   git tag api-setup-v1.0.0 && git push origin api-setup-v1.0.0
-#   Actions → EXFIN API Setup Release → Run workflow
+#   git tag api-setup-v1.0.3 && git push origin api-setup-v1.0.3
+#   Actions -> EXFIN API Setup Release -> Run workflow
 #
 # Cikti:
 #   GitHub Release asset: EXFIN.InsightAPI-Setup-<version>.exe
@@ -34,7 +34,7 @@ concurrency:
 jobs:
   build-windows-nsis:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -59,6 +59,27 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: 'x64'
+
+      - name: Build ExfinApi.exe (PyInstaller)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location services\exfin-api
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install "pyinstaller>=6.0"
+          .\scripts\build-api-runtime.ps1
+          $exe = Join-Path (Get-Location) "dist\ExfinApi.exe"
+          if (-not (Test-Path $exe)) { throw "ExfinApi.exe missing: $exe" }
+          $item = Get-Item $exe
+          Write-Host "ExfinApi.exe: $($item.FullName) ($([math]::Round($item.Length/1MB,2)) MB)"
+          echo "EXFIN_API_EXE=$($item.FullName)" >> $env:GITHUB_ENV
+
       - name: Install NSIS (makensis)
         shell: pwsh
         run: |
@@ -80,6 +101,9 @@ jobs:
           if (-not (Test-Path $out)) { throw "Cikti yok: $out" }
           $item = Get-Item $out
           Write-Host "Built: $($item.FullName) ($([math]::Round($item.Length/1MB,2)) MB)"
+          # Sanity: staged ExfinApi.exe must exist in payload used by NSIS
+          $staged = Join-Path (Get-Location) "payload\ExfinApi.exe"
+          if (-not (Test-Path $staged)) { throw "payload\ExfinApi.exe missing after build" }
           echo "INSTALLER_PATH=$($item.FullName)" >> $env:GITHUB_ENV
 
       - name: Upload artifact
@@ -101,19 +125,22 @@ jobs:
           $asset = $env:INSTALLER_PATH
           $title = "EXFIN Insight API Setup $env:PACKAGE_VERSION"
           $notes = @"
-          ## EXFIN Insight API — veri sunucusu kurulumu
+          ## EXFIN Insight API - veri sunucusu kurulumu
 
-          NSIS + WinForms (RetailEX modeli). **ERP / MSSQL sunucusuna** kurun.
+          NSIS + WinForms + **ExfinApi.exe** (self-contained). **ERP / MSSQL sunucusuna** kurun.
+          Python PATH gerekmez.
 
           ### Dosya
-          - ``$env:ASSET_NAME`` — yonetici olarak calistirin
+          - ``$env:ASSET_NAME`` - yonetici olarak calistirin
 
           ### Sonrasi
           1. WinForms Setup: MSSQL + Object DLL yolu
-          2. Windows Service (ExfinApi)
+          2. Windows Service (ExfinApi.exe)
           3. BI istemci: ``VITE_EXFIN_API_URL=http://<sunucu-ip>:8000``
 
           Health: ``http://127.0.0.1:8000/api/v1/health``
+
+          Upgrade: eski kurulumu kaldirip bu surumu kurun.
           "@
 
           # Existence check: do not fail the step when the release is missing
@@ -123,7 +150,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
 
           if ($releaseExists) {
-            Write-Host "Release exists: $tag — uploading asset"
+            Write-Host "Release exists: $tag - uploading asset"
             gh release upload $tag $asset --clobber
             if ($LASTEXITCODE -ne 0) { throw "gh release upload failed ($LASTEXITCODE)" }
           } else {
@@ -148,6 +175,7 @@ jobs:
           - **Version:** $($env:PACKAGE_VERSION)
           - **Tag:** $($env:RELEASE_TAG)
           - **Asset:** $($env:ASSET_NAME)
+          - **Runtime:** ExfinApi.exe (PyInstaller, windows-latest)
           - **Release:** $($env:RELEASE_URL)
 
           Download: https://github.com/${{ github.repository }}/releases/tag/$($env:RELEASE_TAG)

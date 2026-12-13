@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import sys
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Optional
@@ -11,7 +13,18 @@ import yaml
 from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-_BASE_DIR = Path(__file__).resolve().parent.parent
+
+def _resolve_base_dir() -> Path:
+    """Install / service root: EXFIN_API_HOME, else frozen EXE dir, else source tree."""
+    env_home = (os.environ.get("EXFIN_API_HOME") or "").strip()
+    if env_home:
+        return Path(env_home).resolve()
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent.parent
+
+
+_BASE_DIR = _resolve_base_dir()
 _CONFIG_YAML = _BASE_DIR / "config" / "config.yaml"
 _ROOT_CONFIG_YAML = _BASE_DIR / "config.yaml"
 
