@@ -48,19 +48,20 @@ foreach ($f in @("run.py", "requirements.txt", "requirements-windows.txt", ".env
 Copy-Item (Join-Path $InstallerRoot "install-service.ps1") $Stage -Force
 Copy-Item (Join-Path $InstallerRoot "uninstall-service.ps1") $Stage -Force
 
-@"
-@echo off
-cd /d "%~dp0"
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install-service.ps1"
-pause
-"@ | Set-Content -Path (Join-Path $Stage "install-service.cmd") -Encoding ASCII
-
-@"
-@echo off
-cd /d "%~dp0"
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0uninstall-service.ps1"
-pause
-"@ | Set-Content -Path (Join-Path $Stage "uninstall-service.cmd") -Encoding ASCII
+# Batch launcher: here-string yok. Acilis token'i tek tirnak parcalariyla kurulur.
+$echoOff = '@' + 'echo off'
+[System.IO.File]::WriteAllLines((Join-Path $Stage "install-service.cmd"), [string[]]@(
+    $echoOff
+    'cd /d "%~dp0"'
+    'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install-service.ps1"'
+    'pause'
+), [System.Text.Encoding]::ASCII)
+[System.IO.File]::WriteAllLines((Join-Path $Stage "uninstall-service.cmd"), [string[]]@(
+    $echoOff
+    'cd /d "%~dp0"'
+    'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0uninstall-service.ps1"'
+    'pause'
+), [System.Text.Encoding]::ASCII)
 
 # Placeholder for optional frozen API binary
 New-Item -ItemType Directory -Force -Path (Join-Path $Stage "logs") | Out-Null

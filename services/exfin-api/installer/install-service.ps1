@@ -84,28 +84,25 @@ if ($nssm) {
 }
 
 # Fallback: sc.exe + cmd wrapper (no NSSM)
+# Batch dosyasini here-string ile yazma: acilis satirindaki batch echo
+# token'i, kapanis indent bozulunca PowerShell splatting sanir.
 $wrapper = Join-Path $Root "start-api.cmd"
+$echoOff = '@' + 'echo off'
+$cmdLines = @(
+    $echoOff
+    ('cd /d "' + $Root + '"')
+    ('set API_PORT=' + $Port)
+    ('set PORT=' + $Port)
+    ('set EXFIN_API_HOME=' + $Root)
+)
 if (Test-Path $ApiExe) {
-    @"
-@echo off
-cd /d "$Root"
-set API_PORT=$Port
-set PORT=$Port
-set EXFIN_API_HOME=$Root
-"$ApiExe" --host 0.0.0.0 --port $Port
-"@ | Set-Content -Path $wrapper -Encoding ASCII
+    $cmdLines += ('"' + $ApiExe + '" --host 0.0.0.0 --port ' + $Port)
 } elseif ($Python -and (Test-Path $RunPy)) {
-    @"
-@echo off
-cd /d "$Root"
-set API_PORT=$Port
-set PORT=$Port
-set EXFIN_API_HOME=$Root
-"$Python" -m uvicorn app.main:app --host 0.0.0.0 --port $Port
-"@ | Set-Content -Path $wrapper -Encoding ASCII
+    $cmdLines += ('"' + $Python + '" -m uvicorn app.main:app --host 0.0.0.0 --port ' + $Port)
 } else {
     Write-Error "Runtime bulunamadi (ExfinApi.exe veya python)."
 }
+[System.IO.File]::WriteAllLines($wrapper, [string[]]$cmdLines, [System.Text.Encoding]::ASCII)
 
 sc.exe stop $ServiceName 2>$null | Out-Null
 sc.exe delete $ServiceName 2>$null | Out-Null
