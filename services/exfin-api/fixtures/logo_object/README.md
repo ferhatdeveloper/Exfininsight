@@ -1,6 +1,6 @@
 # Logo Object XML fixtures (opsiyonel)
 
-Örnek XML yapıları **ZEUS_LOGO_TRANSFER** transfer dump’ından uyarlandı (anonimleştirilmiş kodlar).
+Örnek XML yapılar anonimleştirilmiş Logo Object örnekleridir.
 
 | Klasör | Kök etiket | Amaç |
 |--------|------------|------|

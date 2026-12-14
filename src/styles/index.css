@@ -98,3 +98,66 @@
 .react-grid-item > .react-resizable-handle:hover::after {
   border-color: #06b6d4;
 }
+
+/* İzleme modu: resize köşeleri / tutamaçlar asla görünmesin */
+.rgl-view-only .react-resizable-handle,
+.rgl-view-only .drag-handle {
+  display: none !important;
+  pointer-events: none !important;
+}
+
+/* —— Kurumsal flat yüzeyler —— */
+.corp-surface {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 2px;
+  box-shadow: none;
+}
+
+.corp-kpi {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 2px;
+  box-shadow: none;
+  overflow: visible;
+  min-width: 0;
+}
+
+.corp-kpi-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #64748b;
+  overflow: visible;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.corp-kpi-value {
+  font-size: 1.25rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #0f172a;
+  letter-spacing: -0.02em;
+  overflow: visible;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 639px) {
+  .corp-kpi-value {
+    font-size: 1.125rem;
+    line-height: 1.25;
+  }
+}
+
+.corp-header {
+  background: #fff;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.corp-page {
+  background: #f8fafc;
+}

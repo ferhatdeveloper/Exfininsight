@@ -30,4 +30,23 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  // Local BI client → remote EXFIN API (avoids browser CORS on :8000)
+  server: {
+    // Cloudflare Tunnel / trycloudflare.com Host header
+    allowedHosts: ['.trycloudflare.com', '.lanly.app'],
+    proxy: {
+      '/api': {
+        target: process.env.EXFIN_API_PROXY_TARGET || 'http://185.87.120.228:8000',
+        changeOrigin: true,
+      },
+      '/docs': {
+        target: process.env.EXFIN_API_PROXY_TARGET || 'http://185.87.120.228:8000',
+        changeOrigin: true,
+      },
+      '/metrics': {
+        target: process.env.EXFIN_API_PROXY_TARGET || 'http://185.87.120.228:8000',
+        changeOrigin: true,
+      },
+    },
+  },
 })

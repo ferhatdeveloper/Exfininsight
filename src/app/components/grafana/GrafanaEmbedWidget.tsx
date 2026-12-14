@@ -129,6 +129,17 @@ export function GrafanaEmbedWidget({
 export function GrafanaSettingsSection() {
   return (
     <div className="space-y-4">
+      <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-4 text-sm text-slate-700 space-y-1">
+        <p className="font-medium text-emerald-900">Ana rapor deneyimi = Insight dashboard</p>
+        <p>
+          Satış / stok / cari raporları ve hazır operasyonel dashboard Insight içinde çalışır
+          (API query pool, auth/tenant uyumlu). Grafana zorunlu değildir.
+        </p>
+        <p>
+          Grafana yalnızca opsiyoneldir: Prometheus <code>/metrics</code>, altyapı sağlığı ve
+          embed paneller. Stack kurmadan da ürün kullanılır.
+        </p>
+      </div>
       <div className="rounded-lg border bg-white p-4 text-sm text-slate-600 space-y-1">
         <p>
           Grafana <strong>anonim Editor</strong> + iframe embed ile çalışır — ayrı Grafana

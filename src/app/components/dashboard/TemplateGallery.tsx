@@ -99,7 +99,12 @@ export function TemplateGallery({ templates, onSelectTemplate }: TemplateGallery
                 </div>
 
                 {/* Data Source Badge */}
-                <div className="absolute top-3 right-3">
+                <div className="absolute top-3 right-3 flex flex-col items-end gap-1">
+                  {template.live && (
+                    <Badge className="bg-emerald-500 text-white hover:bg-emerald-500">
+                      Canlı API
+                    </Badge>
+                  )}
                   <Badge className="bg-white/90 text-slate-700 flex items-center gap-1">
                     <Database className="w-3 h-3" />
                     {template.dataSource}
@@ -123,9 +128,17 @@ export function TemplateGallery({ templates, onSelectTemplate }: TemplateGallery
                     {template.category}
                   </Badge>
                   <span className="text-xs text-slate-500">
-                    {template.charts.length} widget
+                    {template.live ? 'API widget' : `${template.charts.length} widget`}
                   </span>
                 </div>
+                <Button
+                  onClick={() => onSelectTemplate(template)}
+                  className="w-full mt-3"
+                  size="sm"
+                  variant={template.live ? 'default' : 'outline'}
+                >
+                  {template.live ? 'Canlı dashboard’u aç' : 'Bu Şablonu Kullan'}
+                </Button>
               </div>
             </div>
           ))}

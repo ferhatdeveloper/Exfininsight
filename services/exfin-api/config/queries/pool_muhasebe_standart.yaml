@@ -1,0 +1,230 @@
+# LOGO sorgu havuzu — muhasebe / yönetici standart raporlar
+# Şema: EMFLINE DEBIT/CREDIT; KSLINES/BNFLINE SIGN+AMOUNT; CLFLINE SIGN+AMOUNT
+# Id: logo-079 … logo-086
+queries:
+  - id: logo-079
+    code: L_MUH_MIZAN
+    name: Mizan (hesap bakiyeleri)
+    category: Muhasebe
+    subcategory: Mizan
+    table_name: LG_EMFLINE
+    description_tr: Hesap kodu bazında dönem borç/alacak ve bakiye
+    attribution: LOGO EMFLINE mizan şablonu
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        ISNULL(A.CODE, E.ACCOUNTCODE) AS HESAP_KODU,
+        ISNULL(A.DEFINITION_, N'') AS HESAP_ADI,
+        SUM(ISNULL(E.DEBIT, 0)) AS BORC,
+        SUM(ISNULL(E.CREDIT, 0)) AS ALACAK,
+        SUM(ISNULL(E.DEBIT, 0) - ISNULL(E.CREDIT, 0)) AS BAKIYE,
+        COUNT(*) AS SATIR_SAYISI
+      FROM LG_{FirmNo}_{Period}_EMFLINE E WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_EMUHACC A WITH (NOLOCK) ON E.ACCOUNTREF = A.LOGICALREF
+      WHERE ISNULL(E.CANCELLED, 0) = 0
+        AND E.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY ISNULL(A.CODE, E.ACCOUNTCODE), ISNULL(A.DEFINITION_, N'')
+      HAVING SUM(ISNULL(E.DEBIT, 0)) <> 0 OR SUM(ISNULL(E.CREDIT, 0)) <> 0
+      ORDER BY HESAP_KODU
+
+  - id: logo-080
+    code: L_MUH_BILANCO
+    name: Bilanço özeti (hesap sınıfı)
+    category: Muhasebe
+    subcategory: Finansal Tablolar
+    table_name: LG_EMFLINE
+    description_tr: 1–5 sınıf hesaplar — varlık / kaynak özeti (TDHP)
+    attribution: LOGO EMFLINE bilanço özet
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        LEFT(ISNULL(A.CODE, E.ACCOUNTCODE), 1) AS SINIF,
+        CASE LEFT(ISNULL(A.CODE, E.ACCOUNTCODE), 1)
+          WHEN N'1' THEN N'Dönen varlıklar'
+          WHEN N'2' THEN N'Duran varlıklar'
+          WHEN N'3' THEN N'Kısa vadeli yabancı kaynaklar'
+          WHEN N'4' THEN N'Uzun vadeli yabancı kaynaklar'
+          WHEN N'5' THEN N'Özkaynaklar'
+          ELSE N'Diğer'
+        END AS SINIF_ADI,
+        SUM(ISNULL(E.DEBIT, 0)) AS BORC,
+        SUM(ISNULL(E.CREDIT, 0)) AS ALACAK,
+        SUM(ISNULL(E.DEBIT, 0) - ISNULL(E.CREDIT, 0)) AS BAKIYE
+      FROM LG_{FirmNo}_{Period}_EMFLINE E WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_EMUHACC A WITH (NOLOCK) ON E.ACCOUNTREF = A.LOGICALREF
+      WHERE ISNULL(E.CANCELLED, 0) = 0
+        AND E.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        AND LEFT(ISNULL(A.CODE, E.ACCOUNTCODE), 1) IN (N'1', N'2', N'3', N'4', N'5')
+      GROUP BY LEFT(ISNULL(A.CODE, E.ACCOUNTCODE), 1)
+      ORDER BY SINIF
+
+  - id: logo-081
+    code: L_MUH_GELIR_TABLOSU
+    name: Gelir tablosu özeti
+    category: Muhasebe
+    subcategory: Finansal Tablolar
+    table_name: LG_EMFLINE
+    description_tr: 6–7 sınıf gelir/gider hesap özeti
+    attribution: LOGO EMFLINE gelir tablosu özet
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        LEFT(ISNULL(A.CODE, E.ACCOUNTCODE), 1) AS SINIF,
+        CASE LEFT(ISNULL(A.CODE, E.ACCOUNTCODE), 1)
+          WHEN N'6' THEN N'Gelir hesapları'
+          WHEN N'7' THEN N'Gider hesapları'
+          ELSE N'Diğer'
+        END AS SINIF_ADI,
+        LEFT(ISNULL(A.CODE, E.ACCOUNTCODE), 3) AS HESAP_GRUP,
+        SUM(ISNULL(E.DEBIT, 0)) AS BORC,
+        SUM(ISNULL(E.CREDIT, 0)) AS ALACAK,
+        SUM(ISNULL(E.CREDIT, 0) - ISNULL(E.DEBIT, 0)) AS NET_ETKI
+      FROM LG_{FirmNo}_{Period}_EMFLINE E WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_EMUHACC A WITH (NOLOCK) ON E.ACCOUNTREF = A.LOGICALREF
+      WHERE ISNULL(E.CANCELLED, 0) = 0
+        AND E.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        AND LEFT(ISNULL(A.CODE, E.ACCOUNTCODE), 1) IN (N'6', N'7')
+      GROUP BY
+        LEFT(ISNULL(A.CODE, E.ACCOUNTCODE), 1),
+        LEFT(ISNULL(A.CODE, E.ACCOUNTCODE), 3)
+      ORDER BY SINIF, HESAP_GRUP
+
+  - id: logo-082
+    code: L_MUH_HESAP_BAKIYE
+    name: Muhasebe hesap bakiyeleri
+    category: Muhasebe
+    subcategory: Standart
+    table_name: LG_EMUHACC
+    description_tr: Hesap planı + dönem borç/alacak/bakiye
+    attribution: LOGO EMUHACC + EMFLINE
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        A.CODE AS HESAP_KODU,
+        A.DEFINITION_ AS HESAP_ADI,
+        A.SPECODE AS OZEL_KOD,
+        ISNULL(SUM(E.DEBIT), 0) AS BORC,
+        ISNULL(SUM(E.CREDIT), 0) AS ALACAK,
+        ISNULL(SUM(E.DEBIT), 0) - ISNULL(SUM(E.CREDIT), 0) AS BAKIYE
+      FROM LG_{FirmNo}_EMUHACC A WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_{Period}_EMFLINE E WITH (NOLOCK)
+        ON E.ACCOUNTREF = A.LOGICALREF
+       AND ISNULL(E.CANCELLED, 0) = 0
+       AND E.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      WHERE A.ACTIVE = 0
+      GROUP BY A.CODE, A.DEFINITION_, A.SPECODE
+      HAVING ISNULL(SUM(E.DEBIT), 0) <> 0 OR ISNULL(SUM(E.CREDIT), 0) <> 0
+      ORDER BY A.CODE
+
+  - id: logo-083
+    code: L_YON_DONEM_KARSILASTIR
+    name: Dönem karşılaştırma (aylık satış)
+    category: Yönetici
+    subcategory: Trend
+    table_name: LG_STLINE
+    description_tr: Ay bazında net ciro — dönem karşılaştırma
+    attribution: LOGO STLINE aylık satış
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        YEAR(SF.DATE_) AS YIL,
+        MONTH(SF.DATE_) AS AY,
+        DATENAME(MONTH, SF.DATE_) AS AY_ADI,
+        ISNULL(SUM(
+          CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+            ELSE 0
+          END
+        ), 0) AS NET_CIRO,
+        ISNULL(SUM(CASE WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.AMOUNT ELSE 0 END), 0) AS SATIS_MIKTAR,
+        ISNULL(SUM(CASE WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN ST.AMOUNT ELSE 0 END), 0) AS IADE_MIKTAR,
+        COUNT(DISTINCT SF.LOGICALREF) AS FATURA_ADEDI
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+      WHERE ST.LINETYPE = 0
+        AND ISNULL(ST.CANCELLED, 0) = 0
+        AND ST.TRCODE IN (2, 3, 7, 8)
+        AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY YEAR(SF.DATE_), MONTH(SF.DATE_), DATENAME(MONTH, SF.DATE_)
+      ORDER BY YIL, AY
+
+  - id: logo-084
+    code: L_KASA_BAKIYE
+    name: Kasa bakiyeleri
+    category: Kasa/Banka
+    subcategory: Kasa Raporları
+    table_name: LG_KSLINES
+    description_tr: Kasa kartı bazında SIGN/AMOUNT bakiyesi
+    attribution: LOGO KSCARD + KSLINES (SIGN/AMOUNT)
+    parameters: [firm_no, period]
+    sql_template: |
+      SELECT
+        KS.CODE AS KASA_KODU,
+        KS.NAME AS KASA_ADI,
+        SUM(CASE WHEN K.SIGN = 0 THEN ISNULL(K.AMOUNT, 0) ELSE 0 END) AS GIRIS,
+        SUM(CASE WHEN K.SIGN = 1 THEN ISNULL(K.AMOUNT, 0) ELSE 0 END) AS CIKIS,
+        SUM(CASE WHEN K.SIGN = 0 THEN ISNULL(K.AMOUNT, 0) ELSE -ISNULL(K.AMOUNT, 0) END) AS BAKIYE
+      FROM LG_{FirmNo}_KSCARD KS WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_{Period}_KSLINES K WITH (NOLOCK) ON K.CARDREF = KS.LOGICALREF
+      GROUP BY KS.CODE, KS.NAME
+      ORDER BY KS.CODE
+
+  - id: logo-085
+    code: L_CEK_VADE
+    name: Çek/senet vade yaşlandırma
+    category: Kasa/Banka
+    subcategory: Çek/Senet
+    table_name: LG_CSCARD
+    description_tr: Portföy çek/senet — vade dilimleri
+    attribution: LOGO CSCARD vade yaşlandırma
+    parameters: [firm_no, period]
+    sql_template: |
+      SELECT
+        CASE
+          WHEN DATEDIFF(DAY, GETDATE(), C.DUEDATE) < 0 THEN N'Vadesi geçmiş'
+          WHEN DATEDIFF(DAY, GETDATE(), C.DUEDATE) <= 30 THEN N'0-30 gün'
+          WHEN DATEDIFF(DAY, GETDATE(), C.DUEDATE) <= 60 THEN N'31-60 gün'
+          WHEN DATEDIFF(DAY, GETDATE(), C.DUEDATE) <= 90 THEN N'61-90 gün'
+          ELSE N'90+ gün'
+        END AS VADE_DILIMI,
+        COUNT(*) AS ADET,
+        SUM(ISNULL(C.AMOUNT, 0)) AS TOPLAM_TUTAR,
+        SUM(ISNULL(C.OWING, 0)) AS KALAN
+      FROM LG_{FirmNo}_{Period}_CSCARD C WITH (NOLOCK)
+      WHERE C.CURRSTAT IN (1, 2, 3, 4)
+      GROUP BY
+        CASE
+          WHEN DATEDIFF(DAY, GETDATE(), C.DUEDATE) < 0 THEN N'Vadesi geçmiş'
+          WHEN DATEDIFF(DAY, GETDATE(), C.DUEDATE) <= 30 THEN N'0-30 gün'
+          WHEN DATEDIFF(DAY, GETDATE(), C.DUEDATE) <= 60 THEN N'31-60 gün'
+          WHEN DATEDIFF(DAY, GETDATE(), C.DUEDATE) <= 90 THEN N'61-90 gün'
+          ELSE N'90+ gün'
+        END
+      ORDER BY MIN(DATEDIFF(DAY, GETDATE(), C.DUEDATE))
+
+  - id: logo-086
+    code: L_BANKA_BAKIYE_SIGN
+    name: Banka bakiyeleri (SIGN/AMOUNT)
+    category: Kasa/Banka
+    subcategory: Banka Raporları
+    table_name: LG_BNFLINE
+    description_tr: Banka hesap bakiyeleri — BNFLINE SIGN/AMOUNT şeması
+    attribution: LOGO BANKACC + BNFLINE (SIGN/AMOUNT; DEBIT/CREDIT yok)
+    parameters: [firm_no, period]
+    sql_template: |
+      SELECT
+        BACC.CODE AS HESAP_KODU,
+        BACC.DEFINITION_ AS HESAP_ADI,
+        ISNULL(NULLIF(LTRIM(RTRIM(CL.CURCODE)), N''),
+          CASE WHEN ISNULL(BACC.CURRENCY, 0) = 0 THEN N'IQD' ELSE CAST(BACC.CURRENCY AS NVARCHAR(10)) END
+        ) AS DOVIZ,
+        SUM(CASE WHEN BNL.SIGN = 0 THEN ISNULL(BNL.AMOUNT, 0) ELSE 0 END) AS BORC,
+        SUM(CASE WHEN BNL.SIGN = 1 THEN ISNULL(BNL.AMOUNT, 0) ELSE 0 END) AS ALACAK,
+        SUM(CASE WHEN BNL.SIGN = 0 THEN ISNULL(BNL.AMOUNT, 0) ELSE -ISNULL(BNL.AMOUNT, 0) END) AS BAKIYE
+      FROM LG_{FirmNo}_BANKACC BACC WITH (NOLOCK)
+      LEFT JOIN L_CURRENCYLIST CL WITH (NOLOCK)
+        ON CL.CURTYPE = BACC.CURRENCY AND CL.FIRMNR = CAST('{FirmNo}' AS INT)
+      LEFT JOIN LG_{FirmNo}_{Period}_BNFLINE BNL WITH (NOLOCK) ON BNL.BNACCREF = BACC.LOGICALREF
+      GROUP BY BACC.CODE, BACC.DEFINITION_, BACC.CURRENCY, CL.CURCODE
+      ORDER BY BACC.CODE

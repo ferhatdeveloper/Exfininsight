@@ -89,24 +89,33 @@ class CatalogService:
         self.settings = settings or get_settings()
 
     async def list_queries(self) -> dict[str, Any]:
+        """Havuz listesi — YAML/file SoT; Postgres varsa birleşir, aynı id’de dosya kazanır."""
+        local = self._from_files()
         pg = await self._from_postgres()
-        if pg is not None:
+        if pg is None:
             return {
-                "source": "postgres_memory",
+                "source": "local_files",
                 "pool": True,
                 "runtime": "mssql_only",
                 "logo_object": False,
-                "count": len(pg),
-                "data": pg,
+                "count": len(local),
+                "data": local,
             }
-        local = self._from_files()
+        by_id: dict[str, dict[str, Any]] = {}
+        for row in pg:
+            if isinstance(row, dict) and row.get("id"):
+                by_id[str(row["id"])] = row
+        for row in local:
+            if isinstance(row, dict) and row.get("id"):
+                by_id[str(row["id"])] = row  # pool_*.yaml ezer
+        merged = list(by_id.values())
         return {
-            "source": "local_files",
+            "source": "yaml_over_postgres" if local else "postgres_memory",
             "pool": True,
             "runtime": "mssql_only",
             "logo_object": False,
-            "count": len(local),
-            "data": local,
+            "count": len(merged),
+            "data": merged,
         }
 
     async def get_query(self, query_id: str) -> Optional[dict[str, Any]]:

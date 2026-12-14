@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { LOGO_REPORTS, LOGO_CATEGORIES } from '@/data/logo-reports';
+import { LOGO_REPORTS, LOGO_CATEGORIES, isNewPoolReport } from '@/data/logo-reports';
 import { NEBIM_REPORTS, NEBIM_CATEGORIES } from '@/data/nebim-reports';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Input } from '@/app/components/ui/input';
 import { Button } from '@/app/components/ui/button';
 import { Badge } from '@/app/components/ui/badge';
-import { Search, FileText, Play, Star, ChevronRight } from 'lucide-react';
+import { Search, FileText, Play, Star, ChevronRight, BadgePlus } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import { ReportViewer } from './ReportViewer';
 
@@ -97,11 +97,23 @@ export function ReportBrowser({ onSelectReport }: ReportBrowserProps) {
                 .map(report => (
                   <Card key={report.id} className="hover:shadow-md transition-shadow cursor-pointer">
                     <CardHeader>
-                      <div className="flex items-start justify-between">
-                        <FileText className="h-5 w-5 text-blue-600" />
-                        <Badge variant="outline" className="text-xs">
-                          {report.category}
-                        </Badge>
+                      <div className="flex items-start justify-between gap-2">
+                        {isNewPoolReport(report.id) ? (
+                          <BadgePlus className="h-5 w-5 text-emerald-600" aria-label="Yeni rapor" />
+                        ) : (
+                          <FileText className="h-5 w-5 text-blue-600" />
+                        )}
+                        <div className="flex items-center gap-1 flex-wrap justify-end">
+                          {isNewPoolReport(report.id) && (
+                            <Badge className="text-xs bg-emerald-50 text-emerald-800 hover:bg-emerald-50 gap-1">
+                              <BadgePlus className="w-3 h-3" />
+                              Yeni
+                            </Badge>
+                          )}
+                          <Badge variant="outline" className="text-xs">
+                            {report.category}
+                          </Badge>
+                        </div>
                       </div>
                       <CardTitle className="text-base mt-2">{report.name}</CardTitle>
                       <CardDescription className="text-xs">

@@ -22,7 +22,7 @@ export function ChartWidget({ chart, onEdit, onDelete }: ChartWidgetProps) {
       return (
         <div className="flex flex-col items-center justify-center h-full">
           <div className="text-5xl font-bold text-primary mb-2">
-            ₺{kpiData.value.toLocaleString('tr-TR')}
+            {kpiData.value.toLocaleString('tr-TR')}
           </div>
           <div className={`flex items-center gap-1 text-sm ${isPositive ? 'text-success' : 'text-destructive'}`}>
             {isPositive ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}

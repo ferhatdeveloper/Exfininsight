@@ -45,9 +45,20 @@ interface AIChatPanelProps {
     rowCount: number;
     executionTime: number;
   };
+  /** Açılışta input’a yazılacak istek (örn. SQL’e alan ekle) */
+  initialPrompt?: string;
+  /** AI’nin ürettiği SQL’i rapora uygula */
+  onApplySql?: (sql: string) => void;
 }
 
-export function AIChatPanel({ isOpen, onClose, report, reportData }: AIChatPanelProps) {
+export function AIChatPanel({
+  isOpen,
+  onClose,
+  report,
+  reportData,
+  initialPrompt,
+  onApplySql,
+}: AIChatPanelProps) {
   const [messages, setMessages] = useState<Message[]>([
     {
       id: '1',
@@ -64,8 +75,23 @@ export function AIChatPanel({ isOpen, onClose, report, reportData }: AIChatPanel
 
   // Initialize with report context if provided
   useEffect(() => {
-    if (report && reportData && isOpen) {
-      // Generate initial report analysis
+    if (!isOpen) return;
+    if (initialPrompt) {
+      setInput(initialPrompt);
+      setMessages([
+        {
+          id: '1',
+          role: 'assistant',
+          content:
+            language === 'tr'
+              ? 'SQL’e alan eklemek için isteğinizi gönderin. Önerilen SELECT’i uygulayabilirsiniz.'
+              : 'Send your request to add fields to the SQL. You can apply the suggested SELECT.',
+          timestamp: new Date(),
+        },
+      ]);
+      return;
+    }
+    if (report && reportData) {
       const analysis = generateReportAnalysis(report, reportData, language);
       setMessages([
         {
@@ -73,21 +99,20 @@ export function AIChatPanel({ isOpen, onClose, report, reportData }: AIChatPanel
           role: 'assistant',
           content: analysis.content,
           insights: analysis.insights,
-          timestamp: new Date()
-        }
+          timestamp: new Date(),
+        },
       ]);
-    } else if (!report && isOpen) {
-      // Default welcome message
+    } else {
       setMessages([
         {
           id: '1',
           role: 'assistant',
           content: getWelcomeMessage(language),
-          timestamp: new Date()
-        }
+          timestamp: new Date(),
+        },
       ]);
     }
-  }, [report, reportData, isOpen, language]);
+  }, [report, reportData, isOpen, language, initialPrompt]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -121,6 +146,44 @@ export function AIChatPanel({ isOpen, onClose, report, reportData }: AIChatPanel
 
   const generateAIResponse = (query: string, lang: string): Message => {
     const lowerQuery = query.toLowerCase();
+
+    if (
+      lowerQuery.includes('alan ekle') ||
+      lowerQuery.includes('ek alan') ||
+      lowerQuery.includes('kolon') ||
+      lowerQuery.includes('add field') ||
+      lowerQuery.includes('select')
+    ) {
+      const sqlMatch = query.match(/```sql([\s\S]*?)```/i) || query.match(/(SELECT[\s\S]+)/i);
+      const baseSql = sqlMatch ? sqlMatch[1].trim() : '';
+      const fromIdx = baseSql.search(/\bFROM\b/i);
+      let suggested = baseSql;
+      if (fromIdx > 0) {
+        suggested =
+          baseSql.slice(0, fromIdx) +
+          ', CAST(NULL AS NVARCHAR(50)) AS [EkAlan] ' +
+          baseSql.slice(fromIdx);
+      } else if (baseSql) {
+        suggested = baseSql;
+      } else {
+        suggested = `SELECT TOP 100
+  C.CODE AS Kod,
+  C.DEFINITION_ AS Ad,
+  CAST(NULL AS NVARCHAR(50)) AS [EkAlan]
+FROM LG_001_CLCARD C
+WHERE C.ACTIVE = 0`;
+      }
+      return {
+        id: Date.now().toString(),
+        role: 'assistant',
+        content:
+          lang === 'tr'
+            ? 'SELECT listesine örnek ek alan ekledim. İfadeyi ihtiyacınıza göre düzenleyip «SQL uygula» ile editöre alın.'
+            : 'Added a sample field to the SELECT list. Adjust the expression and apply to the editor.',
+        sql: suggested,
+        timestamp: new Date(),
+      };
+    }
 
     // Satış sorguları
     if (lowerQuery.includes('satış') || lowerQuery.includes('sales') || lowerQuery.includes('مبيعات')) {
@@ -259,8 +322,8 @@ ORDER BY Bakiye DESC`,
         const firstNumCol = numericColumns[0];
         const sum = data.rows.reduce((acc: number, row: any) => acc + (row[firstNumCol] || 0), 0);
         keyFindings.push(
-          lang === 'tr' ? `Toplam tutar: ${new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' }).format(sum)}` :
-          lang === 'en' ? `Total amount: ${new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(sum)}` :
+          lang === 'tr' ? `Toplam tutar: ${new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 }).format(sum)}` :
+          lang === 'en' ? `Total amount: ${new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(sum)}` :
           `المبلغ الإجمالي: ${sum.toFixed(2)}`
         );
       }
@@ -518,29 +581,41 @@ ORDER BY Bakiye DESC`,
 
                         {message.sql && (
                           <div className="mt-3 pt-3 border-t border-slate-200">
-                            <div className="flex items-center justify-between mb-2">
+                            <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
                               <div className="flex items-center gap-2 text-xs font-medium text-accent">
                                 <Code className="w-3.5 h-3.5" />
                                 SQL Query
                               </div>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleCopySQL(message.sql!, message.id)}
-                                className="h-7"
-                              >
-                                {copiedId === message.id ? (
-                                  <>
-                                    <Check className="w-3 h-3 mr-1" />
-                                    {language === 'tr' ? 'Kopyalandı' : language === 'en' ? 'Copied' : 'نسخ'}
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy className="w-3 h-3 mr-1" />
-                                    {language === 'tr' ? 'Kopyala' : language === 'en' ? 'Copy' : 'نسخ'}
-                                  </>
-                                )}
-                              </Button>
+                              <div className="flex items-center gap-1">
+                                {onApplySql ? (
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => onApplySql(message.sql!)}
+                                    className="h-7 text-xs"
+                                  >
+                                    {language === 'tr' ? 'SQL uygula' : 'Apply SQL'}
+                                  </Button>
+                                ) : null}
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => handleCopySQL(message.sql!, message.id)}
+                                  className="h-7"
+                                >
+                                  {copiedId === message.id ? (
+                                    <>
+                                      <Check className="w-3 h-3 mr-1" />
+                                      {language === 'tr' ? 'Kopyalandı' : language === 'en' ? 'Copied' : 'نسخ'}
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Copy className="w-3 h-3 mr-1" />
+                                      {language === 'tr' ? 'Kopyala' : language === 'en' ? 'Copy' : 'نسخ'}
+                                    </>
+                                  )}
+                                </Button>
+                              </div>
                             </div>
                             <pre className="text-xs bg-slate-900 text-slate-100 p-3 rounded overflow-x-auto font-mono">
                               {message.sql}

@@ -1,0 +1,186 @@
+# Eksik rapor paketi BLOK A — logo-110…113
+# Şablon: {FirmNo}/{Period}; tarih @BaslangicTarihi/@BitisTarihi; TOP + NOLOCK
+# Yasak: sabit LG_001_, TRY etiketi. Para birimi: L_CURRENCYLIST / IQD fallback.
+# Diğer bloklar: pool_eksik_raporlar.yaml (114+). Çalıştırma: yalnızca MSSQL.
+
+queries:
+  - id: logo-110
+    code: L_CEK_PORTFOY_DETAY
+    name: Çek/senet portföy detay
+    category: Kasa/Banka
+    subcategory: Çek/Senet
+    table_name: LG_CSCARD
+    description_tr: Portföy çek/senet satır listesi — cari, vade günü, Türkçe durum (logo-085 özetinden daha detaylı)
+    attribution: LOGO CSCARD portföy satır; CLIENTREF→CLCARD; CURRSTAT 1–4
+    parameters: [firm_no, period]
+    sql_template: |
+      SELECT TOP 5000
+        C.DOC AS CEK_SENET,
+        C.BANKNAME AS BANKA,
+        C.NEWSERINO AS SERI_NO,
+        ISNULL(C.AMOUNT, 0) AS TUTAR,
+        ISNULL(C.OWING, 0) AS KALAN,
+        C.DUEDATE AS VADE_TARIHI,
+        DATEDIFF(DAY, GETDATE(), C.DUEDATE) AS VADE_GUN,
+        C.CURRSTAT AS DURUM_KODU,
+        CASE C.CURRSTAT
+          WHEN 1 THEN N'Portföyde'
+          WHEN 2 THEN N'Ciro edildi'
+          WHEN 3 THEN N'Teminata verildi'
+          WHEN 4 THEN N'Tahsilde'
+          ELSE CAST(C.CURRSTAT AS NVARCHAR(10))
+        END AS DURUM,
+        CL.CODE AS CARI_KODU,
+        CL.DEFINITION_ AS CARI_ADI
+      FROM LG_{FirmNo}_{Period}_CSCARD C WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_CLCARD CL WITH (NOLOCK)
+        ON C.CLIENTREF = CL.LOGICALREF
+      WHERE C.CURRSTAT IN (1, 2, 3, 4)
+      ORDER BY C.DUEDATE
+
+  - id: logo-111
+    code: L_DOVIZLI_CARI_EKSTRE
+    name: Dövizli cari ekstre
+    category: Cari Hesap
+    subcategory: Hareket Raporları
+    table_name: LG_CLFLINE
+    description_tr: CLFLINE + CLCARD dövizli ekstre — SIGN/AMOUNT borç-alacak, kur, TRNET, CURCODE
+    attribution: LOGO CLFLINE SIGN+AMOUNT; TRCURR→L_CURRENCYLIST; RUNNING yok
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 8000
+        CLCARD.CODE AS CARI_KODU,
+        CLCARD.DEFINITION_ AS CARI_ADI,
+        CL.DATE_ AS TARIH,
+        CL.TRCODE AS ISLEM_KODU,
+        CASE CL.TRCODE
+          WHEN 1 THEN N'Nakit tahsilat'
+          WHEN 2 THEN N'Nakit ödeme'
+          WHEN 3 THEN N'Borç dekontu'
+          WHEN 4 THEN N'Alacak dekontu'
+          WHEN 5 THEN N'Virman fişi'
+          WHEN 6 THEN N'Kur farkı'
+          WHEN 14 THEN N'Açılış fişi'
+          WHEN 20 THEN N'Gelen havale'
+          WHEN 21 THEN N'Gönderilen havale'
+          WHEN 31 THEN N'Alınan hizmet faturası'
+          WHEN 32 THEN N'Satın alma iade'
+          WHEN 34 THEN N'Alınan fiyat farkı'
+          WHEN 36 THEN N'Perakende satış iade'
+          WHEN 37 THEN N'Toptan satış faturası'
+          WHEN 38 THEN N'Perakende satış faturası'
+          WHEN 39 THEN N'Verilen hizmet faturası'
+          ELSE CAST(CL.TRCODE AS NVARCHAR(10))
+        END AS ISLEM_TURU,
+        CASE WHEN CL.SIGN = 0 THEN ISNULL(CL.AMOUNT, 0) ELSE 0 END AS DEBIT,
+        CASE WHEN CL.SIGN = 1 THEN ISNULL(CL.AMOUNT, 0) ELSE 0 END AS CREDIT,
+        ISNULL(CL.TRRATE, 0) AS TRRATE,
+        ISNULL(CL.TRNET, 0) AS TRNET,
+        ISNULL(NULLIF(LTRIM(RTRIM(CUR.CURCODE)), N''),
+          CASE
+            WHEN ISNULL(CL.TRCURR, 0) = 0 THEN N'IQD'
+            WHEN CL.TRCURR = 1 THEN N'USD'
+            ELSE CAST(CL.TRCURR AS NVARCHAR(10))
+          END
+        ) AS CURCODE,
+        ISNULL(CL.DOCODE, N'') AS BELGE_NO,
+        ISNULL(CL.LINEEXP, N'') AS ACIKLAMA
+      FROM LG_{FirmNo}_{Period}_CLFLINE CL WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_CLCARD CLCARD WITH (NOLOCK)
+        ON CL.CLIENTREF = CLCARD.LOGICALREF
+      LEFT JOIN L_CURRENCYLIST CUR WITH (NOLOCK)
+        ON CUR.CURTYPE = CL.TRCURR AND CUR.FIRMNR = CAST('{FirmNo}' AS INT)
+      WHERE ISNULL(CL.CANCELLED, 0) = 0
+        AND CL.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        AND CLCARD.CODE <> N'ÿ'
+      ORDER BY CLCARD.CODE, CL.DATE_, CL.LOGICALREF
+
+  - id: logo-112
+    code: L_ACIK_SIPARIS_DURUM
+    name: Açık sipariş durum
+    category: Sipariş
+    subcategory: Sipariş Raporları
+    table_name: LG_ORFLINE
+    description_tr: Açık sipariş satırları — miktar, sevk, kalan; STATUS açık ve kalan > 0
+    attribution: LOGO ORFICHE+ORFLINE+ITEMS+CLCARD; STATUS IN (1,4); SHIPPEDAMOUNT
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        O.FICHENO AS SIPARIS_NO,
+        O.DATE_ AS SIPARIS_TARIHI,
+        O.TRCODE AS SIPARIS_TIP_KODU,
+        CASE O.TRCODE
+          WHEN 1 THEN N'Alınan'
+          WHEN 2 THEN N'Verilen'
+          ELSE CAST(O.TRCODE AS NVARCHAR(10))
+        END AS SIPARIS_TIPI,
+        O.STATUS AS DURUM_KODU,
+        C.CODE AS CARI_KODU,
+        C.DEFINITION_ AS CARI_ADI,
+        I.CODE AS STOK_KODU,
+        I.NAME AS STOK_ADI,
+        ISNULL(OL.AMOUNT, 0) AS AMOUNT,
+        ISNULL(OL.SHIPPEDAMOUNT, 0) AS SHIPPEDAMOUNT,
+        ISNULL(OL.AMOUNT, 0) - ISNULL(OL.SHIPPEDAMOUNT, 0) AS KALAN,
+        ISNULL(OL.PRICE, 0) AS BIRIM_FIYAT,
+        ISNULL(OL.TOTAL, 0) AS TOPLAM
+      FROM LG_{FirmNo}_{Period}_ORFLINE OL WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_{Period}_ORFICHE O WITH (NOLOCK)
+        ON OL.ORDFICHEREF = O.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK)
+        ON O.CLIENTREF = C.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK)
+        ON OL.STOCKREF = I.LOGICALREF
+      WHERE ISNULL(O.CANCELLED, 0) = 0
+        AND ISNULL(OL.CANCELLED, 0) = 0
+        AND OL.LINETYPE = 0
+        AND O.STATUS IN (1, 4)
+        AND (ISNULL(OL.AMOUNT, 0) - ISNULL(OL.SHIPPEDAMOUNT, 0)) > 0
+        AND O.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY O.DATE_ DESC, O.FICHENO, OL.LOGICALREF
+
+  - id: logo-113
+    code: L_SIPARIS_SEVK_FATURA
+    name: Sipariş sevk / fatura bağlantısı
+    category: Sipariş
+    subcategory: Sipariş Raporları
+    table_name: LG_ORFLINE
+    description_tr: Sipariş satırı → irsaliye (STFICHE) / fatura (INVOICE) özet; ORDTRANSREF üzerinden STLINE
+    attribution: LOGO ORFLINE→STLINE(ORDTRANSREF)→STFICHE/INVOICE; basit satır özeti
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        O.FICHENO AS SIPARIS_NO,
+        O.DATE_ AS SIPARIS_TARIHI,
+        C.CODE AS CARI_KODU,
+        C.DEFINITION_ AS CARI_ADI,
+        I.CODE AS STOK_KODU,
+        I.NAME AS STOK_ADI,
+        ISNULL(OL.AMOUNT, 0) AS SIPARIS_MIKTAR,
+        ISNULL(OL.SHIPPEDAMOUNT, 0) AS SEVK_MIKTAR,
+        ISNULL(OL.AMOUNT, 0) - ISNULL(OL.SHIPPEDAMOUNT, 0) AS KALAN,
+        SF.FICHENO AS IRSALIYE_NO,
+        SF.DATE_ AS IRSALIYE_TARIHI,
+        INV.FICHENO AS FATURA_NO,
+        INV.DATE_ AS FATURA_TARIHI,
+        ISNULL(ST.AMOUNT, 0) AS HAREKET_MIKTAR
+      FROM LG_{FirmNo}_{Period}_ORFLINE OL WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_{Period}_ORFICHE O WITH (NOLOCK)
+        ON OL.ORDFICHEREF = O.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK)
+        ON O.CLIENTREF = C.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK)
+        ON OL.STOCKREF = I.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+        ON ST.ORDTRANSREF = OL.LOGICALREF
+        AND ST.LINETYPE = 0
+        AND ISNULL(ST.CANCELLED, 0) = 0
+      LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK)
+        ON ST.STFICHEREF = SF.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_{Period}_INVOICE INV WITH (NOLOCK)
+        ON ST.INVOICEREF = INV.LOGICALREF
+      WHERE ISNULL(O.CANCELLED, 0) = 0
+        AND ISNULL(OL.CANCELLED, 0) = 0
+        AND OL.LINETYPE = 0
+        AND O.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY O.DATE_ DESC, O.FICHENO, OL.LOGICALREF

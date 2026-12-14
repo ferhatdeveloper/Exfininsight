@@ -61,7 +61,7 @@ const DEMO_ALERTS: Alert[] = [
   {
     id: '2',
     name: 'Günlük Ciro Hedefi',
-    description: 'Günlük ciro 100.000 TL\'nin üzerine çıktığında bildir',
+    description: 'Günlük ciro 100.000 üzerine çıktığında bildir',
     metric: 'gunluk_ciro',
     condition: 'greater'
   },

@@ -1,0 +1,66 @@
+# Mind TAHSİLAT RAPORU — logo-109
+# CLFLINE tahsilat (TRCODE 1/3/4/20); SIGN+AMOUNT; döviz TRCURR→L_CURRENCYLIST
+# Para birimi: IQD / USD — TRY etiketi yok. Firma/dönem: {FirmNo}/{Period}
+
+queries:
+  - id: logo-109
+    code: L_MIND_TAHSILAT
+    name: Tahsilat Raporu (Mind)
+    category: Finans
+    subcategory: Mind Insight
+    table_name: LG_CLFLINE
+    description_tr: Mind TAHSİLAT RAPORU — müşteri / plasiyer+lokasyon / günlük; IQD+USD; filtre alanları
+    attribution: LOGO CLFLINE SIGN+AMOUNT tahsilat; TRCURR→L_CURRENCYLIST; CITY→LOCATION
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 20000
+        C.CODE AS CUSTOMER_CODE,
+        C.DEFINITION_ AS CUSTOMER_NAME,
+        ISNULL(SLM.DEFINITION_, N'(atanmamış)') AS SALESMAN,
+        CASE
+          WHEN C.CITY LIKE N'%BAGHDAD%' OR C.CITY LIKE N'%Baghdad%' THEN N'BAGHDAD'
+          WHEN C.CITY LIKE N'%DUHOK%' OR C.CITY LIKE N'%Duhok%' THEN N'DUHOK'
+          WHEN C.CITY LIKE N'%ERBIL%' OR C.CITY LIKE N'%Erbil%' OR C.CITY LIKE N'%ARBIL%' THEN N'ERBIL'
+          WHEN C.CITY LIKE N'%KERKUK%' OR C.CITY LIKE N'%Kerkuk%' OR C.CITY LIKE N'%KIRKUK%' THEN N'KERKUK'
+          WHEN C.CITY LIKE N'%MUSIL%' OR C.CITY LIKE N'%Musil%' OR C.CITY LIKE N'%MOSUL%' THEN N'MUSIL'
+          WHEN C.CITY LIKE N'%SULEYMAN%' THEN N'SULEYMANIA'
+          WHEN C.CITY LIKE N'%ZAHO%' OR C.CITY LIKE N'%Zaho%' OR C.CITY LIKE N'%ZAXO%' THEN N'ZAHO'
+          ELSE UPPER(ISNULL(NULLIF(LTRIM(RTRIM(C.CITY)), N''), N'(lokasyon yok)'))
+        END AS LOCATION,
+        CAST(CL.DATE_ AS date) AS COLLECTION_DATE,
+        YEAR(CL.DATE_) AS COLLECTION_YEAR,
+        MONTH(CL.DATE_) AS COLLECTION_MONTH,
+        DATENAME(MONTH, CL.DATE_) AS COLLECTION_MONTH_NAME,
+        ISNULL(NULLIF(LTRIM(RTRIM(CUR.CURCODE)), N''),
+          CASE
+            WHEN ISNULL(CL.TRCURR, 0) = 0 THEN N'IQD'
+            WHEN CL.TRCURR = 1 THEN N'USD'
+            ELSE CAST(CL.TRCURR AS NVARCHAR(10))
+          END
+        ) AS DOVIZ,
+        CASE
+          WHEN UPPER(ISNULL(NULLIF(LTRIM(RTRIM(CUR.CURCODE)), N''),
+            CASE WHEN ISNULL(CL.TRCURR, 0) = 0 THEN N'IQD' WHEN CL.TRCURR = 1 THEN N'USD' ELSE N'IQD' END
+          )) IN (N'USD', N'US$') THEN 0
+          ELSE ISNULL(CL.AMOUNT, 0)
+        END AS IQD_AMOUNT,
+        CASE
+          WHEN UPPER(ISNULL(NULLIF(LTRIM(RTRIM(CUR.CURCODE)), N''),
+            CASE WHEN ISNULL(CL.TRCURR, 0) = 0 THEN N'IQD' WHEN CL.TRCURR = 1 THEN N'USD' ELSE N'IQD' END
+          )) IN (N'USD', N'US$') THEN ISNULL(CL.AMOUNT, 0)
+          WHEN ISNULL(CL.REPORTRATE, 0) > 1 THEN ISNULL(CL.AMOUNT, 0) / CL.REPORTRATE
+          ELSE ISNULL(CL.AMOUNT, 0) / 1310.0
+        END AS USD_AMOUNT,
+        CL.TRCODE AS ISLEM_KODU,
+        ISNULL(CL.DOCODE, N'') AS BELGE_NO,
+        ISNULL(CL.LINEEXP, N'') AS ACIKLAMA
+      FROM LG_{FirmNo}_{Period}_CLFLINE CL WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON CL.CLIENTREF = C.LOGICALREF
+      LEFT JOIN LG_SLSMAN SLM WITH (NOLOCK) ON CL.SALESMANREF = SLM.LOGICALREF
+      LEFT JOIN L_CURRENCYLIST CUR WITH (NOLOCK)
+        ON CUR.CURTYPE = CL.TRCURR AND CUR.FIRMNR = CAST('{FirmNo}' AS INT)
+      WHERE ISNULL(CL.CANCELLED, 0) = 0
+        AND CL.TRCODE IN (1, 3, 4, 20)
+        AND CL.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        AND C.CODE <> N'ÿ'
+      ORDER BY CL.DATE_ DESC, C.DEFINITION_

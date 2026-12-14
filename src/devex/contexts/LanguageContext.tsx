@@ -1,0 +1,180 @@
+/**
+ * RetailEX LanguageContext uyumlu shim — DevExDataGrid `tm()` anahtarları.
+ * Tam i18n paketi taşınmaz; TR varsayılan sözlük.
+ */
+import React, { createContext, useContext, useMemo, type ReactNode } from 'react';
+
+const GRID_TM: Record<string, string> = {
+  localeCode: 'tr-TR',
+  columns: 'Kolonlar',
+  columnVisibilityTitle: 'Kolon görünürlüğü',
+  columnVisibilityHint: 'Görmek istediğiniz kolonları seçin',
+  columnVisibilitySavedNote: 'Tercih bu cihazda saklanır',
+  columnsVisibleCount: 'görünür',
+  hideAllColumns: 'Tümünü gizle',
+  showAllColumns: 'Tümünü göster',
+  noMatchingColumns: 'Eşleşen kolon yok',
+  searchColumns: 'Kolon ara…',
+  search: 'Ara',
+  apply: 'Uygula',
+  clear: 'Temizle',
+  filterType: 'Filtre tipi',
+  value: 'Değer',
+  dateFrom: 'Başlangıç',
+  dateTo: 'Bitiş',
+  first: 'İlk',
+  last: 'Son',
+  previous: 'Önceki',
+  next: 'Sonraki',
+  page: 'Sayfa',
+  of: '/',
+  show: 'Göster',
+  records: 'kayıt',
+  total: 'Toplam',
+  noDataFound: 'Veri bulunamadı',
+  exportExcel: 'Excel',
+  print: 'Yazdır',
+  filterRefresh: 'Yenile',
+  dragAndDropToReorder: 'Sürükleyerek sıralayın',
+  catalogSelectAll: 'Tümünü seç',
+  gridSelectAllTitle: 'Tümünü seç',
+  gridResizeColumn: 'Kolon genişliğini ayarla',
+  gridBoolYes: 'Evet',
+  gridBoolNo: 'Hayır',
+  gridFilterEmpty: '(Boş)',
+  gridFilterDateFilter: 'Tarih filtresi',
+  gridFilterDatePresets: 'Hazır aralıklar',
+  gridFilterDateRangeHint: 'Tarih aralığını seçin veya hazır aralık kullanın',
+  gridFilterIncludeTime: 'Saat dahil',
+  gridFilterNumberFilter: 'Sayı filtresi',
+  gridFilterTextFilter: 'Metin filtresi',
+  gridFilterValueList: 'Değer listesi',
+  gridGroupByThisColumn: 'Bu kolona göre grupla',
+  gridGroupClear: 'Gruplamayı kaldır',
+  gridClearGrouping: 'Gruplamayı kaldır',
+  gridGroupColumnMenuTitle: 'Gruplama',
+  gridGroupSubtotal: 'Grup alt toplam',
+  extractGroupSubtotal: 'Alt toplam',
+  gridPivotChartOpen: 'Grup grafiği',
+  gridPivotChartShort: 'Grafik',
+  activeFiltersBarTitle: 'Aktif filtreler',
+  activeFiltersSelectedCount: '{count} seçili',
+  removeFilter: 'Filtreyi kaldır',
+  reportColumnFiltersClearAll: 'Filtreleri temizle',
+  reportColumnFiltersOpEquals: 'Eşittir',
+  reportColumnFiltersOpNotEquals: 'Eşit değil',
+  reportColumnFiltersOpContains: 'İçerir',
+  reportColumnFiltersOpDoesNotContain: 'İçermez',
+  reportColumnFiltersOpStartsWith: 'İle başlar',
+  reportColumnFiltersOpEndsWith: 'İle biter',
+  reportColumnFiltersOpBefore: 'Önce',
+  reportColumnFiltersOpAfter: 'Sonra',
+  reportColumnFiltersOpBetween: 'Arasında',
+  reportColumnFiltersOpGt: 'Büyüktür',
+  reportColumnFiltersOpGte: 'Büyük eşit',
+  reportColumnFiltersOpLt: 'Küçüktür',
+  reportColumnFiltersOpLte: 'Küçük eşit',
+  reportColumnFiltersOpMultiSelect: 'Çoklu seçim',
+  reportColumnFiltersOpEmpty: 'Boş',
+  reportDatePresetToday: 'Bugün',
+  reportDatePresetWeek: 'Bu hafta',
+  reportDatePresetMonth: 'Bu ay',
+  reportDatePresetLastMonth: 'Geçen ay',
+  bCallBoardToday: 'Bugün',
+  bCallBoardWeek: 'Bu hafta',
+  bCallBoardMonth: 'Bu ay',
+
+  close: 'Kapat',
+  back: 'Geri dön',
+  delete: 'Sil',
+  gridPivotChartTitle: 'Grup özet grafiği',
+  gridPivotGroups: 'Gruplar',
+  gridPivotSummary: 'Grup özeti',
+  gridPivotTotalRecords: 'Toplam kayıt',
+  gridPivotTopGroup: 'En büyük grup',
+  gridPivotMetrics: 'Metrikler',
+  gridPivotNoData: 'Grafik için veri yok',
+  gridPivotRowCount: 'Satır sayısı',
+  gridPivotMetricEmpty: 'Seçili metrikte değer yok. Başka bir metrik seçin.',
+  gridPivotMetricsMax: 'En fazla {count} metrik',
+  gridPivotMetricsCompareHint: 'Karşılaştırma için metrik seçin',
+  gridPivotMetricsPieHint: 'Pasta/halka: tek metrik',
+  gridPivotDashEmpty: 'Kayıtlı özet yok',
+  gridPivotDashList: 'Kayıtlı özetler',
+  gridPivotDashLoaded: 'Özet yüklendi',
+  gridPivotDashSaveBtn: 'Özet kaydet',
+  gridPivotDashSaved: 'Özet kaydedildi',
+  gridPivotDashSavedBadge: 'Kayıtlı',
+  gridPivotDashTitle: 'Grup dashboard',
+  gridPivotDashTitlePh: 'Dashboard adı',
+  gridPivotDashUpdate: 'Güncelle',
+  gridPivotDashPin: 'Panele pinle',
+  gridPivotDashPinHint: 'Canlı panele pinle',
+  gridPivotDashPinned: 'Canlı panele eklendi',
+  gridPivotAgg: 'Ölçü',
+  gridPivotTab: 'Pivot',
+  gridChartBarTab: 'Sütun',
+  gridChartHBarTab: 'Yatay',
+  gridChartStackedTab: 'Yığın',
+  gridChartLineTab: 'Çizgi',
+  gridChartAreaTab: 'Alan',
+  gridChartComboTab: 'Kombo',
+  gridChartPieTab: 'Pasta',
+  gridChartDonutTab: 'Halka',
+  gridChartPieOther: 'Diğer',
+  gridChartPieTopN: 'İlk {shown} dilim + Diğer ({hidden} grup)',
+  gridChartPieLegend: 'Dilimler',
+  gridPivotAggSum: 'Toplam',
+  gridPivotAggAvg: 'Ortalama',
+  gridPivotAggCount: 'Adet',
+  gridChartExportPng: 'PNG indir',
+  gridChartExportSvg: 'SVG indir',
+  gridChartExportPngOk: 'PNG indirildi',
+  gridChartExportSvgOk: 'SVG indirildi',
+  gridChartExportFail: 'Grafik dışa aktarılamadı',
+  gridChartExportNeedChart: 'Önce bir grafik tipi seçin',
+  gridPivotGrafanaFail: 'Grafana gönderilemedi',
+  gridPivotGrafanaHint: 'Opsiyonel Grafana (zorunlu değil)',
+  gridPivotGrafanaNeedConfig: 'Grafana yapılandırılmamış',
+  gridPivotGrafanaOk: 'Grafana’ya gönderildi',
+  gridPivotGrafanaReadyRetry: 'Yeniden dene',
+  gridPivotGrafanaSend: 'Grafana’ya gönder',
+};
+
+interface LanguageContextType {
+  language: string;
+  setLanguage: (lang: string) => void;
+  t: Record<string, unknown>;
+  translations: Record<string, Record<string, unknown>>;
+  tm: (key: string) => string;
+}
+
+const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
+
+export function LanguageProvider({ children }: { children: ReactNode }) {
+  const value = useMemo<LanguageContextType>(
+    () => ({
+      language: 'tr',
+      setLanguage: () => undefined,
+      t: {},
+      translations: { tr: {} },
+      tm: (key: string) => GRID_TM[key] ?? key,
+    }),
+    [],
+  );
+  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
+}
+
+export function useLanguage() {
+  const ctx = useContext(LanguageContext);
+  if (!ctx) {
+    return {
+      language: 'tr',
+      setLanguage: () => undefined,
+      t: {},
+      translations: { tr: {} },
+      tm: (key: string) => GRID_TM[key] ?? key,
+    } satisfies LanguageContextType;
+  }
+  return ctx;
+}

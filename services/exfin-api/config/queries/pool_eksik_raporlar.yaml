@@ -1,0 +1,608 @@
+# LOGO eksik rapor paketi — BLOK A–D (logo-110 … logo-126)
+# Şema: EMFLINE DEBIT/CREDIT; CLFLINE/KSLINES/BNFLINE SIGN+AMOUNT
+# Not: KDV matrah ekleme (BLOK D); TRY etiketi yok; {FirmNo}/{Period}
+queries:
+  - id: logo-122
+    code: L_MUAVIN_DETAY
+    name: Muavin detay (hesap hareketleri)
+    category: Muhasebe
+    subcategory: Mizan
+    table_name: LG_EMFLINE
+    description_tr: EMFLINE+EMUHACC muavin satırları — hesap, tarih, fiş, borç/alacak, açıklama, cari
+    attribution: LOGO EMFLINE muavin detay (eksik paket BLOK D)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 10000
+        ISNULL(A.CODE, E.ACCOUNTCODE) AS HESAP_KODU,
+        ISNULL(A.DEFINITION_, N'') AS HESAP_ADI,
+        E.DATE_ AS TARIH,
+        ISNULL(F.FICHENO, N'') AS FIS_NO,
+        ISNULL(E.DEBIT, 0) AS DEBIT,
+        ISNULL(E.CREDIT, 0) AS CREDIT,
+        ISNULL(E.LINEEXP, N'') AS LINEEXP,
+        ISNULL(C.CODE, N'') AS CARI_KODU,
+        ISNULL(C.DEFINITION_, N'') AS CARI_ADI,
+        E.LOGICALREF AS SATIR_REF
+      FROM LG_{FirmNo}_{Period}_EMFLINE E WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_EMUHACC A WITH (NOLOCK) ON E.ACCOUNTREF = A.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_{Period}_EMFICHE F WITH (NOLOCK) ON E.SOURCEFREF = F.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON E.CLCARDREF = C.LOGICALREF
+      WHERE ISNULL(E.CANCELLED, 0) = 0
+        AND E.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY E.DATE_, ISNULL(A.CODE, E.ACCOUNTCODE), E.LOGICALREF
+
+  - id: logo-123
+    code: L_MASRAF_MERKEZI_KAR
+    name: Masraf merkezi / proje özet
+    category: Muhasebe
+    subcategory: Masraf Merkezi
+    table_name: LG_STLINE
+    description_tr: Masraf merkezi + proje bazında net tutar ve maliyet özeti (GROUP BY)
+    attribution: LOGO STLINE+EMCENTER+PROJECT (logo-065 özet; eksik paket BLOK D)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        ISNULL(EMC.CODE, N'(merkezsiz)') AS MASRAF_MERKEZI,
+        ISNULL(EMC.DEFINITION_, N'(merkezsiz)') AS MASRAF_MERKEZI_ADI,
+        ISNULL(PRJ.CODE, N'(projesiz)') AS PROJE_KODU,
+        ISNULL(PRJ.NAME, N'(projesiz)') AS PROJE_ADI,
+        SUM(ISNULL(ST.LINENET, 0)) AS NET_TUTAR,
+        SUM(ISNULL(ST.AMOUNT, 0) * ISNULL(ST.OUTCOST, 0)) AS MALIYET,
+        SUM(ISNULL(ST.LINENET, 0)) - SUM(ISNULL(ST.AMOUNT, 0) * ISNULL(ST.OUTCOST, 0)) AS NET_KAR,
+        SUM(ISNULL(ST.AMOUNT, 0)) AS MIKTAR,
+        COUNT(*) AS SATIR_SAYISI
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_EMCENTER EMC WITH (NOLOCK) ON ST.CENTERREF = EMC.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_PROJECT PRJ WITH (NOLOCK) ON ST.PROJECTREF = PRJ.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+      WHERE ISNULL(ST.CANCELLED, 0) = 0
+        AND ST.LINETYPE IN (0, 4, 8)
+        AND ISNULL(SF.DATE_, ST.DATE_) BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY
+        ISNULL(EMC.CODE, N'(merkezsiz)'),
+        ISNULL(EMC.DEFINITION_, N'(merkezsiz)'),
+        ISNULL(PRJ.CODE, N'(projesiz)'),
+        ISNULL(PRJ.NAME, N'(projesiz)')
+      HAVING SUM(ISNULL(ST.LINENET, 0)) <> 0
+          OR SUM(ISNULL(ST.AMOUNT, 0) * ISNULL(ST.OUTCOST, 0)) <> 0
+      ORDER BY NET_TUTAR DESC
+
+  - id: logo-124
+    code: L_DONEM_KAPANIS_KONTROL
+    name: Dönem kapanış kontrol
+    category: Muhasebe
+    subcategory: Dönem Sonu
+    table_name: LG_EMFLINE
+    description_tr: Mizan borç=alacak · cari vs 120/320 · nakit kasa+banka — KDV satırı yok
+    attribution: LOGO dönem kapanış kontrol (eksik paket BLOK D)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        N'Mizan borç = alacak' AS KONTROL_ADI,
+        ISNULL(SUM(ISNULL(E.DEBIT, 0)), 0) AS DEGER1,
+        ISNULL(SUM(ISNULL(E.CREDIT, 0)), 0) AS DEGER2,
+        ISNULL(SUM(ISNULL(E.DEBIT, 0)), 0) - ISNULL(SUM(ISNULL(E.CREDIT, 0)), 0) AS FARK,
+        CASE
+          WHEN ABS(ISNULL(SUM(ISNULL(E.DEBIT, 0)), 0) - ISNULL(SUM(ISNULL(E.CREDIT, 0)), 0)) < 0.01
+            THEN N'Tamam'
+          ELSE N'Fark var'
+        END AS DURUM
+      FROM LG_{FirmNo}_{Period}_EMFLINE E WITH (NOLOCK)
+      WHERE ISNULL(E.CANCELLED, 0) = 0
+        AND E.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      UNION ALL
+      SELECT
+        N'Cari bakiye vs muhasebe 120/320' AS KONTROL_ADI,
+        ISNULL((
+          SELECT SUM(CASE WHEN CL.SIGN = 0 THEN ISNULL(CL.AMOUNT, 0) ELSE -ISNULL(CL.AMOUNT, 0) END)
+          FROM LG_{FirmNo}_{Period}_CLFLINE CL WITH (NOLOCK)
+          WHERE ISNULL(CL.CANCELLED, 0) = 0
+            AND CL.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        ), 0) AS DEGER1,
+        ISNULL((
+          SELECT SUM(ISNULL(E2.DEBIT, 0) - ISNULL(E2.CREDIT, 0))
+          FROM LG_{FirmNo}_{Period}_EMFLINE E2 WITH (NOLOCK)
+          LEFT JOIN LG_{FirmNo}_EMUHACC A2 WITH (NOLOCK) ON E2.ACCOUNTREF = A2.LOGICALREF
+          WHERE ISNULL(E2.CANCELLED, 0) = 0
+            AND E2.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+            AND (
+              LEFT(ISNULL(A2.CODE, E2.ACCOUNTCODE), 3) IN (N'120', N'320')
+              OR ISNULL(A2.CODE, E2.ACCOUNTCODE) LIKE N'120%'
+              OR ISNULL(A2.CODE, E2.ACCOUNTCODE) LIKE N'320%'
+            )
+        ), 0) AS DEGER2,
+        ISNULL((
+          SELECT SUM(CASE WHEN CL.SIGN = 0 THEN ISNULL(CL.AMOUNT, 0) ELSE -ISNULL(CL.AMOUNT, 0) END)
+          FROM LG_{FirmNo}_{Period}_CLFLINE CL WITH (NOLOCK)
+          WHERE ISNULL(CL.CANCELLED, 0) = 0
+            AND CL.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        ), 0) - ISNULL((
+          SELECT SUM(ISNULL(E2.DEBIT, 0) - ISNULL(E2.CREDIT, 0))
+          FROM LG_{FirmNo}_{Period}_EMFLINE E2 WITH (NOLOCK)
+          LEFT JOIN LG_{FirmNo}_EMUHACC A2 WITH (NOLOCK) ON E2.ACCOUNTREF = A2.LOGICALREF
+          WHERE ISNULL(E2.CANCELLED, 0) = 0
+            AND E2.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+            AND (
+              LEFT(ISNULL(A2.CODE, E2.ACCOUNTCODE), 3) IN (N'120', N'320')
+              OR ISNULL(A2.CODE, E2.ACCOUNTCODE) LIKE N'120%'
+              OR ISNULL(A2.CODE, E2.ACCOUNTCODE) LIKE N'320%'
+            )
+        ), 0) AS FARK,
+        CASE
+          WHEN ABS(
+            ISNULL((
+              SELECT SUM(CASE WHEN CL.SIGN = 0 THEN ISNULL(CL.AMOUNT, 0) ELSE -ISNULL(CL.AMOUNT, 0) END)
+              FROM LG_{FirmNo}_{Period}_CLFLINE CL WITH (NOLOCK)
+              WHERE ISNULL(CL.CANCELLED, 0) = 0
+                AND CL.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+            ), 0) - ISNULL((
+              SELECT SUM(ISNULL(E2.DEBIT, 0) - ISNULL(E2.CREDIT, 0))
+              FROM LG_{FirmNo}_{Period}_EMFLINE E2 WITH (NOLOCK)
+              LEFT JOIN LG_{FirmNo}_EMUHACC A2 WITH (NOLOCK) ON E2.ACCOUNTREF = A2.LOGICALREF
+              WHERE ISNULL(E2.CANCELLED, 0) = 0
+                AND E2.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+                AND (
+                  LEFT(ISNULL(A2.CODE, E2.ACCOUNTCODE), 3) IN (N'120', N'320')
+                  OR ISNULL(A2.CODE, E2.ACCOUNTCODE) LIKE N'120%'
+                  OR ISNULL(A2.CODE, E2.ACCOUNTCODE) LIKE N'320%'
+                )
+            ), 0)
+          ) < 1 THEN N'Tamam'
+          ELSE N'Kontrol et'
+        END AS DURUM
+      UNION ALL
+      SELECT
+        N'Nakit kasa + banka net' AS KONTROL_ADI,
+        ISNULL((
+          SELECT SUM(CASE WHEN K.SIGN = 0 THEN ISNULL(K.AMOUNT, 0) ELSE -ISNULL(K.AMOUNT, 0) END)
+          FROM LG_{FirmNo}_{Period}_KSLINES K WITH (NOLOCK)
+          WHERE K.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        ), 0) AS DEGER1,
+        ISNULL((
+          SELECT SUM(CASE WHEN B.SIGN = 0 THEN ISNULL(B.AMOUNT, 0) ELSE -ISNULL(B.AMOUNT, 0) END)
+          FROM LG_{FirmNo}_{Period}_BNFLINE B WITH (NOLOCK)
+          WHERE B.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        ), 0) AS DEGER2,
+        ISNULL((
+          SELECT SUM(CASE WHEN K.SIGN = 0 THEN ISNULL(K.AMOUNT, 0) ELSE -ISNULL(K.AMOUNT, 0) END)
+          FROM LG_{FirmNo}_{Period}_KSLINES K WITH (NOLOCK)
+          WHERE K.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        ), 0) + ISNULL((
+          SELECT SUM(CASE WHEN B.SIGN = 0 THEN ISNULL(B.AMOUNT, 0) ELSE -ISNULL(B.AMOUNT, 0) END)
+          FROM LG_{FirmNo}_{Period}_BNFLINE B WITH (NOLOCK)
+          WHERE B.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        ), 0) AS FARK,
+        N'Bilgi' AS DURUM
+
+  - id: logo-125
+    code: L_URETIM_FIRE_WIP
+    name: Üretim fire / WIP
+    category: Üretim
+    subcategory: Emir Raporları
+    table_name: LG_WORKORD
+    description_tr: Üretim emri plan/gerçek miktar ve fire (PLN-ACT). POLYMER şemada yok — WORKORD.
+    attribution: LOGO WORKORD fire/WIP (eksik paket BLOK D)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        WO.FICHENO AS EMIR_NO,
+        WO.DATE_ AS TARIH,
+        I.CODE AS URUN_KODU,
+        I.NAME AS URUN_ADI,
+        ISNULL(WO.PLNAMOUNT, 0) AS PLAN_MIKTAR,
+        ISNULL(WO.ACTAMOUNT, 0) AS ACT_MIKTAR,
+        ISNULL(WO.PLNAMOUNT, 0) - ISNULL(WO.ACTAMOUNT, 0) AS FIRE_MIKTAR,
+        CASE
+          WHEN ISNULL(WO.PLNAMOUNT, 0) = 0 THEN 0
+          ELSE (ISNULL(WO.PLNAMOUNT, 0) - ISNULL(WO.ACTAMOUNT, 0))
+               / NULLIF(WO.PLNAMOUNT, 0)
+        END AS FIRE_ORANI,
+        WO.WOSTATUS AS DURUM_KODU,
+        CASE WO.WOSTATUS
+          WHEN 0 THEN N'Açık'
+          WHEN 1 THEN N'Kısmi'
+          WHEN 2 THEN N'Kapalı'
+          ELSE CAST(WO.WOSTATUS AS NVARCHAR(10))
+        END AS DURUM_ADI
+      FROM LG_{FirmNo}_{Period}_WORKORD WO WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON WO.ITEMREF = I.LOGICALREF
+      WHERE WO.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY
+        ABS(ISNULL(WO.PLNAMOUNT, 0) - ISNULL(WO.ACTAMOUNT, 0)) DESC,
+        WO.DATE_ DESC
+
+  - id: logo-126
+    code: L_SABIT_KIYMET
+    name: Sabit kıymet / 25x hesap özeti
+    category: Muhasebe
+    subcategory: Sabit Kıymet
+    table_name: LG_EMUHACC
+    description_tr: DEMIRBAS/FAREG tablosu seed şemasında yok — EMUHACC 25x hesap bakiyeleri özeti
+    attribution: LOGO EMUHACC 25x sabit kıymet fallback (eksik paket BLOK D)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        ISNULL(A.CODE, E.ACCOUNTCODE) AS HESAP_KODU,
+        ISNULL(A.DEFINITION_, N'') AS HESAP_ADI,
+        LEFT(ISNULL(A.CODE, E.ACCOUNTCODE), 3) AS HESAP_GRUP,
+        SUM(ISNULL(E.DEBIT, 0)) AS BORC,
+        SUM(ISNULL(E.CREDIT, 0)) AS ALACAK,
+        SUM(ISNULL(E.DEBIT, 0) - ISNULL(E.CREDIT, 0)) AS BAKIYE,
+        COUNT(*) AS SATIR_SAYISI
+      FROM LG_{FirmNo}_{Period}_EMFLINE E WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_EMUHACC A WITH (NOLOCK) ON E.ACCOUNTREF = A.LOGICALREF
+      WHERE ISNULL(E.CANCELLED, 0) = 0
+        AND E.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        AND (
+          LEFT(ISNULL(A.CODE, E.ACCOUNTCODE), 2) = N'25'
+          OR ISNULL(A.CODE, E.ACCOUNTCODE) LIKE N'25%'
+        )
+      GROUP BY
+        ISNULL(A.CODE, E.ACCOUNTCODE),
+        ISNULL(A.DEFINITION_, N'')
+      HAVING SUM(ISNULL(E.DEBIT, 0)) <> 0 OR SUM(ISNULL(E.CREDIT, 0)) <> 0
+      ORDER BY HESAP_KODU
+
+  # ----- BLOK B (logo-114…117) -----
+  - id: logo-114
+    code: L_VADE_PLANI
+    name: Vade planı (alacak dilimleri)
+    category: Finans
+    subcategory: Eksik Rapor
+    table_name: LG_PAYTRANS
+    description_tr: Açık vade satırları — cari, vade tarihi, kalan tutar, dilim (geçmiş / 0-7 / 8-30 / 31-60 / 60+); borç bakiyeli cariler
+    attribution: LOGO PAYTRANS DUEDATE + PAYPLANS; CLFLINE SIGN+AMOUNT ile borç bakiyeli filtre
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        C.CODE AS CARI_KODU,
+        C.DEFINITION_ AS CARI_ADI,
+        CAST(ISNULL(P.DUEDATE, P.DATE_) AS date) AS VADE_TARIHI,
+        ISNULL(P.TOTAL, 0) - ISNULL(P.PAID, 0) AS KALAN_TUTAR,
+        CASE
+          WHEN DATEDIFF(DAY, GETDATE(), ISNULL(P.DUEDATE, P.DATE_)) < 0 THEN N'Vadesi geçmiş'
+          WHEN DATEDIFF(DAY, GETDATE(), ISNULL(P.DUEDATE, P.DATE_)) <= 7 THEN N'0-7'
+          WHEN DATEDIFF(DAY, GETDATE(), ISNULL(P.DUEDATE, P.DATE_)) <= 30 THEN N'8-30'
+          WHEN DATEDIFF(DAY, GETDATE(), ISNULL(P.DUEDATE, P.DATE_)) <= 60 THEN N'31-60'
+          ELSE N'60+'
+        END AS VADE_DILIMI,
+        ISNULL(PP.DEFINITION_, ISNULL(PP.CODE, N'')) AS ODEME_PLANI,
+        ISNULL(P.FICHENO, N'') AS FIS_NO,
+        ISNULL(P.LINEEXP, N'') AS ACIKLAMA
+      FROM LG_{FirmNo}_{Period}_PAYTRANS P WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON P.CLIENTREF = C.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_PAYPLANS PP WITH (NOLOCK) ON PP.LOGICALREF = C.PAYMENTREF
+      WHERE C.ACTIVE = 0
+        AND C.CODE <> N'ÿ'
+        AND ISNULL(P.TOTAL, 0) - ISNULL(P.PAID, 0) > 0
+        AND ISNULL(P.DUEDATE, P.DATE_) BETWEEN @BaslangicTarihi AND @BitisTarihi
+        AND EXISTS (
+          SELECT 1
+          FROM LG_{FirmNo}_{Period}_CLFLINE X WITH (NOLOCK)
+          WHERE X.CLIENTREF = C.LOGICALREF
+            AND ISNULL(X.CANCELLED, 0) = 0
+          GROUP BY X.CLIENTREF
+          HAVING SUM(CASE WHEN X.SIGN = 0 THEN ISNULL(X.AMOUNT, 0) ELSE -ISNULL(X.AMOUNT, 0) END) > 0
+        )
+      ORDER BY VADE_TARIHI, C.DEFINITION_
+
+  - id: logo-115
+    code: L_BANKA_MUTABAKAT
+    name: Banka mutabakat özeti
+    category: Kasa/Banka
+    subcategory: Eksik Rapor
+    table_name: LG_BNFLINE
+    description_tr: Banka hesap bazında tarih aralığı borç/alacak toplam, net ve fiş sayısı — mutabakat özeti
+    attribution: LOGO BNFLINE SIGN+AMOUNT + BANKACC; tarih aralığı özet
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        BACC.CODE AS HESAP_KODU,
+        BACC.DEFINITION_ AS HESAP_ADI,
+        ISNULL(NULLIF(LTRIM(RTRIM(CUR.CURCODE)), N''),
+          CASE WHEN ISNULL(BACC.CURRENCY, 0) = 0 THEN N'IQD' ELSE CAST(BACC.CURRENCY AS NVARCHAR(10)) END
+        ) AS DOVIZ,
+        ISNULL(NULLIF(LTRIM(RTRIM(BNC.CITY)), N''), ISNULL(BNC.SPECODE, N'(şube yok)')) AS SUBE,
+        ISNULL(SUM(CASE WHEN BNL.SIGN = 0 THEN ISNULL(BNL.AMOUNT, 0) ELSE 0 END), 0) AS BORC_TOPLAM,
+        ISNULL(SUM(CASE WHEN BNL.SIGN = 1 THEN ISNULL(BNL.AMOUNT, 0) ELSE 0 END), 0) AS ALACAK_TOPLAM,
+        ISNULL(SUM(
+          CASE WHEN BNL.SIGN = 0 THEN ISNULL(BNL.AMOUNT, 0) ELSE -ISNULL(BNL.AMOUNT, 0) END
+        ), 0) AS NET,
+        COUNT(*) AS FIS_SAYISI
+      FROM LG_{FirmNo}_BANKACC BACC WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_BNCARD BNC WITH (NOLOCK) ON BNC.LOGICALREF = BACC.BANKREF
+      LEFT JOIN L_CURRENCYLIST CUR WITH (NOLOCK)
+        ON CUR.CURTYPE = BACC.CURRENCY AND CUR.FIRMNR = CAST('{FirmNo}' AS INT)
+      INNER JOIN LG_{FirmNo}_{Period}_BNFLINE BNL WITH (NOLOCK) ON BNL.BNACCREF = BACC.LOGICALREF
+      WHERE ISNULL(BACC.ACTIVE, 0) = 0
+        AND BNL.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY
+        BACC.CODE, BACC.DEFINITION_, BACC.CURRENCY, CUR.CURCODE, BNC.CITY, BNC.SPECODE
+      ORDER BY HESAP_KODU
+
+  - id: logo-116
+    code: L_IADE_ANALIZ
+    name: Satış iade analizi
+    category: Satış
+    subcategory: Eksik Rapor
+    table_name: LG_STLINE
+    description_tr: Satış iade (TRCODE 2/3) — cari, stok, plasiyer, ay; miktar ve tutar
+    attribution: LOGO STLINE TRCODE 2,3 + CLCARD + ITEMS + SLSMAN
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        C.CODE AS CARI_KODU,
+        C.DEFINITION_ AS CARI_ADI,
+        I.CODE AS STOK_KODU,
+        I.NAME AS STOK_ADI,
+        ISNULL(SLS.DEFINITION_, N'(atanmamış)') AS PLASIYER,
+        YEAR(ST.DATE_) AS YIL,
+        MONTH(ST.DATE_) AS AY,
+        DATENAME(MONTH, ST.DATE_) AS AY_ADI,
+        CASE ST.TRCODE
+          WHEN 2 THEN N'Perakende satış iade'
+          WHEN 3 THEN N'Toptan satış iade'
+          ELSE CAST(ST.TRCODE AS NVARCHAR(10))
+        END AS IADE_TURU,
+        CAST(ST.DATE_ AS date) AS TARIH,
+        ISNULL(ST.AMOUNT, 0) AS IADE_MIKTAR,
+        ISNULL(ST.TOTAL, 0) AS IADE_TUTAR,
+        ISNULL(ST.VATMATRAH, 0) AS NET_MATRAH,
+        ISNULL(SF.FICHENO, N'') AS FIS_NO
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON ST.CLIENTREF = C.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON ST.STOCKREF = I.LOGICALREF
+      LEFT JOIN LG_SLSMAN SLS WITH (NOLOCK) ON ST.SALESMANREF = SLS.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+      WHERE ST.LINETYPE = 0
+        AND ISNULL(ST.CANCELLED, 0) = 0
+        AND ST.TRCODE IN (2, 3)
+        AND ST.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY ST.DATE_ DESC, C.DEFINITION_
+
+  - id: logo-117
+    code: L_ODEME_LISTESI
+    name: Ödeme listesi
+    category: Finans
+    subcategory: Eksik Rapor
+    table_name: LG_CLFLINE
+    description_tr: Cari ödemeler — nakit ödeme / gönderilen havale (TRCODE 2/21); cari, tutar, tarih, döviz
+    attribution: "LOGO CLFLINE ödeme (tahsilat 1/3/4/20 tersi: 2/21); SIGN+AMOUNT; TRCURR→L_CURRENCYLIST"
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        C.CODE AS CARI_KODU,
+        C.DEFINITION_ AS CARI_ADI,
+        CAST(CL.DATE_ AS date) AS TARIH,
+        CL.TRCODE AS ISLEM_KODU,
+        CASE CL.TRCODE
+          WHEN 2 THEN N'Nakit ödeme'
+          WHEN 21 THEN N'Gönderilen havale'
+          ELSE CAST(CL.TRCODE AS NVARCHAR(10))
+        END AS ISLEM_TIPI,
+        ISNULL(CL.DOCODE, N'') AS BELGE_NO,
+        ISNULL(NULLIF(LTRIM(RTRIM(CUR.CURCODE)), N''),
+          CASE
+            WHEN ISNULL(CL.TRCURR, 0) = 0 THEN N'IQD'
+            WHEN CL.TRCURR = 1 THEN N'USD'
+            ELSE CAST(CL.TRCURR AS NVARCHAR(10))
+          END
+        ) AS DOVIZ,
+        ISNULL(CL.AMOUNT, 0) AS TUTAR,
+        CL.SIGN AS ISLEM_SIGN,
+        ISNULL(CL.LINEEXP, N'') AS ACIKLAMA
+      FROM LG_{FirmNo}_{Period}_CLFLINE CL WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON CL.CLIENTREF = C.LOGICALREF
+      LEFT JOIN L_CURRENCYLIST CUR WITH (NOLOCK)
+        ON CUR.CURTYPE = CL.TRCURR AND CUR.FIRMNR = CAST('{FirmNo}' AS INT)
+      WHERE ISNULL(CL.CANCELLED, 0) = 0
+        AND CL.TRCODE IN (2, 21)
+        AND CL.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        AND C.CODE <> N'ÿ'
+      ORDER BY CL.DATE_ DESC, C.DEFINITION_
+
+  # ---------- BLOK C: logo-118…121 ----------
+  - id: logo-118
+    code: L_SERI_LOT_STOK
+    name: Seri / lot stok takibi
+    category: Stok Yönetimi
+    subcategory: Eksik raporlar
+    table_name: LG_STLINE
+    description_tr: Seri/lot hareketleri — SLTRANS yoksa STLINE.SPECODE + ITEMS best-effort; stok, lot/seri, miktar, ambar
+    attribution: LOGO STLINE SPECODE lot/seri; L_CAPIWHOUSE ambar (SLTRANS/SERILOT seed’de yok)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      -- SLTRANS / SERILOT / SNLOT tabloları seed 001_tables_columns.sql’de tanımlı değil.
+      -- Best-effort: STLINE.SPECODE (satır lot/seri) + ITEMS.SPECODE yedek; ambar SOURCEINDEX.
+      SELECT TOP 5000
+        ST.DATE_ AS TARIH,
+        ISNULL(STF.FICHENO, N'') AS FIS_NO,
+        I.CODE AS STOK_KODU,
+        I.NAME AS STOK_ADI,
+        ISNULL(NULLIF(LTRIM(RTRIM(ST.SPECODE)), N''),
+          ISNULL(NULLIF(LTRIM(RTRIM(I.SPECODE)), N''), N'(lot/seri yok)')
+        ) AS LOT_SERI,
+        ISNULL(ST.AMOUNT, 0) AS MIKTAR,
+        ISNULL(ST.PRICE, 0) AS BIRIM_FIYAT,
+        ISNULL(ST.TOTAL, 0) AS TUTAR,
+        ISNULL(CAP.NR, ST.SOURCEINDEX) AS AMBAR_NO,
+        ISNULL(CAP.NAME, N'(ambar yok)') AS AMBAR_ADI,
+        CASE ST.IOCODE
+          WHEN 1 THEN N'Giriş'
+          WHEN 2 THEN N'Çıkış'
+          WHEN 3 THEN N'Transfer'
+          WHEN 4 THEN N'Çıkış (satış)'
+          ELSE CAST(ST.IOCODE AS NVARCHAR(10))
+        END AS HAREKET_YONU,
+        ST.TRCODE AS FIS_TIPI,
+        ISNULL(C.CODE, N'') AS CARI_KODU,
+        ISNULL(C.DEFINITION_, N'') AS CARI_ADI
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON I.LOGICALREF = ST.STOCKREF
+      LEFT JOIN LG_{FirmNo}_{Period}_STFICHE STF WITH (NOLOCK) ON STF.LOGICALREF = ST.STFICHEREF
+      LEFT JOIN L_CAPIWHOUSE CAP WITH (NOLOCK)
+        ON CAP.NR = ST.SOURCEINDEX AND CAP.FIRMNR = CAST('{FirmNo}' AS INT)
+      LEFT JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON C.LOGICALREF = ST.CLIENTREF
+      WHERE ST.LINETYPE = 0
+        AND ISNULL(ST.CANCELLED, 0) = 0
+        AND ST.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        AND (
+          NULLIF(LTRIM(RTRIM(ST.SPECODE)), N'') IS NOT NULL
+          OR NULLIF(LTRIM(RTRIM(I.SPECODE)), N'') IS NOT NULL
+        )
+      ORDER BY ST.DATE_ DESC, I.CODE, LOT_SERI
+
+  - id: logo-119
+    code: L_KONSINYE_STOK
+    name: Konsinye / emanet stok
+    category: Stok Yönetimi
+    subcategory: Eksik raporlar
+    table_name: LG_STLINE
+    description_tr: Konsinye/emanet fişleri (TRCODE 12/13) — cari, stok, miktar, tutar
+    attribution: LOGO STLINE TRCODE 12/13 konsinye/sarf-üretim deseni; cari+stok+ambar
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        ST.DATE_ AS TARIH,
+        ISNULL(STF.FICHENO, N'') AS FIS_NO,
+        CASE ST.TRCODE
+          WHEN 12 THEN N'Konsinye / sarf çıkış'
+          WHEN 13 THEN N'Konsinye / üretim giriş'
+          ELSE CAST(ST.TRCODE AS NVARCHAR(10))
+        END AS FIS_TURU,
+        CASE ST.IOCODE
+          WHEN 1 THEN N'Giriş'
+          WHEN 2 THEN N'Çıkış'
+          WHEN 3 THEN N'Transfer'
+          WHEN 4 THEN N'Çıkış (satış)'
+          ELSE CAST(ST.IOCODE AS NVARCHAR(10))
+        END AS HAREKET_YONU,
+        ISNULL(C.CODE, N'') AS CARI_KODU,
+        ISNULL(C.DEFINITION_, N'') AS CARI_ADI,
+        I.CODE AS STOK_KODU,
+        I.NAME AS STOK_ADI,
+        ISNULL(ST.AMOUNT, 0) AS MIKTAR,
+        ISNULL(ST.PRICE, 0) AS BIRIM_FIYAT,
+        ISNULL(ST.TOTAL, 0) AS TUTAR,
+        ISNULL(ST.LINENET, ST.TOTAL) AS NET_TUTAR,
+        ISNULL(CAP.NR, ST.SOURCEINDEX) AS AMBAR_NO,
+        ISNULL(CAP.NAME, N'(ambar yok)') AS AMBAR_ADI,
+        ISNULL(ST.LINEEXP, N'') AS ACIKLAMA
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON I.LOGICALREF = ST.STOCKREF
+      LEFT JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON C.LOGICALREF = ST.CLIENTREF
+      LEFT JOIN LG_{FirmNo}_{Period}_STFICHE STF WITH (NOLOCK) ON STF.LOGICALREF = ST.STFICHEREF
+      LEFT JOIN L_CAPIWHOUSE CAP WITH (NOLOCK)
+        ON CAP.NR = ST.SOURCEINDEX AND CAP.FIRMNR = CAST('{FirmNo}' AS INT)
+      WHERE ST.TRCODE IN (12, 13)
+        AND ST.LINETYPE = 0
+        AND ISNULL(ST.CANCELLED, 0) = 0
+        AND ST.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY ST.DATE_ DESC, C.CODE, I.CODE
+
+  - id: logo-120
+    code: L_ISKONTO_SAPMA
+    name: Satış iskonto sapması
+    category: Satış
+    subcategory: Eksik raporlar
+    table_name: LG_STLINE
+    description_tr: Satış satırları (TRCODE 7/8) — liste PRICE vs LINENET/AMOUNT, DISTDISC, iskonto %
+    attribution: LOGO STLINE PRICE/LINENET/DISTDISC satış iskonto analizi
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        ST.DATE_ AS TARIH,
+        ISNULL(STF.FICHENO, ISNULL(INV.FICHENO, N'')) AS BELGE_NO,
+        CASE ST.TRCODE
+          WHEN 7 THEN N'Perakende satış'
+          WHEN 8 THEN N'Toptan satış'
+          ELSE CAST(ST.TRCODE AS NVARCHAR(10))
+        END AS SATIS_TURU,
+        ISNULL(C.CODE, N'') AS CARI_KODU,
+        ISNULL(C.DEFINITION_, N'') AS CARI_ADI,
+        I.CODE AS STOK_KODU,
+        I.NAME AS STOK_ADI,
+        ISNULL(ST.AMOUNT, 0) AS MIKTAR,
+        ISNULL(ST.PRICE, 0) AS LISTE_FIYAT,
+        CASE
+          WHEN ISNULL(ST.AMOUNT, 0) = 0 THEN 0
+          ELSE ISNULL(ST.LINENET, 0) / NULLIF(ST.AMOUNT, 0)
+        END AS NET_BIRIM_FIYAT,
+        ISNULL(ST.AMOUNT, 0) * ISNULL(ST.PRICE, 0) AS LISTE_TUTAR,
+        ISNULL(ST.LINENET, ISNULL(ST.TOTAL, 0)) AS NET_TUTAR,
+        ISNULL(ST.DISTDISC, 0) AS DAGITILAN_ISKONTO,
+        CASE
+          WHEN ISNULL(ST.AMOUNT, 0) * ISNULL(ST.PRICE, 0) = 0 THEN 0
+          ELSE ROUND(
+            100.0 * ISNULL(ST.DISTDISC, 0) / NULLIF(ST.AMOUNT * ST.PRICE, 0),
+            2
+          )
+        END AS ISKONTO_YUZDE,
+        CASE
+          WHEN ISNULL(ST.AMOUNT, 0) * ISNULL(ST.PRICE, 0) = 0 THEN 0
+          ELSE ROUND(
+            (ISNULL(ST.AMOUNT, 0) * ISNULL(ST.PRICE, 0))
+              - ISNULL(ST.LINENET, ISNULL(ST.TOTAL, 0)),
+            2
+          )
+        END AS SAPMA_TUTAR
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON I.LOGICALREF = ST.STOCKREF
+      LEFT JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON C.LOGICALREF = ST.CLIENTREF
+      LEFT JOIN LG_{FirmNo}_{Period}_STFICHE STF WITH (NOLOCK) ON STF.LOGICALREF = ST.STFICHEREF
+      LEFT JOIN LG_{FirmNo}_{Period}_INVOICE INV WITH (NOLOCK) ON INV.LOGICALREF = ST.INVOICEREF
+      WHERE ST.TRCODE IN (7, 8)
+        AND ST.LINETYPE = 0
+        AND ISNULL(ST.CANCELLED, 0) = 0
+        AND ST.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY ST.DATE_ DESC, ABS(
+        (ISNULL(ST.AMOUNT, 0) * ISNULL(ST.PRICE, 0))
+          - ISNULL(ST.LINENET, ISNULL(ST.TOTAL, 0))
+      ) DESC
+
+  - id: logo-121
+    code: L_SAYIM_TRANSFER_FARK
+    name: Sayım ve ambar transfer farkı
+    category: Stok Yönetimi
+    subcategory: Eksik raporlar
+    table_name: LG_STLINE
+    description_tr: Ambar transfer (TRCODE 25) özeti + sayım fişi (50/51) farkı; ambar adları L_CAPIWHOUSE
+    attribution: LOGO STLINE TRCODE 25 transfer; 50/51 sayım fazla/eksik; L_CAPIWHOUSE
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        ST.DATE_ AS TARIH,
+        ISNULL(STF.FICHENO, N'') AS FIS_NO,
+        CASE ST.TRCODE
+          WHEN 25 THEN N'Ambar transfer'
+          WHEN 50 THEN N'Sayım fazlası'
+          WHEN 51 THEN N'Sayım eksiği'
+          ELSE CAST(ST.TRCODE AS NVARCHAR(10))
+        END AS FIS_TURU,
+        I.CODE AS STOK_KODU,
+        I.NAME AS STOK_ADI,
+        ISNULL(CP1.NR, ST.SOURCEINDEX) AS CIKIS_AMBAR_NO,
+        ISNULL(CP1.NAME, N'(çıkış yok)') AS CIKIS_AMBAR,
+        ISNULL(CP2.NR, ST.DESTINDEX) AS GIRIS_AMBAR_NO,
+        ISNULL(CP2.NAME, N'(giriş yok)') AS GIRIS_AMBAR,
+        CASE
+          WHEN ST.TRCODE = 25 THEN ISNULL(ST.AMOUNT, 0)
+          WHEN ST.TRCODE = 50 THEN ISNULL(ST.AMOUNT, 0)
+          WHEN ST.TRCODE = 51 THEN -ISNULL(ST.AMOUNT, 0)
+          ELSE ISNULL(ST.AMOUNT, 0)
+        END AS MIKTAR_ISARETLI,
+        ISNULL(ST.AMOUNT, 0) AS MIKTAR,
+        ISNULL(ST.LINENET, ISNULL(ST.TOTAL, 0)) AS NET_TUTAR,
+        ISNULL(ST.LINEEXP, N'') AS ACIKLAMA
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON I.LOGICALREF = ST.STOCKREF
+      LEFT JOIN LG_{FirmNo}_{Period}_STFICHE STF WITH (NOLOCK) ON STF.LOGICALREF = ST.STFICHEREF
+      LEFT JOIN L_CAPIWHOUSE CP1 WITH (NOLOCK)
+        ON CP1.NR = ST.SOURCEINDEX AND CP1.FIRMNR = CAST('{FirmNo}' AS INT)
+      LEFT JOIN L_CAPIWHOUSE CP2 WITH (NOLOCK)
+        ON CP2.NR = ST.DESTINDEX AND CP2.FIRMNR = CAST('{FirmNo}' AS INT)
+      WHERE ST.TRCODE IN (25, 50, 51)
+        AND ST.LINETYPE = 0
+        AND ISNULL(ST.CANCELLED, 0) = 0
+        AND ST.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY ST.DATE_ DESC, STF.FICHENO, I.CODE

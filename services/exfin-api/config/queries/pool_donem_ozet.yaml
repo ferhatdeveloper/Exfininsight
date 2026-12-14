@@ -1,0 +1,513 @@
+# LOGO sorgu havuzu — dönem özeti / dönem sonu kritik raporlar
+# Id: logo-102 … logo-108
+# Şema: EMFLINE DEBIT/CREDIT; CLFLINE/KSLINES/BNFLINE SIGN+AMOUNT; CURRENCY→L_CURRENCYLIST
+# Not: para birimi etiketi IQD / CURCODE — TRY etiketi yok
+queries:
+  - id: logo-102
+    code: L_DO_KDV_OZET
+    name: KDV özeti (satış / alış / iade)
+    category: Muhasebe
+    subcategory: Vergi
+    table_name: LG_STLINE
+    description_tr: Dönem satış ve alış KDV matrahı / tutarı — beyanname ön hazırlık
+    attribution: LOGO STLINE VATMATRAH + VAT oranı
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        CASE
+          WHEN ST.TRCODE IN (7, 8) THEN N'Satış'
+          WHEN ST.TRCODE IN (2, 3) THEN N'Satış iade'
+          WHEN ST.TRCODE IN (1, 4) THEN N'Alış'
+          WHEN ST.TRCODE IN (5, 6) THEN N'Alış iade'
+          ELSE N'Diğer'
+        END AS ISLEM_GRUBU,
+        ISNULL(ST.VAT, 0) AS KDV_ORANI,
+        ISNULL(SUM(
+          CASE
+            WHEN ST.TRCODE IN (7, 8) THEN ISNULL(ST.VATMATRAH, 0)
+            WHEN ST.TRCODE IN (2, 3) THEN -ISNULL(ST.VATMATRAH, 0)
+            WHEN ST.TRCODE IN (1, 4) THEN ISNULL(ST.VATMATRAH, 0)
+            WHEN ST.TRCODE IN (5, 6) THEN -ISNULL(ST.VATMATRAH, 0)
+            ELSE 0
+          END
+        ), 0) AS MATRAH,
+        ISNULL(SUM(
+          CASE
+            WHEN ST.TRCODE IN (7, 8) THEN ISNULL(ST.VATMATRAH, 0) * ISNULL(ST.VAT, 0) / 100.0
+            WHEN ST.TRCODE IN (2, 3) THEN -(ISNULL(ST.VATMATRAH, 0) * ISNULL(ST.VAT, 0) / 100.0)
+            WHEN ST.TRCODE IN (1, 4) THEN ISNULL(ST.VATMATRAH, 0) * ISNULL(ST.VAT, 0) / 100.0
+            WHEN ST.TRCODE IN (5, 6) THEN -(ISNULL(ST.VATMATRAH, 0) * ISNULL(ST.VAT, 0) / 100.0)
+            ELSE 0
+          END
+        ), 0) AS KDV_TUTARI,
+        COUNT(*) AS SATIR_SAYISI
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+      WHERE ST.LINETYPE = 0
+        AND ISNULL(ST.CANCELLED, 0) = 0
+        AND ST.TRCODE IN (1, 2, 3, 4, 5, 6, 7, 8)
+        AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY
+        CASE
+          WHEN ST.TRCODE IN (7, 8) THEN N'Satış'
+          WHEN ST.TRCODE IN (2, 3) THEN N'Satış iade'
+          WHEN ST.TRCODE IN (1, 4) THEN N'Alış'
+          WHEN ST.TRCODE IN (5, 6) THEN N'Alış iade'
+          ELSE N'Diğer'
+        END,
+        ISNULL(ST.VAT, 0)
+      HAVING ISNULL(SUM(ISNULL(ST.VATMATRAH, 0)), 0) <> 0
+      ORDER BY ISLEM_GRUBU, KDV_ORANI
+
+  - id: logo-103
+    code: L_DO_KDV_HESAP
+    name: KDV hesap bakiyeleri (191 / 391)
+    category: Muhasebe
+    subcategory: Vergi
+    table_name: LG_EMFLINE
+    description_tr: İndirilecek / hesaplanan KDV hesapları — dönem borç/alacak/bakiye
+    attribution: LOGO EMFLINE TDHP 191/391
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        ISNULL(A.CODE, E.ACCOUNTCODE) AS HESAP_KODU,
+        ISNULL(A.DEFINITION_, N'') AS HESAP_ADI,
+        CASE
+          WHEN LEFT(ISNULL(A.CODE, E.ACCOUNTCODE), 3) = N'191' THEN N'İndirilecek KDV'
+          WHEN LEFT(ISNULL(A.CODE, E.ACCOUNTCODE), 3) = N'391' THEN N'Hesaplanan KDV'
+          WHEN LEFT(ISNULL(A.CODE, E.ACCOUNTCODE), 3) = N'190' THEN N'Gelecek ay indirilecek KDV'
+          WHEN LEFT(ISNULL(A.CODE, E.ACCOUNTCODE), 3) = N'360' THEN N'Ödenecek vergi'
+          ELSE N'Diğer vergi'
+        END AS KDV_TURU,
+        SUM(ISNULL(E.DEBIT, 0)) AS BORC,
+        SUM(ISNULL(E.CREDIT, 0)) AS ALACAK,
+        SUM(ISNULL(E.DEBIT, 0) - ISNULL(E.CREDIT, 0)) AS BAKIYE,
+        COUNT(*) AS SATIR_SAYISI
+      FROM LG_{FirmNo}_{Period}_EMFLINE E WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_EMUHACC A WITH (NOLOCK) ON E.ACCOUNTREF = A.LOGICALREF
+      WHERE ISNULL(E.CANCELLED, 0) = 0
+        AND E.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        AND (
+          LEFT(ISNULL(A.CODE, E.ACCOUNTCODE), 3) IN (N'190', N'191', N'360', N'391')
+          OR ISNULL(A.CODE, E.ACCOUNTCODE) LIKE N'191%'
+          OR ISNULL(A.CODE, E.ACCOUNTCODE) LIKE N'391%'
+        )
+      GROUP BY
+        ISNULL(A.CODE, E.ACCOUNTCODE),
+        ISNULL(A.DEFINITION_, N'')
+      HAVING SUM(ISNULL(E.DEBIT, 0)) <> 0 OR SUM(ISNULL(E.CREDIT, 0)) <> 0
+      ORDER BY HESAP_KODU
+
+  - id: logo-104
+    code: L_DO_CARI_RISK_ASIM
+    name: Cari risk aşımı
+    category: Cari Hesap
+    subcategory: Risk
+    table_name: LG_CLCARD
+    description_tr: Borç bakiyeli / limitli cariler — bakiye, kalan limit, aşım (DBSLIMIT1)
+    attribution: LOGO CLCARD.DBSLIMIT1 + CLFLINE SIGN/AMOUNT
+    parameters: [firm_no, period]
+    sql_template: |
+      SELECT TOP 2000
+        C.CODE AS CARI_KODU,
+        C.DEFINITION_ AS CARI_ADI,
+        ISNULL(C.CITY, N'') AS SEHIR,
+        ISNULL(C.DBSLIMIT1, 0) AS RISK_LIMITI,
+        ISNULL(B.BAKIYE, 0) AS BAKIYE,
+        ISNULL(C.DBSLIMIT1, 0) - ISNULL(B.BAKIYE, 0) AS KALAN_LIMIT,
+        CASE
+          WHEN ISNULL(C.DBSLIMIT1, 0) <= 0 THEN 0
+          WHEN ISNULL(B.BAKIYE, 0) > ISNULL(C.DBSLIMIT1, 0)
+            THEN ISNULL(B.BAKIYE, 0) - ISNULL(C.DBSLIMIT1, 0)
+          ELSE 0
+        END AS ASIM_TUTARI,
+        CASE
+          WHEN ISNULL(C.DBSLIMIT1, 0) <= 0 THEN N'Limitsiz / tanımsız'
+          WHEN ISNULL(B.BAKIYE, 0) > ISNULL(C.DBSLIMIT1, 0) THEN N'Aşım'
+          WHEN ISNULL(B.BAKIYE, 0) > ISNULL(C.DBSLIMIT1, 0) * 0.8 THEN N'Uyarı (≥%80)'
+          ELSE N'Normal'
+        END AS RISK_DURUMU
+      FROM LG_{FirmNo}_CLCARD C WITH (NOLOCK)
+      OUTER APPLY (
+        SELECT SUM(CASE WHEN CL.SIGN = 0 THEN ISNULL(CL.AMOUNT, 0) ELSE -ISNULL(CL.AMOUNT, 0) END) AS BAKIYE
+        FROM LG_{FirmNo}_{Period}_CLFLINE CL WITH (NOLOCK)
+        WHERE CL.CLIENTREF = C.LOGICALREF
+          AND ISNULL(CL.CANCELLED, 0) = 0
+      ) B
+      WHERE C.ACTIVE = 0
+        AND C.CODE <> N'ÿ'
+        AND (ISNULL(C.DBSLIMIT1, 0) > 0 OR ISNULL(B.BAKIYE, 0) <> 0)
+      ORDER BY ASIM_TUTARI DESC, ABS(ISNULL(B.BAKIYE, 0)) DESC
+
+  - id: logo-105
+    code: L_DO_NAKIT_POZISYON
+    name: Nakit pozisyon (kasa + banka)
+    category: Kasa/Banka
+    subcategory: Nakit
+    table_name: LG_KSLINES
+    description_tr: Kasa ve banka bakiyeleri tek listede — nakit pozisyon özeti
+    attribution: LOGO KSCARD/KSLINES + BANKACC/BNFLINE SIGN/AMOUNT
+    parameters: [firm_no, period]
+    sql_template: |
+      SELECT
+        N'Kasa' AS KAYNAK,
+        KS.CODE AS KOD,
+        KS.NAME AS AD,
+        N'IQD' AS DOVIZ,
+        SUM(CASE WHEN K.SIGN = 0 THEN ISNULL(K.AMOUNT, 0) ELSE -ISNULL(K.AMOUNT, 0) END) AS BAKIYE
+      FROM LG_{FirmNo}_KSCARD KS WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_{Period}_KSLINES K WITH (NOLOCK) ON K.CARDREF = KS.LOGICALREF
+      WHERE ISNULL(KS.ACTIVE, 0) = 0
+      GROUP BY KS.CODE, KS.NAME
+      HAVING SUM(CASE WHEN K.SIGN = 0 THEN ISNULL(K.AMOUNT, 0) ELSE -ISNULL(K.AMOUNT, 0) END) <> 0
+         OR COUNT(K.LOGICALREF) > 0
+      UNION ALL
+      SELECT
+        N'Banka' AS KAYNAK,
+        BACC.CODE AS KOD,
+        BACC.DEFINITION_ AS AD,
+        ISNULL(NULLIF(LTRIM(RTRIM(CL.CURCODE)), N''),
+          CASE WHEN ISNULL(BACC.CURRENCY, 0) = 0 THEN N'IQD' ELSE CAST(BACC.CURRENCY AS NVARCHAR(10)) END
+        ) AS DOVIZ,
+        SUM(CASE WHEN BNL.SIGN = 0 THEN ISNULL(BNL.AMOUNT, 0) ELSE -ISNULL(BNL.AMOUNT, 0) END) AS BAKIYE
+      FROM LG_{FirmNo}_BANKACC BACC WITH (NOLOCK)
+      LEFT JOIN L_CURRENCYLIST CL WITH (NOLOCK)
+        ON CL.CURTYPE = BACC.CURRENCY AND CL.FIRMNR = CAST('{FirmNo}' AS INT)
+      LEFT JOIN LG_{FirmNo}_{Period}_BNFLINE BNL WITH (NOLOCK) ON BNL.BNACCREF = BACC.LOGICALREF
+      WHERE ISNULL(BACC.ACTIVE, 0) = 0
+      GROUP BY BACC.CODE, BACC.DEFINITION_, BACC.CURRENCY, CL.CURCODE
+      HAVING SUM(CASE WHEN BNL.SIGN = 0 THEN ISNULL(BNL.AMOUNT, 0) ELSE -ISNULL(BNL.AMOUNT, 0) END) <> 0
+         OR COUNT(BNL.LOGICALREF) > 0
+      ORDER BY KAYNAK, KOD
+
+  - id: logo-106
+    code: L_DO_STOK_MALIYET
+    name: Stok maliyet özeti (grup)
+    category: Stok Yönetimi
+    subcategory: Maliyet
+    table_name: LV_STINVTOT
+    description_tr: Stok grubu bazında eldeki miktar, ortalama değer ve stok değeri
+    attribution: LOGO LV_STINVTOT + ITEMS
+    parameters: [firm_no, period]
+    sql_template: |
+      SELECT
+        ISNULL(NULLIF(LTRIM(RTRIM(I.STGRPCODE)), N''), N'(grupsuz)') AS STOK_GRUP,
+        COUNT(DISTINCT I.LOGICALREF) AS STOK_CESIDI,
+        SUM(STV.ONHAND) AS TOPLAM_MIKTAR,
+        AVG(NULLIF(STV.AVGVALUE, 0)) AS ORT_BIRIM_MALIYET,
+        SUM(CASE WHEN STV.ONHAND > 0 THEN STV.ONHAND * ISNULL(STV.AVGVALUE, 0) ELSE 0 END) AS STOK_DEGERI
+      FROM LV_{FirmNo}_{Period}_STINVTOT STV WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON I.LOGICALREF = STV.STOCKREF
+      WHERE ISNULL(STV.ONHAND, 0) <> 0
+      GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(I.STGRPCODE)), N''), N'(grupsuz)')
+      ORDER BY STOK_DEGERI DESC
+
+  - id: logo-107
+    code: L_DO_MUAVIN_OZET
+    name: Muavin özet (yoğun hesaplar)
+    category: Muhasebe
+    subcategory: Mizan
+    table_name: LG_EMFLINE
+    description_tr: Dönemde en yoğun hareket gören muhasebe hesapları — dönem sonu kontrol
+    attribution: LOGO EMFLINE muavin yoğunluk
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 200
+        ISNULL(A.CODE, E.ACCOUNTCODE) AS HESAP_KODU,
+        ISNULL(A.DEFINITION_, N'') AS HESAP_ADI,
+        COUNT(*) AS HAREKET_SAYISI,
+        SUM(ISNULL(E.DEBIT, 0)) AS BORC,
+        SUM(ISNULL(E.CREDIT, 0)) AS ALACAK,
+        SUM(ISNULL(E.DEBIT, 0) - ISNULL(E.CREDIT, 0)) AS BAKIYE,
+        MIN(E.DATE_) AS ILK_TARIH,
+        MAX(E.DATE_) AS SON_TARIH
+      FROM LG_{FirmNo}_{Period}_EMFLINE E WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_EMUHACC A WITH (NOLOCK) ON E.ACCOUNTREF = A.LOGICALREF
+      WHERE ISNULL(E.CANCELLED, 0) = 0
+        AND E.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY ISNULL(A.CODE, E.ACCOUNTCODE), ISNULL(A.DEFINITION_, N'')
+      HAVING SUM(ISNULL(E.DEBIT, 0)) <> 0 OR SUM(ISNULL(E.CREDIT, 0)) <> 0
+      ORDER BY HAREKET_SAYISI DESC, ABS(SUM(ISNULL(E.DEBIT, 0) - ISNULL(E.CREDIT, 0))) DESC
+
+  - id: logo-108
+    code: L_DO_KARLILIK_KPI
+    name: Dönem kârlılık KPI
+    category: Yönetici
+    subcategory: Özet
+    table_name: LG_STLINE
+    description_tr: Net ciro, çıkış maliyeti, brüt kâr ve kâr oranı — tek satır KPI
+    attribution: LOGO STLINE OUTCOST/RETCOST + VATMATRAH
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        ISNULL(SUM(
+          CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+            ELSE 0
+          END
+        ), 0) AS NET_CIRO,
+        ISNULL(SUM(
+          CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.AMOUNT * ISNULL(ST.OUTCOST, 0)
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -(ST.AMOUNT * ISNULL(ST.RETCOST, 0))
+            ELSE 0
+          END
+        ), 0) AS CIKIS_MALIYETI,
+        ISNULL(SUM(
+          CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0
+              THEN (ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.OUTCOST, 0))
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0
+              THEN ((ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) * -1)
+                   - ((ST.AMOUNT * ISNULL(ST.RETCOST, 0)) * -1)
+            ELSE 0
+          END
+        ), 0) AS BRUT_KAR,
+        CASE
+          WHEN ISNULL(SUM(
+            CASE
+              WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+              WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+              ELSE 0
+            END
+          ), 0) = 0 THEN 0
+          ELSE ISNULL(SUM(
+            CASE
+              WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0
+                THEN (ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.OUTCOST, 0))
+              WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0
+                THEN ((ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) * -1)
+                     - ((ST.AMOUNT * ISNULL(ST.RETCOST, 0)) * -1)
+              ELSE 0
+            END
+          ), 0) / NULLIF(SUM(
+            CASE
+              WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+              WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+              ELSE 0
+            END
+          ), 0)
+        END AS KAR_ORANI,
+        COUNT(DISTINCT CASE WHEN ST.TRCODE IN (7, 8) THEN SF.LOGICALREF END) AS SATIS_FATURA,
+        COUNT(DISTINCT CASE WHEN ST.TRCODE IN (7, 8) THEN ST.CLIENTREF END) AS AKTIF_CARI
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+      WHERE ST.LINETYPE = 0
+        AND ISNULL(ST.CANCELLED, 0) = 0
+        AND ST.TRCODE IN (2, 3, 7, 8)
+        AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+
+  # ---------- KDV ek paket (logo-127…129) — sona bırakıldı ----------
+  - id: logo-127
+    code: L_KDV_SATIR_DETAY
+    name: KDV satır detay
+    category: Muhasebe
+    subcategory: Vergi
+    table_name: LG_STLINE
+    description_tr: Fatura/stok satırı bazında KDV matrahı ve tutarı — cari · stok · oran
+    attribution: LOGO STLINE VATMATRAH + VAT
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 8000
+        SF.DATE_ AS FATURA_TARIHI,
+        ISNULL(INV.FICHENO, SF.FICHENO) AS BELGE_NO,
+        CASE
+          WHEN ST.TRCODE IN (7, 8) THEN N'Satış'
+          WHEN ST.TRCODE IN (2, 3) THEN N'Satış iade'
+          WHEN ST.TRCODE IN (1, 4) THEN N'Alış'
+          WHEN ST.TRCODE IN (5, 6) THEN N'Alış iade'
+          ELSE N'Diğer'
+        END AS ISLEM_GRUBU,
+        C.CODE AS CARI_KODU,
+        C.DEFINITION_ AS CARI_ADI,
+        I.CODE AS STOK_KODU,
+        I.NAME AS STOK_ADI,
+        ISNULL(ST.VAT, 0) AS KDV_ORANI,
+        CASE
+          WHEN ST.TRCODE IN (2, 3, 5, 6) THEN -ISNULL(ST.VATMATRAH, 0)
+          ELSE ISNULL(ST.VATMATRAH, 0)
+        END AS MATRAH,
+        CASE
+          WHEN ST.TRCODE IN (2, 3, 5, 6)
+            THEN -(ISNULL(ST.VATMATRAH, 0) * ISNULL(ST.VAT, 0) / 100.0)
+          ELSE ISNULL(ST.VATMATRAH, 0) * ISNULL(ST.VAT, 0) / 100.0
+        END AS KDV_TUTARI,
+        ISNULL(ST.AMOUNT, 0) AS MIKTAR
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_{Period}_INVOICE INV WITH (NOLOCK) ON ST.INVOICEREF = INV.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON ST.CLIENTREF = C.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON ST.STOCKREF = I.LOGICALREF
+      WHERE ST.LINETYPE = 0
+        AND ISNULL(ST.CANCELLED, 0) = 0
+        AND ST.TRCODE IN (1, 2, 3, 4, 5, 6, 7, 8)
+        AND ISNULL(ST.VATMATRAH, 0) <> 0
+        AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY SF.DATE_ DESC, BELGE_NO, ST.LOGICALREF
+
+  - id: logo-128
+    code: L_KDV_AYLIK_TREND
+    name: KDV aylık trend
+    category: Muhasebe
+    subcategory: Vergi
+    table_name: LG_STLINE
+    description_tr: Ay × işlem grubu × KDV oranı — matrah ve KDV tutarı trendi
+    attribution: LOGO STLINE VATMATRAH gruplu
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        YEAR(SF.DATE_) AS YIL,
+        MONTH(SF.DATE_) AS AY,
+        DATENAME(MONTH, SF.DATE_) AS AY_ADI,
+        CASE
+          WHEN ST.TRCODE IN (7, 8) THEN N'Satış'
+          WHEN ST.TRCODE IN (2, 3) THEN N'Satış iade'
+          WHEN ST.TRCODE IN (1, 4) THEN N'Alış'
+          WHEN ST.TRCODE IN (5, 6) THEN N'Alış iade'
+          ELSE N'Diğer'
+        END AS ISLEM_GRUBU,
+        ISNULL(ST.VAT, 0) AS KDV_ORANI,
+        ISNULL(SUM(
+          CASE
+            WHEN ST.TRCODE IN (7, 8) THEN ISNULL(ST.VATMATRAH, 0)
+            WHEN ST.TRCODE IN (2, 3) THEN -ISNULL(ST.VATMATRAH, 0)
+            WHEN ST.TRCODE IN (1, 4) THEN ISNULL(ST.VATMATRAH, 0)
+            WHEN ST.TRCODE IN (5, 6) THEN -ISNULL(ST.VATMATRAH, 0)
+            ELSE 0
+          END
+        ), 0) AS MATRAH,
+        ISNULL(SUM(
+          CASE
+            WHEN ST.TRCODE IN (7, 8) THEN ISNULL(ST.VATMATRAH, 0) * ISNULL(ST.VAT, 0) / 100.0
+            WHEN ST.TRCODE IN (2, 3) THEN -(ISNULL(ST.VATMATRAH, 0) * ISNULL(ST.VAT, 0) / 100.0)
+            WHEN ST.TRCODE IN (1, 4) THEN ISNULL(ST.VATMATRAH, 0) * ISNULL(ST.VAT, 0) / 100.0
+            WHEN ST.TRCODE IN (5, 6) THEN -(ISNULL(ST.VATMATRAH, 0) * ISNULL(ST.VAT, 0) / 100.0)
+            ELSE 0
+          END
+        ), 0) AS KDV_TUTARI,
+        COUNT(*) AS SATIR_SAYISI
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+      WHERE ST.LINETYPE = 0
+        AND ISNULL(ST.CANCELLED, 0) = 0
+        AND ST.TRCODE IN (1, 2, 3, 4, 5, 6, 7, 8)
+        AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY
+        YEAR(SF.DATE_),
+        MONTH(SF.DATE_),
+        DATENAME(MONTH, SF.DATE_),
+        CASE
+          WHEN ST.TRCODE IN (7, 8) THEN N'Satış'
+          WHEN ST.TRCODE IN (2, 3) THEN N'Satış iade'
+          WHEN ST.TRCODE IN (1, 4) THEN N'Alış'
+          WHEN ST.TRCODE IN (5, 6) THEN N'Alış iade'
+          ELSE N'Diğer'
+        END,
+        ISNULL(ST.VAT, 0)
+      HAVING ISNULL(SUM(ISNULL(ST.VATMATRAH, 0)), 0) <> 0
+      ORDER BY YIL, AY, ISLEM_GRUBU, KDV_ORANI
+
+  - id: logo-129
+    code: L_KDV_BEYAN_KONTROL
+    name: KDV beyanname kontrol
+    category: Muhasebe
+    subcategory: Vergi
+    table_name: LG_EMFLINE
+    description_tr: STLINE KDV tutarı vs EMFLINE 191/391 bakiyeleri — dönem kontrol satırları
+    attribution: LOGO STLINE VAT + EMFLINE 191/391
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        N'Satış KDV (STLINE 7/8−iade)' AS KONTROL_ADI,
+        ISNULL((
+          SELECT SUM(
+            CASE
+              WHEN ST.TRCODE IN (7, 8) THEN ISNULL(ST.VATMATRAH, 0) * ISNULL(ST.VAT, 0) / 100.0
+              WHEN ST.TRCODE IN (2, 3) THEN -(ISNULL(ST.VATMATRAH, 0) * ISNULL(ST.VAT, 0) / 100.0)
+              ELSE 0
+            END
+          )
+          FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+          LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+          WHERE ST.LINETYPE = 0 AND ISNULL(ST.CANCELLED, 0) = 0
+            AND ST.TRCODE IN (2, 3, 7, 8)
+            AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        ), 0) AS DEGER1,
+        ISNULL((
+          SELECT SUM(ISNULL(E.CREDIT, 0) - ISNULL(E.DEBIT, 0))
+          FROM LG_{FirmNo}_{Period}_EMFLINE E WITH (NOLOCK)
+          LEFT JOIN LG_{FirmNo}_EMUHACC A WITH (NOLOCK) ON E.ACCOUNTREF = A.LOGICALREF
+          WHERE ISNULL(E.CANCELLED, 0) = 0
+            AND E.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+            AND LEFT(ISNULL(A.CODE, E.ACCOUNTCODE), 3) = N'391'
+        ), 0) AS DEGER2,
+        ISNULL((
+          SELECT SUM(
+            CASE
+              WHEN ST.TRCODE IN (7, 8) THEN ISNULL(ST.VATMATRAH, 0) * ISNULL(ST.VAT, 0) / 100.0
+              WHEN ST.TRCODE IN (2, 3) THEN -(ISNULL(ST.VATMATRAH, 0) * ISNULL(ST.VAT, 0) / 100.0)
+              ELSE 0
+            END
+          )
+          FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+          LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+          WHERE ST.LINETYPE = 0 AND ISNULL(ST.CANCELLED, 0) = 0
+            AND ST.TRCODE IN (2, 3, 7, 8)
+            AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        ), 0) - ISNULL((
+          SELECT SUM(ISNULL(E.CREDIT, 0) - ISNULL(E.DEBIT, 0))
+          FROM LG_{FirmNo}_{Period}_EMFLINE E WITH (NOLOCK)
+          LEFT JOIN LG_{FirmNo}_EMUHACC A WITH (NOLOCK) ON E.ACCOUNTREF = A.LOGICALREF
+          WHERE ISNULL(E.CANCELLED, 0) = 0
+            AND E.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+            AND LEFT(ISNULL(A.CODE, E.ACCOUNTCODE), 3) = N'391'
+        ), 0) AS FARK,
+        N'STLINE satış KDV vs 391' AS NOTLAR
+      UNION ALL
+      SELECT
+        N'Alış KDV (STLINE 1/4−iade)' AS KONTROL_ADI,
+        ISNULL((
+          SELECT SUM(
+            CASE
+              WHEN ST.TRCODE IN (1, 4) THEN ISNULL(ST.VATMATRAH, 0) * ISNULL(ST.VAT, 0) / 100.0
+              WHEN ST.TRCODE IN (5, 6) THEN -(ISNULL(ST.VATMATRAH, 0) * ISNULL(ST.VAT, 0) / 100.0)
+              ELSE 0
+            END
+          )
+          FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+          LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+          WHERE ST.LINETYPE = 0 AND ISNULL(ST.CANCELLED, 0) = 0
+            AND ST.TRCODE IN (1, 4, 5, 6)
+            AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        ), 0) AS DEGER1,
+        ISNULL((
+          SELECT SUM(ISNULL(E.DEBIT, 0) - ISNULL(E.CREDIT, 0))
+          FROM LG_{FirmNo}_{Period}_EMFLINE E WITH (NOLOCK)
+          LEFT JOIN LG_{FirmNo}_EMUHACC A WITH (NOLOCK) ON E.ACCOUNTREF = A.LOGICALREF
+          WHERE ISNULL(E.CANCELLED, 0) = 0
+            AND E.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+            AND LEFT(ISNULL(A.CODE, E.ACCOUNTCODE), 3) = N'191'
+        ), 0) AS DEGER2,
+        ISNULL((
+          SELECT SUM(
+            CASE
+              WHEN ST.TRCODE IN (1, 4) THEN ISNULL(ST.VATMATRAH, 0) * ISNULL(ST.VAT, 0) / 100.0
+              WHEN ST.TRCODE IN (5, 6) THEN -(ISNULL(ST.VATMATRAH, 0) * ISNULL(ST.VAT, 0) / 100.0)
+              ELSE 0
+            END
+          )
+          FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+          LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+          WHERE ST.LINETYPE = 0 AND ISNULL(ST.CANCELLED, 0) = 0
+            AND ST.TRCODE IN (1, 4, 5, 6)
+            AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        ), 0) - ISNULL((
+          SELECT SUM(ISNULL(E.DEBIT, 0) - ISNULL(E.CREDIT, 0))
+          FROM LG_{FirmNo}_{Period}_EMFLINE E WITH (NOLOCK)
+          LEFT JOIN LG_{FirmNo}_EMUHACC A WITH (NOLOCK) ON E.ACCOUNTREF = A.LOGICALREF
+          WHERE ISNULL(E.CANCELLED, 0) = 0
+            AND E.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+            AND LEFT(ISNULL(A.CODE, E.ACCOUNTCODE), 3) = N'191'
+        ), 0) AS FARK,
+        N'STLINE alış KDV vs 191' AS NOTLAR

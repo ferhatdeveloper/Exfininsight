@@ -1,0 +1,730 @@
+# Saha Excel raporları → MSSQL havuz (logo-089…099)
+# Kaynak: müşteri dönem Excel’leri (bölgesel satış, plasiyer, banka, kasa, stok…)
+# Çalıştırma: yalnızca MSSQL; Logo Object yok. TRY etiketi yok.
+queries:
+  - id: logo-089
+    code: L_SAH_BOLGESEL_SATIS
+    name: Bölgesel satış (ürün × bölge)
+    category: Satış
+    subcategory: Yeni
+    table_name: LG_STLINE
+    description_tr: Ürün bazında bölge (Merkez/Duhok/Zakho) net ciro — Excel bölgesel satış aynası
+    attribution: Saha Excel (bölgesel satış) — firma/dönem/tarih şablonlandı
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 5000
+        I.CODE AS STOK_KODU,
+        I.NAME AS STOK_ADI,
+        ISNULL(M.CODE, N'') AS MARKA,
+        CASE
+          WHEN ISNULL(C.SPECODE, N'') LIKE N'%DUHOK%' OR ISNULL(C.CITY, N'') LIKE N'%DUHOK%' THEN N'Duhok'
+          WHEN ISNULL(C.SPECODE, N'') LIKE N'%ZAKHO%' OR ISNULL(C.SPECODE, N'') LIKE N'%ZAXO%'
+            OR ISNULL(C.CITY, N'') LIKE N'%ZAKHO%' OR ISNULL(C.CITY, N'') LIKE N'%ZAXO%' THEN N'Zakho'
+          WHEN ISNULL(C.SPECODE, N'') LIKE N'%MERKEZ%' OR ISNULL(C.SPECODE, N'') LIKE N'%ERBIL%'
+            OR ISNULL(C.CITY, N'') LIKE N'%ERBIL%' OR ISNULL(C.CITY, N'') LIKE N'%BAGDAT%' THEN N'Merkez'
+          ELSE ISNULL(NULLIF(LTRIM(RTRIM(C.SPECODE)), N''), N'Merkez')
+        END AS BOLGE,
+        ISNULL(SUM(
+          CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+            ELSE 0
+          END
+        ), 0) AS NET_CIRO,
+        ISNULL(SUM(
+          CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.AMOUNT
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.AMOUNT
+            ELSE 0
+          END
+        ), 0) AS NET_MIKTAR
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON ST.STOCKREF = I.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_MARK M WITH (NOLOCK) ON I.MARKREF = M.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON ST.CLIENTREF = C.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+      WHERE ST.LINETYPE = 0
+        AND ISNULL(ST.CANCELLED, 0) = 0
+        AND ST.TRCODE IN (2, 3, 7, 8)
+        AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY
+        I.CODE, I.NAME, M.CODE,
+        CASE
+          WHEN ISNULL(C.SPECODE, N'') LIKE N'%DUHOK%' OR ISNULL(C.CITY, N'') LIKE N'%DUHOK%' THEN N'Duhok'
+          WHEN ISNULL(C.SPECODE, N'') LIKE N'%ZAKHO%' OR ISNULL(C.SPECODE, N'') LIKE N'%ZAXO%'
+            OR ISNULL(C.CITY, N'') LIKE N'%ZAKHO%' OR ISNULL(C.CITY, N'') LIKE N'%ZAXO%' THEN N'Zakho'
+          WHEN ISNULL(C.SPECODE, N'') LIKE N'%MERKEZ%' OR ISNULL(C.SPECODE, N'') LIKE N'%ERBIL%'
+            OR ISNULL(C.CITY, N'') LIKE N'%ERBIL%' OR ISNULL(C.CITY, N'') LIKE N'%BAGDAT%' THEN N'Merkez'
+          ELSE ISNULL(NULLIF(LTRIM(RTRIM(C.SPECODE)), N''), N'Merkez')
+        END
+      HAVING ISNULL(SUM(
+        CASE
+          WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+          WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+          ELSE 0
+        END
+      ), 0) <> 0
+      ORDER BY NET_CIRO DESC
+
+  - id: logo-090
+    code: L_SAH_PLASIYER_PERFORMANS
+    name: Plasiyer performans (nokta / ürün / kâr)
+    category: Plasiyer
+    subcategory: Yeni
+    table_name: LG_STLINE
+    description_tr: Plasiyer bazında farklı nokta, farklı ürün ve brüt kâr — Excel SUK analizi
+    attribution: Saha Excel (plasiyer performans) — firma/dönem/tarih şablonlandı
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 500
+        ISNULL(SLS.CODE, N'(atanmamış)') AS PLASIYER_KODU,
+        ISNULL(SLS.DEFINITION_, N'(atanmamış)') AS PLASIYER,
+        CASE
+          WHEN ISNULL(C.SPECODE, N'') LIKE N'%DUHOK%' OR ISNULL(C.CITY, N'') LIKE N'%DUHOK%' THEN N'Duhok'
+          WHEN ISNULL(C.SPECODE, N'') LIKE N'%ZAKHO%' OR ISNULL(C.SPECODE, N'') LIKE N'%ZAXO%'
+            OR ISNULL(C.CITY, N'') LIKE N'%ZAKHO%' OR ISNULL(C.CITY, N'') LIKE N'%ZAXO%' THEN N'Zakho'
+          ELSE ISNULL(NULLIF(LTRIM(RTRIM(C.SPECODE)), N''), N'Merkez')
+        END AS BOLGE,
+        COUNT(DISTINCT ST.CLIENTREF) AS FARKLI_NOKTA,
+        COUNT(DISTINCT ST.STOCKREF) AS FARKLI_URUN,
+        ISNULL(SUM(
+          CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0
+              THEN (ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.OUTCOST, 0))
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0
+              THEN ((ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) * -1)
+                   - ((ST.AMOUNT * ISNULL(ST.RETCOST, 0)) * -1)
+            ELSE 0
+          END
+        ), 0) AS BRUT_KAR,
+        ISNULL(SUM(
+          CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+            ELSE 0
+          END
+        ), 0) AS NET_CIRO
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      LEFT JOIN LG_SLSMAN SLS WITH (NOLOCK) ON ST.SALESMANREF = SLS.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON ST.CLIENTREF = C.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+      WHERE ST.LINETYPE = 0
+        AND ISNULL(ST.CANCELLED, 0) = 0
+        AND ST.TRCODE IN (2, 3, 7, 8)
+        AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY
+        SLS.CODE, SLS.DEFINITION_,
+        CASE
+          WHEN ISNULL(C.SPECODE, N'') LIKE N'%DUHOK%' OR ISNULL(C.CITY, N'') LIKE N'%DUHOK%' THEN N'Duhok'
+          WHEN ISNULL(C.SPECODE, N'') LIKE N'%ZAKHO%' OR ISNULL(C.SPECODE, N'') LIKE N'%ZAXO%'
+            OR ISNULL(C.CITY, N'') LIKE N'%ZAKHO%' OR ISNULL(C.CITY, N'') LIKE N'%ZAXO%' THEN N'Zakho'
+          ELSE ISNULL(NULLIF(LTRIM(RTRIM(C.SPECODE)), N''), N'Merkez')
+        END
+      ORDER BY BRUT_KAR DESC
+
+  - id: logo-091
+    code: L_SAH_PLASIYER_URUN_SATIS
+    name: Plasiyer ürün satış
+    category: Plasiyer
+    subcategory: Yeni
+    table_name: LG_STLINE
+    description_tr: Ürün × plasiyer × bölge net ciro — Excel plasiyer satış pivotu
+    attribution: Saha Excel (plasiyer satış) — firma/dönem/tarih şablonlandı
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 8000
+        I.CODE AS STOK_KODU,
+        I.NAME AS STOK_ADI,
+        ISNULL(SLS.CODE, N'(atanmamış)') AS PLASIYER_KODU,
+        ISNULL(SLS.DEFINITION_, N'(atanmamış)') AS PLASIYER,
+        CASE
+          WHEN ISNULL(C.SPECODE, N'') LIKE N'%DUHOK%' OR ISNULL(C.CITY, N'') LIKE N'%DUHOK%' THEN N'Duhok'
+          WHEN ISNULL(C.SPECODE, N'') LIKE N'%ZAKHO%' OR ISNULL(C.SPECODE, N'') LIKE N'%ZAXO%'
+            OR ISNULL(C.CITY, N'') LIKE N'%ZAKHO%' OR ISNULL(C.CITY, N'') LIKE N'%ZAXO%' THEN N'Zakho'
+          ELSE ISNULL(NULLIF(LTRIM(RTRIM(C.SPECODE)), N''), N'Merkez')
+        END AS BOLGE,
+        ISNULL(SUM(
+          CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+            ELSE 0
+          END
+        ), 0) AS NET_CIRO,
+        ISNULL(SUM(
+          CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.AMOUNT
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.AMOUNT
+            ELSE 0
+          END
+        ), 0) AS NET_MIKTAR
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON ST.STOCKREF = I.LOGICALREF
+      LEFT JOIN LG_SLSMAN SLS WITH (NOLOCK) ON ST.SALESMANREF = SLS.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON ST.CLIENTREF = C.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+      WHERE ST.LINETYPE = 0
+        AND ISNULL(ST.CANCELLED, 0) = 0
+        AND ST.TRCODE IN (2, 3, 7, 8)
+        AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY
+        I.CODE, I.NAME, SLS.CODE, SLS.DEFINITION_,
+        CASE
+          WHEN ISNULL(C.SPECODE, N'') LIKE N'%DUHOK%' OR ISNULL(C.CITY, N'') LIKE N'%DUHOK%' THEN N'Duhok'
+          WHEN ISNULL(C.SPECODE, N'') LIKE N'%ZAKHO%' OR ISNULL(C.SPECODE, N'') LIKE N'%ZAXO%'
+            OR ISNULL(C.CITY, N'') LIKE N'%ZAKHO%' OR ISNULL(C.CITY, N'') LIKE N'%ZAXO%' THEN N'Zakho'
+          ELSE ISNULL(NULLIF(LTRIM(RTRIM(C.SPECODE)), N''), N'Merkez')
+        END
+      HAVING ISNULL(SUM(
+        CASE
+          WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+          WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+          ELSE 0
+        END
+      ), 0) <> 0
+      ORDER BY NET_CIRO DESC
+
+  - id: logo-092
+    code: L_SAH_BANKA_DURUM
+    name: Banka durum (şube / döviz)
+    category: Finans
+    subcategory: Yeni
+    table_name: LG_BANKACC
+    description_tr: Banka hesap bakiyeleri — şube, hesap türü, döviz — Excel banka durum
+    attribution: Saha Excel (banka durum) — firma/dönem şablonlandı
+    parameters: [firm_no, period]
+    sql_template: |
+      SELECT
+        ISNULL(NULLIF(LTRIM(RTRIM(BNC.CITY)), N''), ISNULL(BNC.SPECODE, N'(şube yok)')) AS SUBE,
+        CASE
+          WHEN ISNULL(BACC.CURRENCY, 0) = 0 THEN N'Ticari Hesap'
+          ELSE N'Dövizli Ticari H'
+        END AS HESAP_TURU,
+        BACC.CODE AS HESAP_KODU,
+        BACC.DEFINITION_ AS HESAP_ADI,
+        ISNULL(NULLIF(LTRIM(RTRIM(CL.CURCODE)), N''),
+          CASE WHEN ISNULL(BACC.CURRENCY, 0) = 0 THEN N'IQD' ELSE CAST(BACC.CURRENCY AS NVARCHAR(10)) END
+        ) AS HESAP_DOVIZI,
+        ISNULL(SUM(
+          CASE WHEN BNL.SIGN = 0 THEN ISNULL(BNL.AMOUNT, 0) ELSE -ISNULL(BNL.AMOUNT, 0) END
+        ), 0) AS TOPLAM
+      FROM LG_{FirmNo}_BANKACC BACC WITH (NOLOCK)
+      LEFT JOIN L_CURRENCYLIST CL WITH (NOLOCK)
+        ON CL.CURTYPE = BACC.CURRENCY AND CL.FIRMNR = CAST('{FirmNo}' AS INT)
+      LEFT JOIN LG_{FirmNo}_BNCARD BNC WITH (NOLOCK) ON BNC.LOGICALREF = BACC.BANKREF
+      LEFT JOIN LG_{FirmNo}_{Period}_BNFLINE BNL WITH (NOLOCK) ON BNL.BNACCREF = BACC.LOGICALREF
+      WHERE ISNULL(BACC.ACTIVE, 0) = 0
+      GROUP BY
+        BNC.CITY, BNC.SPECODE, BACC.CURRENCY, CL.CURCODE, BACC.CODE, BACC.DEFINITION_
+      ORDER BY SUBE, HESAP_DOVIZI, HESAP_KODU
+
+  - id: logo-093
+    code: L_SAH_BANKA_HAREKET
+    name: Banka hareket dökümü
+    category: Finans
+    subcategory: Yeni
+    table_name: LG_BNFLINE
+    description_tr: Banka işlem satırları — tarih, işlem türü, hesap, açıklama, tutar
+    attribution: Saha Excel (banka hareketleri) — firma/dönem/tarih şablonlandı
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 8000
+        BNL.DATE_ AS TARIH,
+        CASE BNL.TRCODE
+          WHEN 1 THEN N'Banka İşlem Fişi'
+          WHEN 2 THEN N'Banka Virman Fişi'
+          WHEN 3 THEN N'Gelen Havale'
+          WHEN 4 THEN N'Gönderilen Havale'
+          WHEN 5 THEN N'Banka Açılış Fişi'
+          WHEN 6 THEN N'Banka Kur Farkı Fişi'
+          WHEN 16 THEN N'Alınan Hizmet Faturası'
+          WHEN 17 THEN N'Verilen Hizmet Faturası'
+          WHEN 18 THEN N'Bankadan Çek Ödemesi'
+          WHEN 19 THEN N'Bankadan Senet Ödemesi'
+          ELSE CAST(BNL.TRCODE AS NVARCHAR(10))
+        END AS ISLEM_TURU,
+        BACC.DEFINITION_ AS HESAP_ADI,
+        ISNULL(NULLIF(LTRIM(RTRIM(CL.CURCODE)), N''),
+          CASE WHEN ISNULL(BACC.CURRENCY, 0) = 0 THEN N'IQD' ELSE CAST(BACC.CURRENCY AS NVARCHAR(10)) END
+        ) AS DOVIZ,
+        ISNULL(BNL.LINEEXP, N'') AS ISLEM_ACIKLAMA,
+        CASE WHEN BNL.SIGN = 0 THEN ISNULL(BNL.AMOUNT, 0) ELSE -ISNULL(BNL.AMOUNT, 0) END AS TUTAR,
+        ISNULL(BNC.CITY, N'') AS SUBE
+      FROM LG_{FirmNo}_{Period}_BNFLINE BNL WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_BANKACC BACC WITH (NOLOCK) ON BACC.LOGICALREF = BNL.BNACCREF
+      LEFT JOIN L_CURRENCYLIST CL WITH (NOLOCK)
+        ON CL.CURTYPE = BACC.CURRENCY AND CL.FIRMNR = CAST('{FirmNo}' AS INT)
+      LEFT JOIN LG_{FirmNo}_BNCARD BNC WITH (NOLOCK) ON BNC.LOGICALREF = BNL.BANKREF
+      WHERE BNL.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        AND BNL.TRCODE IN (1, 2, 3, 4, 5, 6, 16, 17, 18, 19)
+      ORDER BY BNL.DATE_ DESC, BNL.LOGICALREF DESC
+
+  - id: logo-094
+    code: L_SAH_BORC_ALACAK
+    name: Borç alacak (bölgeli)
+    category: Finans
+    subcategory: Yeni
+    table_name: LG_CLFLINE
+    description_tr: Cari borç/alacak bakiyesi, bölge, son tahsilat — Excel borç-alacak
+    attribution: Saha Excel (borç alacak) — firma/dönem şablonlandı
+    parameters: [firm_no, period]
+    sql_template: |
+      SELECT TOP 5000
+        C.CODE AS CARI_KODU,
+        C.DEFINITION_ AS CARI_ADI,
+        ISNULL(NULLIF(LTRIM(RTRIM(C.SPECODE)), N''), ISNULL(C.CITY, N'Merkez')) AS BOLGE,
+        ISNULL(SUM(CASE WHEN CL.SIGN = 0 THEN CL.AMOUNT ELSE 0 END), 0) AS BAKIYE_BORC,
+        ISNULL(SUM(CASE WHEN CL.SIGN = 1 THEN CL.AMOUNT ELSE 0 END), 0) AS BAKIYE_ALACAK,
+        ISNULL(SUM(CASE WHEN CL.SIGN = 0 THEN CL.AMOUNT ELSE -CL.AMOUNT END), 0) AS BAKIYE,
+        (
+          SELECT TOP 1 CL2.DATE_
+          FROM LG_{FirmNo}_{Period}_CLFLINE CL2 WITH (NOLOCK)
+          WHERE CL2.CLIENTREF = C.LOGICALREF
+            AND ISNULL(CL2.CANCELLED, 0) = 0
+            AND CL2.TRCODE IN (1, 20, 3, 4)
+          ORDER BY CL2.DATE_ DESC
+        ) AS SON_TAHSILAT_TARIHI,
+        (
+          SELECT TOP 1 ISNULL(CL2.AMOUNT, 0)
+          FROM LG_{FirmNo}_{Period}_CLFLINE CL2 WITH (NOLOCK)
+          WHERE CL2.CLIENTREF = C.LOGICALREF
+            AND ISNULL(CL2.CANCELLED, 0) = 0
+            AND CL2.TRCODE IN (1, 20, 3, 4)
+          ORDER BY CL2.DATE_ DESC
+        ) AS SON_TAHSILAT_TUTARI,
+        ISNULL((
+          SELECT SUM(ISNULL(CL3.AMOUNT, 0))
+          FROM LG_{FirmNo}_{Period}_CLFLINE CL3 WITH (NOLOCK)
+          WHERE CL3.CLIENTREF = C.LOGICALREF
+            AND ISNULL(CL3.CANCELLED, 0) = 0
+            AND CL3.TRCODE IN (1, 20, 3, 4)
+            AND CL3.SIGN = 1
+        ), 0) AS TOPLAM_TAHSILAT
+      FROM LG_{FirmNo}_CLCARD C WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_{Period}_CLFLINE CL WITH (NOLOCK)
+        ON CL.CLIENTREF = C.LOGICALREF AND ISNULL(CL.CANCELLED, 0) = 0
+      WHERE C.ACTIVE = 0 AND C.CODE <> N'ÿ'
+      GROUP BY C.LOGICALREF, C.CODE, C.DEFINITION_, C.SPECODE, C.CITY
+      HAVING ISNULL(SUM(CASE WHEN CL.SIGN = 0 THEN CL.AMOUNT ELSE -CL.AMOUNT END), 0) <> 0
+      ORDER BY ABS(ISNULL(SUM(CASE WHEN CL.SIGN = 0 THEN CL.AMOUNT ELSE -CL.AMOUNT END), 0)) DESC
+
+  - id: logo-095
+    code: L_SAH_KASA_EKSTRE
+    name: Kasa ekstresi (satıcılı)
+    category: Finans
+    subcategory: Yeni
+    table_name: LG_KSLINES
+    description_tr: Kasa hareketleri — kasa, yetki/özel kod, işlem türü, tahsilat/ödeme
+    attribution: Saha Excel (kasa ekstresi) — firma/dönem/tarih şablonlandı
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 8000
+        KS.NAME AS KASA_ADI,
+        ISNULL(KS.SPECODE, N'') AS KASA_YETKI_KODU,
+        K.DATE_ AS TARIH,
+        CASE K.TRCODE
+          WHEN 11 THEN N'Kasa Açılış'
+          WHEN 12 THEN N'Kasa Tahsilat'
+          WHEN 13 THEN N'Kasa Ödeme'
+          WHEN 14 THEN N'Virman (Borç)'
+          WHEN 15 THEN N'Virman (Alacak)'
+          WHEN 20 THEN N'CH Tahsilat'
+          WHEN 21 THEN N'CH Ödeme'
+          ELSE CAST(K.TRCODE AS NVARCHAR(10))
+        END AS ISLEM_TURU,
+        ISNULL(K.LINEEXP, N'') AS DETAY_ACIKLAMA,
+        ISNULL(K.CUSTTITLE, N'') AS CARI,
+        CASE WHEN K.SIGN = 0 THEN ISNULL(K.AMOUNT, 0) ELSE 0 END AS TAHSILATLAR,
+        CASE WHEN K.SIGN = 1 THEN ISNULL(K.AMOUNT, 0) ELSE 0 END AS ODEMELER
+      FROM LG_{FirmNo}_{Period}_KSLINES K WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_KSCARD KS WITH (NOLOCK) ON K.CARDREF = KS.LOGICALREF
+      WHERE K.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY K.DATE_ DESC, KS.NAME, K.LOGICALREF
+
+  - id: logo-096
+    code: L_SAH_SATIS_KARLILIK
+    name: Satış detay kârlılık
+    category: Satış
+    subcategory: Yeni
+    table_name: LG_STLINE
+    description_tr: Ürün × cari × ambar × plasiyer satış, maliyet, kâr ve oran
+    attribution: Saha Excel (1312 satış) — firma/dönem/tarih şablonlandı
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 8000
+        I.NAME AS MALZEME_ADI,
+        I.CODE AS STOK_KODU,
+        C.DEFINITION_ AS CARI_ADI,
+        ISNULL(M.CODE, N'') AS MARKA,
+        ISNULL(NULLIF(LTRIM(RTRIM(C.SPECODE)), N''), N'Merkez') AS SATIS_YERI,
+        ISNULL(AMB.NAME, N'') AS CIKIS_AMBARI,
+        ISNULL(SLS.DEFINITION_, ISNULL(SLS.CODE, N'(atanmamış)')) AS PLASIYER,
+        ISNULL(SUM(
+          CASE
+            WHEN ST.TRCODE IN (7, 8) THEN ST.AMOUNT
+            WHEN ST.TRCODE IN (2, 3) THEN -ST.AMOUNT
+            ELSE 0
+          END
+        ), 0) AS CIKIS_MIKTARI,
+        ISNULL(UNT.NAME, N'') AS BIRIM,
+        ISNULL(SUM(
+          CASE
+            WHEN ST.TRCODE IN (7, 8) THEN ST.AMOUNT * ISNULL(ST.OUTCOST, 0)
+            WHEN ST.TRCODE IN (2, 3) THEN -(ST.AMOUNT * ISNULL(ST.RETCOST, 0))
+            ELSE 0
+          END
+        ), 0) AS CIKIS_MALIYETI,
+        ISNULL(SUM(
+          CASE
+            WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH
+            WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH
+            ELSE 0
+          END
+        ), 0) AS CIKIS_MAL_TUTARI,
+        CASE
+          WHEN ISNULL(SUM(CASE WHEN ST.TRCODE IN (7, 8) THEN ST.AMOUNT WHEN ST.TRCODE IN (2, 3) THEN -ST.AMOUNT ELSE 0 END), 0) = 0
+            THEN 0
+          ELSE ISNULL(SUM(
+            CASE
+              WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH
+              WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH
+              ELSE 0
+            END
+          ), 0) / NULLIF(SUM(
+            CASE WHEN ST.TRCODE IN (7, 8) THEN ST.AMOUNT WHEN ST.TRCODE IN (2, 3) THEN -ST.AMOUNT ELSE 0 END
+          ), 0)
+        END AS BIRIM_FIYAT,
+        ISNULL(SUM(
+          CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0
+              THEN (ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.OUTCOST, 0))
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0
+              THEN ((ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) * -1)
+                   - ((ST.AMOUNT * ISNULL(ST.RETCOST, 0)) * -1)
+            ELSE 0
+          END
+        ), 0) AS KAR,
+        CASE
+          WHEN ISNULL(SUM(
+            CASE
+              WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH
+              WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH
+              ELSE 0
+            END
+          ), 0) = 0 THEN 0
+          ELSE ISNULL(SUM(
+            CASE
+              WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0
+                THEN (ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.OUTCOST, 0))
+              WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0
+                THEN ((ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) * -1)
+                     - ((ST.AMOUNT * ISNULL(ST.RETCOST, 0)) * -1)
+              ELSE 0
+            END
+          ), 0) / NULLIF(SUM(
+            CASE
+              WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH
+              WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH
+              ELSE 0
+            END
+          ), 0)
+        END AS KAR_ORANI
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON ST.STOCKREF = I.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_MARK M WITH (NOLOCK) ON I.MARKREF = M.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON ST.CLIENTREF = C.LOGICALREF
+      LEFT JOIN LG_SLSMAN SLS WITH (NOLOCK) ON ST.SALESMANREF = SLS.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_UNITSETL UNT WITH (NOLOCK) ON UNT.LOGICALREF = ST.UOMREF
+      LEFT JOIN L_CAPIWHOUSE AMB WITH (NOLOCK)
+        ON AMB.NR = ST.SOURCEINDEX AND AMB.FIRMNR = CAST('{FirmNo}' AS INT)
+      LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+      WHERE ST.LINETYPE = 0
+        AND ISNULL(ST.CANCELLED, 0) = 0
+        AND ST.TRCODE IN (2, 3, 7, 8)
+        AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY
+        I.NAME, I.CODE, C.DEFINITION_, M.CODE, C.SPECODE, AMB.NAME,
+        SLS.DEFINITION_, SLS.CODE, UNT.NAME
+      HAVING ISNULL(SUM(
+        CASE
+          WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH
+          WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH
+          ELSE 0
+        END
+      ), 0) <> 0
+      ORDER BY CIKIS_MAL_TUTARI DESC
+
+  - id: logo-097
+    code: L_SAH_STOK_AYLIK
+    name: Stok değer ve aylık satış
+    category: Stok Yönetimi
+    subcategory: Yeni
+    table_name: LV_STINVTOT
+    description_tr: Ambar stok + ortalama değer + aylık satış miktarları (Ocak–Aralık)
+    attribution: Saha Excel (stok değer) — firma/dönem şablonlandı
+    parameters: [firm_no, period]
+    sql_template: |
+      SELECT TOP 5000
+        I.NAME AS MALZEME_ADI,
+        I.CODE AS STOK_KODU,
+        CAP.NAME AS AMBAR_ADI,
+        SUM(STV.ONHAND) AS GERCEK_STOK,
+        ISNULL(UNT.NAME, N'') AS ANA_BIRIM,
+        AVG(NULLIF(STV.AVGVALUE, 0)) AS ORTALAMA_DEGER,
+        SUM(CASE WHEN STV.ONHAND > 0 THEN STV.ONHAND * ISNULL(STV.AVGVALUE, 0) ELSE 0 END) AS TOPLAM_DEGER,
+        ISNULL(AY.TOPLAM_SATIS, 0) AS TOPLAM_SATIS,
+        ISNULL(AY.OCAK, 0) AS OCAK,
+        ISNULL(AY.SUBAT, 0) AS SUBAT,
+        ISNULL(AY.MART, 0) AS MART,
+        ISNULL(AY.NISAN, 0) AS NISAN,
+        ISNULL(AY.MAYIS, 0) AS MAYIS,
+        ISNULL(AY.HAZIRAN, 0) AS HAZIRAN,
+        ISNULL(AY.TEMMUZ, 0) AS TEMMUZ,
+        ISNULL(AY.AGUSTOS, 0) AS AGUSTOS,
+        ISNULL(AY.EYLUL, 0) AS EYLUL,
+        ISNULL(AY.EKIM, 0) AS EKIM,
+        ISNULL(AY.KASIM, 0) AS KASIM,
+        ISNULL(AY.ARALIK, 0) AS ARALIK
+      FROM LV_{FirmNo}_{Period}_STINVTOT STV WITH (NOLOCK)
+      INNER JOIN L_CAPIWHOUSE CAP WITH (NOLOCK)
+        ON CAP.NR = STV.INVENNO AND CAP.FIRMNR = CAST('{FirmNo}' AS INT)
+      INNER JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON I.LOGICALREF = STV.STOCKREF
+      LEFT JOIN LG_{FirmNo}_UNITSETL UNT WITH (NOLOCK) ON UNT.UNITSETREF = I.UNITSETREF AND UNT.MAINUNIT = 1
+      LEFT JOIN (
+        SELECT
+          ST.STOCKREF,
+          ST.SOURCEINDEX AS AMBAR_NO,
+          SUM(CASE WHEN ST.TRCODE IN (7, 8) THEN ST.AMOUNT WHEN ST.TRCODE IN (2, 3) THEN -ST.AMOUNT ELSE 0 END) AS TOPLAM_SATIS,
+          SUM(CASE WHEN MONTH(SF.DATE_) = 1 AND ST.TRCODE IN (7, 8) THEN ST.AMOUNT WHEN MONTH(SF.DATE_) = 1 AND ST.TRCODE IN (2, 3) THEN -ST.AMOUNT ELSE 0 END) AS OCAK,
+          SUM(CASE WHEN MONTH(SF.DATE_) = 2 AND ST.TRCODE IN (7, 8) THEN ST.AMOUNT WHEN MONTH(SF.DATE_) = 2 AND ST.TRCODE IN (2, 3) THEN -ST.AMOUNT ELSE 0 END) AS SUBAT,
+          SUM(CASE WHEN MONTH(SF.DATE_) = 3 AND ST.TRCODE IN (7, 8) THEN ST.AMOUNT WHEN MONTH(SF.DATE_) = 3 AND ST.TRCODE IN (2, 3) THEN -ST.AMOUNT ELSE 0 END) AS MART,
+          SUM(CASE WHEN MONTH(SF.DATE_) = 4 AND ST.TRCODE IN (7, 8) THEN ST.AMOUNT WHEN MONTH(SF.DATE_) = 4 AND ST.TRCODE IN (2, 3) THEN -ST.AMOUNT ELSE 0 END) AS NISAN,
+          SUM(CASE WHEN MONTH(SF.DATE_) = 5 AND ST.TRCODE IN (7, 8) THEN ST.AMOUNT WHEN MONTH(SF.DATE_) = 5 AND ST.TRCODE IN (2, 3) THEN -ST.AMOUNT ELSE 0 END) AS MAYIS,
+          SUM(CASE WHEN MONTH(SF.DATE_) = 6 AND ST.TRCODE IN (7, 8) THEN ST.AMOUNT WHEN MONTH(SF.DATE_) = 6 AND ST.TRCODE IN (2, 3) THEN -ST.AMOUNT ELSE 0 END) AS HAZIRAN,
+          SUM(CASE WHEN MONTH(SF.DATE_) = 7 AND ST.TRCODE IN (7, 8) THEN ST.AMOUNT WHEN MONTH(SF.DATE_) = 7 AND ST.TRCODE IN (2, 3) THEN -ST.AMOUNT ELSE 0 END) AS TEMMUZ,
+          SUM(CASE WHEN MONTH(SF.DATE_) = 8 AND ST.TRCODE IN (7, 8) THEN ST.AMOUNT WHEN MONTH(SF.DATE_) = 8 AND ST.TRCODE IN (2, 3) THEN -ST.AMOUNT ELSE 0 END) AS AGUSTOS,
+          SUM(CASE WHEN MONTH(SF.DATE_) = 9 AND ST.TRCODE IN (7, 8) THEN ST.AMOUNT WHEN MONTH(SF.DATE_) = 9 AND ST.TRCODE IN (2, 3) THEN -ST.AMOUNT ELSE 0 END) AS EYLUL,
+          SUM(CASE WHEN MONTH(SF.DATE_) = 10 AND ST.TRCODE IN (7, 8) THEN ST.AMOUNT WHEN MONTH(SF.DATE_) = 10 AND ST.TRCODE IN (2, 3) THEN -ST.AMOUNT ELSE 0 END) AS EKIM,
+          SUM(CASE WHEN MONTH(SF.DATE_) = 11 AND ST.TRCODE IN (7, 8) THEN ST.AMOUNT WHEN MONTH(SF.DATE_) = 11 AND ST.TRCODE IN (2, 3) THEN -ST.AMOUNT ELSE 0 END) AS KASIM,
+          SUM(CASE WHEN MONTH(SF.DATE_) = 12 AND ST.TRCODE IN (7, 8) THEN ST.AMOUNT WHEN MONTH(SF.DATE_) = 12 AND ST.TRCODE IN (2, 3) THEN -ST.AMOUNT ELSE 0 END) AS ARALIK
+        FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+        LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+        WHERE ST.LINETYPE = 0
+          AND ISNULL(ST.CANCELLED, 0) = 0
+          AND ST.TRCODE IN (2, 3, 7, 8)
+        GROUP BY ST.STOCKREF, ST.SOURCEINDEX
+      ) AY ON AY.STOCKREF = STV.STOCKREF AND AY.AMBAR_NO = STV.INVENNO
+      WHERE ISNULL(STV.ONHAND, 0) <> 0 OR ISNULL(AY.TOPLAM_SATIS, 0) <> 0
+      GROUP BY
+        I.NAME, I.CODE, CAP.NAME, UNT.NAME,
+        AY.TOPLAM_SATIS, AY.OCAK, AY.SUBAT, AY.MART, AY.NISAN, AY.MAYIS, AY.HAZIRAN,
+        AY.TEMMUZ, AY.AGUSTOS, AY.EYLUL, AY.EKIM, AY.KASIM, AY.ARALIK
+      ORDER BY TOPLAM_DEGER DESC
+
+  - id: logo-098
+    code: L_SAH_MUSTERI_AYLIK
+    name: Müşteri bazında aylık satışlar
+    category: Satış
+    subcategory: Yeni
+    table_name: LG_STLINE
+    description_tr: Cari × ay pivotu (Ocak–Aralık) + toplam satış ve borç bakiyesi
+    attribution: Saha Excel (müşteri aylık satışlar) — firma/dönem şablonlandı
+    parameters: [firm_no, period]
+    sql_template: |
+      SELECT TOP 5000
+        C.DEFINITION_ AS CARI_ADI,
+        C.CODE AS CARI_KODU,
+        ISNULL(NULLIF(LTRIM(RTRIM(C.SPECODE)), N''), N'Merkez') AS CARI_OZEL_KOD,
+        ISNULL(SUM(CASE WHEN MONTH(SF.DATE_) = 1 THEN CASE WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH ELSE 0 END ELSE 0 END), 0) AS OCAK,
+        ISNULL(SUM(CASE WHEN MONTH(SF.DATE_) = 2 THEN CASE WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH ELSE 0 END ELSE 0 END), 0) AS SUBAT,
+        ISNULL(SUM(CASE WHEN MONTH(SF.DATE_) = 3 THEN CASE WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH ELSE 0 END ELSE 0 END), 0) AS MART,
+        ISNULL(SUM(CASE WHEN MONTH(SF.DATE_) = 4 THEN CASE WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH ELSE 0 END ELSE 0 END), 0) AS NISAN,
+        ISNULL(SUM(CASE WHEN MONTH(SF.DATE_) = 5 THEN CASE WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH ELSE 0 END ELSE 0 END), 0) AS MAYIS,
+        ISNULL(SUM(CASE WHEN MONTH(SF.DATE_) = 6 THEN CASE WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH ELSE 0 END ELSE 0 END), 0) AS HAZIRAN,
+        ISNULL(SUM(CASE WHEN MONTH(SF.DATE_) = 7 THEN CASE WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH ELSE 0 END ELSE 0 END), 0) AS TEMMUZ,
+        ISNULL(SUM(CASE WHEN MONTH(SF.DATE_) = 8 THEN CASE WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH ELSE 0 END ELSE 0 END), 0) AS AGUSTOS,
+        ISNULL(SUM(CASE WHEN MONTH(SF.DATE_) = 9 THEN CASE WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH ELSE 0 END ELSE 0 END), 0) AS EYLUL,
+        ISNULL(SUM(CASE WHEN MONTH(SF.DATE_) = 10 THEN CASE WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH ELSE 0 END ELSE 0 END), 0) AS EKIM,
+        ISNULL(SUM(CASE WHEN MONTH(SF.DATE_) = 11 THEN CASE WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH ELSE 0 END ELSE 0 END), 0) AS KASIM,
+        ISNULL(SUM(CASE WHEN MONTH(SF.DATE_) = 12 THEN CASE WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH ELSE 0 END ELSE 0 END), 0) AS ARALIK,
+        ISNULL(SUM(
+          CASE
+            WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH
+            WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH
+            ELSE 0
+          END
+        ), 0) AS TOPLAM_SATIS,
+        ISNULL((
+          SELECT SUM(CASE WHEN CL.SIGN = 0 THEN CL.AMOUNT ELSE -CL.AMOUNT END)
+          FROM LG_{FirmNo}_{Period}_CLFLINE CL WITH (NOLOCK)
+          WHERE CL.CLIENTREF = C.LOGICALREF AND ISNULL(CL.CANCELLED, 0) = 0
+        ), 0) AS BORC
+      FROM LG_{FirmNo}_CLCARD C WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+        ON ST.CLIENTREF = C.LOGICALREF
+        AND ST.LINETYPE = 0
+        AND ISNULL(ST.CANCELLED, 0) = 0
+        AND ST.TRCODE IN (2, 3, 7, 8)
+      LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+      WHERE C.ACTIVE = 0 AND C.CODE <> N'ÿ'
+      GROUP BY C.LOGICALREF, C.DEFINITION_, C.CODE, C.SPECODE
+      HAVING ISNULL(SUM(
+        CASE
+          WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH
+          WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH
+          ELSE 0
+        END
+      ), 0) <> 0
+      ORDER BY TOPLAM_SATIS DESC
+
+  - id: logo-099
+    code: L_SAH_PLASIYER_HEDEF
+    name: Plasiyer hedef analizi
+    category: Plasiyer
+    subcategory: Yeni
+    table_name: LG_STLINE
+    description_tr: Plasiyer gerçek miktar/tutar/indirim; hedef SPECODE sayısal ise başarı %
+    attribution: Saha Excel (plasiyer hedef) — hedef kart SPECODE; şablon ayrı
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 200
+        ISNULL(SLS.CODE, N'(atanmamış)') AS PLASIYER_KODU,
+        ISNULL(SLS.DEFINITION_, N'(atanmamış)') AS PLASIYER,
+        ISNULL(TRY_CAST(NULLIF(LTRIM(RTRIM(SLS.SPECODE)), N'') AS FLOAT), 0) AS TUTAR_HEDEFI,
+        ISNULL(SUM(
+          CASE
+            WHEN ST.TRCODE IN (7, 8) THEN ST.AMOUNT
+            WHEN ST.TRCODE IN (2, 3) THEN -ST.AMOUNT
+            ELSE 0
+          END
+        ), 0) AS GERCEK_MIKTAR,
+        ISNULL(SUM(
+          CASE
+            WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH
+            WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH
+            ELSE 0
+          END
+        ), 0) AS GERCEK_TUTAR,
+        ISNULL(SUM(ISNULL(ST.DISTDISC, 0)), 0) AS GERCEK_INDIRIM,
+        ISNULL(SUM(ISNULL(ST.DISTEXP, 0)), 0) AS GERCEK_MASRAF,
+        CASE
+          WHEN ISNULL(TRY_CAST(NULLIF(LTRIM(RTRIM(SLS.SPECODE)), N'') AS FLOAT), 0) = 0 THEN NULL
+          ELSE ISNULL(SUM(
+            CASE
+              WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH
+              WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH
+              ELSE 0
+            END
+          ), 0) / NULLIF(TRY_CAST(NULLIF(LTRIM(RTRIM(SLS.SPECODE)), N'') AS FLOAT), 0)
+        END AS BASARI_ORANI
+      FROM LG_SLSMAN SLS WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+        ON ST.SALESMANREF = SLS.LOGICALREF
+        AND ST.LINETYPE = 0
+        AND ISNULL(ST.CANCELLED, 0) = 0
+        AND ST.TRCODE IN (2, 3, 7, 8)
+      LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK)
+        ON ST.STFICHEREF = SF.LOGICALREF
+        AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      WHERE ISNULL(SLS.ACTIVE, 0) = 0
+        AND (SF.DATE_ IS NOT NULL OR SLS.SPECODE IS NOT NULL)
+      GROUP BY SLS.CODE, SLS.DEFINITION_, SLS.SPECODE
+      HAVING ISNULL(SUM(
+        CASE
+          WHEN ST.TRCODE IN (7, 8) THEN ST.VATMATRAH
+          WHEN ST.TRCODE IN (2, 3) THEN -ST.VATMATRAH
+          ELSE 0
+        END
+      ), 0) <> 0
+         OR ISNULL(TRY_CAST(NULLIF(LTRIM(RTRIM(SLS.SPECODE)), N'') AS FLOAT), 0) <> 0
+      ORDER BY GERCEK_TUTAR DESC
+
+  - id: logo-100
+    code: L_SAH_KASA_ANALIZ
+    name: Kasa Analizi (genel durum)
+    category: Finans
+    subcategory: Yeni
+    table_name: LG_KSLINES
+    description_tr: Qlik Kasa Analizi — kasa/hareket/yıl-çeyrek-ay; Borç Alacak Bakiye KPI
+    attribution: Qlik Genel Durum Analizi / Kasa Analizi sheet aynası
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 20000
+        KS.CODE AS KASA_KODU,
+        KS.NAME AS KASA_ADI,
+        ISNULL(NULLIF(LTRIM(RTRIM(KS.SPECODE)), N''), N'') AS KASA_YETKI,
+        N'IQD' AS DOVIZ,
+        CASE WHEN K.SIGN = 0 THEN N'BORÇ' ELSE N'ALACAK' END AS HAREKET_TURU,
+        YEAR(K.DATE_) AS YIL,
+        DATEPART(QUARTER, K.DATE_) AS CEYREK,
+        N'Q' + CAST(DATEPART(QUARTER, K.DATE_) AS NVARCHAR(1)) AS CEYREK_ETIKET,
+        MONTH(K.DATE_) AS AY,
+        LEFT(DATENAME(MONTH, K.DATE_), 3) AS AY_ADI,
+        LEFT(DATENAME(MONTH, K.DATE_), 3) + N' ' + CAST(YEAR(K.DATE_) AS NVARCHAR(4)) AS AY_YIL,
+        DATEPART(ISO_WEEK, K.DATE_) AS HAFTA,
+        CAST(K.DATE_ AS date) AS TARIH,
+        ISNULL(K.LINEEXP, N'') AS ACIKLAMA,
+        ISNULL(K.CUSTTITLE, N'') AS CARI,
+        CASE K.TRCODE
+          WHEN 11 THEN N'Kasa Açılış'
+          WHEN 12 THEN N'Kasa Tahsilat'
+          WHEN 13 THEN N'Kasa Ödeme'
+          WHEN 14 THEN N'Virman (Borç)'
+          WHEN 15 THEN N'Virman (Alacak)'
+          WHEN 20 THEN N'CH Tahsilat'
+          WHEN 21 THEN N'CH Ödeme'
+          ELSE CAST(K.TRCODE AS NVARCHAR(10))
+        END AS ISLEM_TURU,
+        CASE WHEN K.SIGN = 0 THEN ISNULL(K.AMOUNT, 0) ELSE 0 END AS BORC,
+        CASE WHEN K.SIGN = 1 THEN ISNULL(K.AMOUNT, 0) ELSE 0 END AS ALACAK,
+        CASE WHEN K.SIGN = 0 THEN ISNULL(K.AMOUNT, 0) ELSE -ISNULL(K.AMOUNT, 0) END AS BAKIYE
+      FROM LG_{FirmNo}_{Period}_KSLINES K WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_KSCARD KS WITH (NOLOCK) ON K.CARDREF = KS.LOGICALREF
+      WHERE K.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY K.DATE_ DESC, KS.NAME, K.LOGICALREF
+
+  - id: logo-101
+    code: L_SAH_KASA_IKI_TARIH
+    name: Kasa iki tarih arası genel durum
+    category: Finans
+    subcategory: Yeni
+    table_name: LG_KSLINES
+    description_tr: Dönem başı / dönem içi / dönem sonu bakiye — kasa kartları (Qlik İki Tarih Arası)
+    attribution: Qlik İki Tarih Arası Genel Durum sheet aynası
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        KS.CODE AS KASA_KODU,
+        KS.NAME AS KASA_ADI,
+        ISNULL(NULLIF(LTRIM(RTRIM(KS.SPECODE)), N''), N'') AS KASA_YETKI,
+        N'IQD' AS DOVIZ,
+        ISNULL((
+          SELECT SUM(CASE WHEN K0.SIGN = 0 THEN ISNULL(K0.AMOUNT, 0) ELSE -ISNULL(K0.AMOUNT, 0) END)
+          FROM LG_{FirmNo}_{Period}_KSLINES K0 WITH (NOLOCK)
+          WHERE K0.CARDREF = KS.LOGICALREF
+            AND K0.DATE_ < @BaslangicTarihi
+        ), 0) AS DONEM_BASI_BAKIYE,
+        ISNULL(SUM(CASE WHEN K.SIGN = 0 THEN ISNULL(K.AMOUNT, 0) ELSE 0 END), 0) AS DONEM_ICI_BORC,
+        ISNULL(SUM(CASE WHEN K.SIGN = 1 THEN ISNULL(K.AMOUNT, 0) ELSE 0 END), 0) AS DONEM_ICI_ALACAK,
+        ISNULL(SUM(CASE WHEN K.SIGN = 0 THEN ISNULL(K.AMOUNT, 0) ELSE -ISNULL(K.AMOUNT, 0) END), 0) AS DONEM_ICI_BAKIYE,
+        ISNULL((
+          SELECT SUM(CASE WHEN K0.SIGN = 0 THEN ISNULL(K0.AMOUNT, 0) ELSE -ISNULL(K0.AMOUNT, 0) END)
+          FROM LG_{FirmNo}_{Period}_KSLINES K0 WITH (NOLOCK)
+          WHERE K0.CARDREF = KS.LOGICALREF
+            AND K0.DATE_ < @BaslangicTarihi
+        ), 0)
+        + ISNULL(SUM(CASE WHEN K.SIGN = 0 THEN ISNULL(K.AMOUNT, 0) ELSE -ISNULL(K.AMOUNT, 0) END), 0)
+          AS DONEM_SONU_BAKIYE
+      FROM LG_{FirmNo}_KSCARD KS WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_{Period}_KSLINES K WITH (NOLOCK)
+        ON K.CARDREF = KS.LOGICALREF
+        AND K.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      WHERE ISNULL(KS.ACTIVE, 0) = 0
+      GROUP BY KS.LOGICALREF, KS.CODE, KS.NAME, KS.SPECODE
+      HAVING
+        ISNULL((
+          SELECT SUM(CASE WHEN K0.SIGN = 0 THEN ISNULL(K0.AMOUNT, 0) ELSE -ISNULL(K0.AMOUNT, 0) END)
+          FROM LG_{FirmNo}_{Period}_KSLINES K0 WITH (NOLOCK)
+          WHERE K0.CARDREF = KS.LOGICALREF AND K0.DATE_ < @BaslangicTarihi
+        ), 0) <> 0
+        OR ISNULL(SUM(ISNULL(K.AMOUNT, 0)), 0) <> 0
+      ORDER BY KS.NAME

@@ -29,6 +29,8 @@ import { convertNLToSQL as aiConvertNLToSQL } from '@/lib/ai-router';
 import { logoGateway } from '@/lib/logo-gateway';
 import { resolveFirmPeriodSql } from '@/lib/logo-schema-context';
 import { authClient } from '@/lib/auth-client';
+import { saveAiReportAndPinToDashboard } from '@/lib/saved-ai-reports';
+import { LayoutDashboard } from 'lucide-react';
 
 async function convertNLToSQL(params: { query: string; erpType: string; language: string }) {
   return aiConvertNLToSQL(params.query, { language: params.language });
@@ -244,19 +246,44 @@ export function AIChatPanel({ isOpen, onClose, erpType = 'LOGO' }: AIChatPanelPr
                       {/* SQL Query Display */}
                       {message.sql && (
                         <div className="mt-3 bg-slate-900 text-white rounded p-3 text-left">
-                          <div className="flex items-center justify-between mb-2">
+                          <div className="flex items-center justify-between mb-2 gap-2">
                             <span className="text-xs font-mono text-green-400">SQL Query</span>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-6 px-2 text-white hover:bg-slate-800"
-                              onClick={() => {
-                                navigator.clipboard.writeText(message.sql!);
-                                toast.success('SQL kopyalandı');
-                              }}
-                            >
-                              <Copy className="h-3 w-3" />
-                            </Button>
+                            <div className="flex items-center gap-1">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-6 px-2 text-white hover:bg-slate-800"
+                                title="Kaydet + Canlı Panel"
+                                onClick={() => {
+                                  const name =
+                                    message.content?.slice(0, 60) ||
+                                    `AI rapor ${new Date().toLocaleString('tr-TR')}`;
+                                  const saved = saveAiReportAndPinToDashboard({
+                                    name,
+                                    description: message.explanation || message.content,
+                                    category: 'AI Raporlar',
+                                    sql: message.sql,
+                                    vizKind: 'table',
+                                  });
+                                  toast.success('Rapor kaydedildi + Dashboard', {
+                                    description: saved.id,
+                                  });
+                                }}
+                              >
+                                <LayoutDashboard className="h-3 w-3" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-6 px-2 text-white hover:bg-slate-800"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(message.sql!);
+                                  toast.success('SQL kopyalandı');
+                                }}
+                              >
+                                <Copy className="h-3 w-3" />
+                              </Button>
+                            </div>
                           </div>
                           <pre className="text-xs font-mono overflow-x-auto">{message.sql}</pre>
                         </div>

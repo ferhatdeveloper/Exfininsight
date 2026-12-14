@@ -8,6 +8,8 @@ export interface ChartConfig {
   query: string;
   color: string;
   data: any[];
+  /** API query pool id (GET /queries/{id}/run) — canlı widget */
+  apiQueryId?: string;
   pivotConfig?: {
     rows: string[];
     columns: string[];
@@ -52,6 +54,8 @@ export interface DashboardTemplate {
   charts: ChartConfig[];
   layouts: LayoutItem[];
   dataSource: 'LOGO' | 'NEBIM' | 'MIXED';
+  /** true → OperationalDashboard (canlı API), mock şablon değil */
+  live?: boolean;
 }
 
 export interface Report {

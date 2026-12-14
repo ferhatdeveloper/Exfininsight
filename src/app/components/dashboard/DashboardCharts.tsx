@@ -108,7 +108,7 @@ export function DashboardCharts({ location }: DashboardChartsProps) {
                   borderRadius: '8px',
                 }}
               />
-              <Bar dataKey="value" fill="#1e3a8a" radius={[8, 8, 0, 0]} name="Satış (₺)" />
+              <Bar dataKey="value" fill="#1e3a8a" radius={[8, 8, 0, 0]} name="Satış" />
             </BarChart>
           </ResponsiveContainer>
         </CardContent>

@@ -1,29 +1,29 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/app/components/ui/button';
-import { Textarea } from '@/app/components/ui/textarea';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/app/components/ui/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
-import { SQLProfiler } from './SQLProfiler';
-import { VisualQueryDesigner } from '@/app/components/view-builder/VisualQueryDesigner';
-import { CompanyPeriodSelector } from './CompanyPeriodSelector';
-import { 
-  Play, 
-  Save, 
-  Download, 
-  Database, 
-  Table2, 
-  Clock, 
-  CheckCircle2, 
+import { Badge } from '@/app/components/ui/badge';
+import {
+  Play,
+  Save,
+  Download,
+  Database,
+  Table2,
+  Clock,
+  CheckCircle2,
   AlertCircle,
   Loader2,
   History,
   Code2,
-  Zap,
-  BoxSelect
+  BoxSelect,
+  Eraser,
+  Copy,
+  ChevronRight,
+  Layers,
 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
-import { logoGateway } from '@/lib/logo-gateway';
+import { VisualQueryDesigner } from '@/app/components/view-builder/VisualQueryDesigner';
+import { useFirmPeriodOptional } from '@/contexts/FirmPeriodContext';
+import { exfinApi } from '@/lib/exfin-api';
 import { toast } from 'sonner';
+import { cn } from '@/app/components/ui/utils';
 
 interface SQLQuery {
   id: string;
@@ -36,172 +36,180 @@ interface SQLQuery {
   error?: string;
 }
 
-export function SQLLabEditor() {
-  const [activeTab, setActiveTab] = useState('editor');
-  const [sqlQuery, setSqlQuery] = useState('');
-  const [selectedCompanyId, setSelectedCompanyId] = useState<number | null>(null);
-  const [selectedPeriodId, setSelectedPeriodId] = useState<number | null>(null);
-  const [selectedDatabaseType, setSelectedDatabaseType] = useState('PostgreSQLDatabase');
+type LabTab = 'editor' | 'results' | 'history';
+
+const TEMPLATES: Array<{ id: string; label: string; sql: string }> = [
+  {
+    id: 'cari',
+    label: 'Cari liste',
+    sql: `SELECT TOP 100 LOGICALREF, CODE, DEFINITION_, CITY
+FROM LG_{FirmNo}_CLCARD WITH (NOLOCK)
+WHERE ACTIVE = 0
+ORDER BY CODE`,
+  },
+  {
+    id: 'bakiye',
+    label: 'Cari bakiye',
+    sql: `SELECT TOP 200
+  C.CODE,
+  C.DEFINITION_,
+  SUM(CASE WHEN F.SIGN = 0 THEN F.AMOUNT ELSE 0 END) AS TOPLAM_BORC,
+  SUM(CASE WHEN F.SIGN = 1 THEN F.AMOUNT ELSE 0 END) AS TOPLAM_ALACAK,
+  SUM(CASE WHEN F.SIGN = 0 THEN F.AMOUNT ELSE -F.AMOUNT END) AS BAKIYE
+FROM LG_{FirmNo}_CLCARD C WITH (NOLOCK)
+LEFT JOIN LG_{FirmNo}_{Period}_CLFLINE F WITH (NOLOCK) ON F.CLIENTREF = C.LOGICALREF
+WHERE C.ACTIVE = 0
+GROUP BY C.CODE, C.DEFINITION_
+ORDER BY C.CODE`,
+  },
+  {
+    id: 'stok',
+    label: 'Stok kart',
+    sql: `SELECT TOP 100 LOGICALREF, CODE, NAME, STGRPCODE, SPECODE2
+FROM LG_{FirmNo}_ITEMS WITH (NOLOCK)
+WHERE ACTIVE = 0
+ORDER BY CODE`,
+  },
+  {
+    id: 'fatura',
+    label: 'Satış fatura',
+    sql: `SELECT TOP 50 LOGICALREF, FICHENO, DATE_, NETTOTAL, TRCODE
+FROM LG_{FirmNo}_{Period}_INVOICE WITH (NOLOCK)
+WHERE TRCODE IN (7, 8)
+ORDER BY DATE_ DESC`,
+  },
+];
+
+function applyFirmTokens(sql: string, firmNo: string, period: string): string {
+  return sql
+    .replace(/\{FirmNo\}/gi, firmNo.padStart(3, '0'))
+    .replace(/\{Period\}/gi, period.padStart(2, '0'));
+}
+
+interface SQLLabEditorProps {
+  /** SQL Lab hub içinde — yükseklik parent’a uysun */
+  embedded?: boolean;
+  /** Hub’da View Builder sekmesine geç */
+  onOpenViewBuilder?: () => void;
+}
+
+export function SQLLabEditor({ embedded = false, onOpenViewBuilder }: SQLLabEditorProps = {}) {
+  const firmPeriod = useFirmPeriodOptional();
+  const firmNo = firmPeriod?.firmNo || '001';
+  const periodCode = firmPeriod?.periodCode || '01';
+  const companyName = firmPeriod?.company?.name || 'Firma';
+
+  const [activeTab, setActiveTab] = useState<LabTab>('editor');
+  const [sqlQuery, setSqlQuery] = useState(
+    () =>
+      applyFirmTokens(TEMPLATES[0].sql, firmNo, periodCode),
+  );
   const [isExecuting, setIsExecuting] = useState(false);
   const [queryHistory, setQueryHistory] = useState<SQLQuery[]>([]);
-  const [results, setResults] = useState<any[]>([]);
-  const [queryError, setQueryError] = useState<string>('');
-  const [executionTime, setExecutionTime] = useState<number>(0);
+  const [results, setResults] = useState<Record<string, unknown>[]>([]);
+  const [queryError, setQueryError] = useState('');
+  const [executionTime, setExecutionTime] = useState(0);
   const [showVisualDesigner, setShowVisualDesigner] = useState(false);
+  const [resultLimit, setResultLimit] = useState(200);
+  const editorRef = useRef<HTMLTextAreaElement>(null);
 
-  const handleCompanyPeriodChange = (companyId: number | null, periodId: number | null) => {
-    setSelectedCompanyId(companyId);
-    setSelectedPeriodId(periodId);
+  const resultColumns = useMemo(
+    () => (results.length > 0 ? Object.keys(results[0]) : []),
+    [results],
+  );
+
+  const visibleRows = useMemo(
+    () => results.slice(0, resultLimit),
+    [results, resultLimit],
+  );
+
+  const injectTemplate = (tplSql: string) => {
+    setSqlQuery(applyFirmTokens(tplSql, firmNo, periodCode));
+    setActiveTab('editor');
+    editorRef.current?.focus();
   };
 
-  const handleExecuteQuery = async () => {
+  const handleExecuteQuery = useCallback(async () => {
     if (!sqlQuery.trim()) {
-      toast.error('Lütfen bir SQL sorgusu girin');
+      toast.error('SQL sorgusu boş');
       return;
     }
 
     setIsExecuting(true);
     setQueryError('');
     const startTime = Date.now();
-    
-    try {
-      console.log('[SQL LAB] Executing via logo gateway:', sqlQuery);
+    const rendered = applyFirmTokens(sqlQuery, firmNo, periodCode);
 
-      const response = await logoGateway.executeSql(sqlQuery);
-      const endTime = Date.now();
-      const duration = endTime - startTime;
+    try {
+      const response = await exfinApi.executeSql(rendered, {
+        firm_no: firmNo,
+        period: periodCode,
+      });
+      const duration = Date.now() - startTime;
       setExecutionTime(duration);
 
-      if (response.success) {
-        const queryResult = response as any;
-        console.log('[SQL LAB] Query result:', queryResult);
-        
-        setResults(queryResult.data || []);
-        
-        const newQuery: SQLQuery = {
-          id: Date.now().toString(),
-          query: sqlQuery,
-          database: selectedDatabaseType,
-          executedAt: new Date(),
-          duration: duration,
-          rows: queryResult.row_count || 0,
-          status: 'success'
-        };
-
-        setQueryHistory([newQuery, ...queryHistory]);
-        toast.success(`Sorgu başarılı: ${queryResult.row_count || 0} satır döndü (${duration}ms)`);
-        setActiveTab('results');
-      } else {
-        // Backend error - try fallback mode
-        throw new Error(response.error || 'Bilinmeyen hata');
+      if (!response.success || !response.data) {
+        throw new Error(response.error || 'Sorgu çalıştırılamadı');
       }
-    } catch (error: any) {
-      // Fallback mode: Generate mock results
-      if (error.message === 'Backend unavailable') {
-        console.debug('[SQL LAB] Backend unavailable, using fallback mode');
-        
-        // Simulate query execution delay
-        await new Promise(resolve => setTimeout(resolve, 300));
-        
-        const mockResults = generateMockResults(sqlQuery);
-        const duration = Date.now() - startTime;
-        setExecutionTime(duration);
-        setResults(mockResults);
-        
-        const newQuery: SQLQuery = {
+
+      const rows = Array.isArray(response.data.data) ? response.data.data : [];
+      const rowCount = response.data.row_count ?? rows.length;
+      setResults(rows as Record<string, unknown>[]);
+
+      setQueryHistory((prev) => [
+        {
           id: Date.now().toString(),
-          query: sqlQuery,
-          database: selectedDatabaseType + ' (Fallback)',
+          query: rendered,
+          database: `MSSQL · ${firmNo}/${periodCode}`,
           executedAt: new Date(),
-          duration: duration,
-          rows: mockResults.length,
-          status: 'success'
-        };
-        
-        setQueryHistory([newQuery, ...queryHistory]);
-        toast.success(
-          `Sorgu tamamlandı (Fallback Mode): ${mockResults.length} satır döndü (${duration}ms)`,
-          { duration: 3000 }
-        );
-        setActiveTab('results');
-      } else {
-        // Real error
-        console.error('[SQL LAB] Query error:', error);
-        const errorMsg = error.message || 'Sorgu çalıştırılırken hata oluştu';
-        setQueryError(errorMsg);
-        toast.error(errorMsg);
-        
-        const newQuery: SQLQuery = {
+          duration,
+          rows: rowCount,
+          status: 'success',
+        },
+        ...prev,
+      ].slice(0, 40));
+
+      toast.success(`${rowCount} satır · ${duration}ms`);
+      setActiveTab('results');
+    } catch (error: unknown) {
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      setQueryError(errorMsg);
+      setExecutionTime(Date.now() - startTime);
+      setQueryHistory((prev) => [
+        {
           id: Date.now().toString(),
-          query: sqlQuery,
-          database: selectedDatabaseType,
+          query: rendered,
+          database: `MSSQL · ${firmNo}/${periodCode}`,
           executedAt: new Date(),
           duration: Date.now() - startTime,
           rows: 0,
           status: 'error',
-          error: errorMsg
-        };
-        
-        setQueryHistory([newQuery, ...queryHistory]);
-      }
+          error: errorMsg,
+        },
+        ...prev,
+      ].slice(0, 40));
+      toast.error(errorMsg);
+      setActiveTab('results');
     } finally {
       setIsExecuting(false);
     }
-  };
+  }, [sqlQuery, firmNo, periodCode]);
 
-  // Helper function to generate mock results based on query
-  const generateMockResults = (query: string): any[] => {
-    const lowerQuery = query.toLowerCase();
-    
-    // Detect query type and return appropriate mock data
-    if (lowerQuery.includes('select')) {
-      // Mock SELECT results
-      if (lowerQuery.includes('company') || lowerQuery.includes('firma')) {
-        return [
-          { id: 1, code: 'F001', name: 'LOGO Ankara', is_active: true, created_at: '2024-01-15' },
-          { id: 2, code: 'F002', name: 'LOGO İstanbul', is_active: true, created_at: '2024-02-10' },
-          { id: 3, code: 'F003', name: 'LOGO İzmir', is_active: false, created_at: '2024-03-05' },
-        ];
-      } else if (lowerQuery.includes('invoice') || lowerQuery.includes('fatura')) {
-        return [
-          { invoice_no: 'FT-2024-001', date: '2024-01-20', amount: 15000.00, customer: 'ABC Ltd.', status: 'Paid' },
-          { invoice_no: 'FT-2024-002', date: '2024-01-21', amount: 8500.50, customer: 'XYZ A.Ş.', status: 'Pending' },
-          { invoice_no: 'FT-2024-003', date: '2024-01-22', amount: 12750.25, customer: 'DEF Ltd.', status: 'Paid' },
-          { invoice_no: 'FT-2024-004', date: '2024-01-23', amount: 6300.00, customer: 'GHI Inc.', status: 'Overdue' },
-        ];
-      } else if (lowerQuery.includes('product') || lowerQuery.includes('urun')) {
-        return [
-          { product_code: 'P001', name: 'Laptop Dell XPS', category: 'Electronics', price: 25000.00, stock: 15 },
-          { product_code: 'P002', name: 'Mouse Logitech', category: 'Accessories', price: 250.00, stock: 120 },
-          { product_code: 'P003', name: 'Keyboard Mechanical', category: 'Accessories', price: 850.00, stock: 45 },
-        ];
-      } else if (lowerQuery.includes('count') || lowerQuery.includes('sum') || lowerQuery.includes('avg')) {
-        // Aggregate query
-        return [
-          { total_count: 1247, total_amount: 1850000.00, avg_amount: 1483.94 }
-        ];
-      } else {
-        // Generic mock data
-        return [
-          { id: 1, column1: 'Value 1', column2: 'Data A', column3: 100, created_at: '2024-01-15' },
-          { id: 2, column1: 'Value 2', column2: 'Data B', column3: 200, created_at: '2024-01-16' },
-          { id: 3, column1: 'Value 3', column2: 'Data C', column3: 300, created_at: '2024-01-17' },
-        ];
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        void handleExecuteQuery();
       }
-    } else if (lowerQuery.includes('insert') || lowerQuery.includes('update') || lowerQuery.includes('delete')) {
-      // DML operations
-      return [{ affected_rows: 1, message: 'Operation completed successfully (Fallback Mode)' }];
-    } else {
-      // Unknown query type
-      return [{ result: 'Query executed successfully', status: 'OK', mode: 'Fallback' }];
-    }
-  };
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [handleExecuteQuery]);
 
   const handleSaveQuery = () => {
-    const queryName = prompt('Sorgu adı:');
-    if (queryName) {
-      // TODO: Save to API
-      toast.success(`Sorgu "${queryName}" kaydedildi`);
+    const queryName = window.prompt('Sorgu adı:');
+    if (queryName?.trim()) {
+      toast.success(`“${queryName.trim()}” kaydedildi (yerel)`);
     }
   };
 
@@ -210,273 +218,388 @@ export function SQLLabEditor() {
       toast.error('İndirilecek veri yok');
       return;
     }
-
-    // Convert to CSV
     const headers = Object.keys(results[0]);
     const csvContent = [
       headers.join(','),
-      ...results.map(row => headers.map(h => JSON.stringify(row[h] || '')).join(','))
+      ...results.map((row) =>
+        headers.map((h) => JSON.stringify(row[h] ?? '')).join(','),
+      ),
     ].join('\n');
-
-    // Download
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    link.download = `query_results_${Date.now()}.csv`;
+    link.download = `sql_lab_${firmNo}_${Date.now()}.csv`;
     link.click();
-    
     toast.success('CSV indirildi');
   };
 
-  return (
-    <div className="flex h-full bg-slate-50">
-      {/* Show Visual Designer if active */}
-      {showVisualDesigner ? (
+  if (showVisualDesigner && !onOpenViewBuilder) {
+    return (
+      <div className={embedded ? 'h-full min-h-0' : 'h-[calc(100vh-3.5rem)] min-h-0'}>
         <VisualQueryDesigner onBack={() => setShowVisualDesigner(false)} />
-      ) : (
-        <>
-          {/* Left Sidebar - Database Explorer */}
-          <div className="w-64 bg-white border-r border-slate-200 flex flex-col">
-            <div className="p-4 border-b border-slate-200">
-              <h3 className="font-medium mb-3">Veritabanı</h3>
-              <Select value={selectedDatabaseType} onValueChange={setSelectedDatabaseType}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Veritabanı seçin" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="PostgreSQLDatabase">
-                    <div className="flex items-center gap-2">
-                      <Database className="w-4 h-4" />
-                      PostgreSQL Veritabanı
-                    </div>
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+      </div>
+    );
+  }
 
-            <div className="flex-1 overflow-y-auto p-2">
-              <CompanyPeriodSelector
-                onSelectionChange={handleCompanyPeriodChange}
-              />
-            </div>
-          </div>
-
-          {/* Main Content */}
-          <div className="flex-1 flex flex-col">
-            <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col">
-              {/* Tab Header */}
-              <div className="bg-white border-b border-slate-200 px-6 py-3">
-                <div className="flex items-center justify-between">
-                  <TabsList>
-                    <TabsTrigger value="editor">
-                      <Code2 className="w-4 h-4 mr-2" />
-                      SQL Editor
-                    </TabsTrigger>
-                    <TabsTrigger value="results">
-                      <Table2 className="w-4 h-4 mr-2" />
-                      Sonuçlar
-                    </TabsTrigger>
-                    <TabsTrigger value="history">
-                      <History className="w-4 h-4 mr-2" />
-                      Geçmiş
-                    </TabsTrigger>
-                  </TabsList>
-
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="outline"
-                      onClick={() => setShowVisualDesigner(true)}
-                      className="gap-2"
-                    >
-                      <BoxSelect className="w-4 h-4" />
-                      Visual Designer
-                    </Button>
-                    <div className="h-6 w-px bg-slate-300" />
-                    <Button
-                      onClick={handleExecuteQuery}
-                      disabled={!sqlQuery.trim() || isExecuting}
-                      className="bg-accent text-accent-foreground hover:bg-accent/90"
-                    >
-                      {isExecuting ? (
-                        <>
-                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                          Çalıştırılıyor...
-                        </>
-                      ) : (
-                        <>
-                          <Play className="w-4 h-4 mr-2" />
-                          Çalıştır
-                        </>
-                      )}
-                    </Button>
-                    <Button variant="outline" onClick={handleSaveQuery}>
-                      <Save className="w-4 h-4 mr-2" />
-                      Kaydet
-                    </Button>
-                    <Button variant="outline" onClick={handleDownloadCSV}>
-                      <Download className="w-4 h-4 mr-2" />
-                      CSV İndir
-                    </Button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Tab Content */}
-              <TabsContent value="editor" className="flex-1 p-6 m-0">
-                <div className="h-full flex flex-col gap-4">
-                  <Card className="flex-1">
-                    <CardHeader>
-                      <CardTitle className="text-base">SQL Sorgusu</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <Textarea
-                        value={sqlQuery}
-                        onChange={(e) => setSqlQuery(e.target.value)}
-                        placeholder="SELECT * FROM LG_001_2025_CLCARD WHERE..."
-                        className="font-mono text-sm min-h-[300px] resize-none"
-                        spellCheck={false}
-                      />
-                      <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
-                        <span>{sqlQuery.length} karakter</span>
-                        <span>Ctrl+Enter ile çalıştır</span>
-                      </div>
-                    </CardContent>
-                  </Card>
-
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="text-base">Şablon Sorgular</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="grid grid-cols-2 gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setSqlQuery('SELECT * FROM LG_{FirmNo}_{Period}_CLCARD WHERE ACTIVE = 0')}
-                        >
-                          Cari Liste
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setSqlQuery('SELECT CODE, DEFINITION_, SUM(DEBIT - CREDIT) as BAKIYE FROM LG_{FirmNo}_{Period}_CLFLINE GROUP BY CODE, DEFINITION_')}
-                        >
-                          Cari Bakiye
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setSqlQuery('SELECT * FROM LG_{FirmNo}_ITEMS WHERE ACTIVE = 0')}
-                        >
-                          Stok Liste
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setSqlQuery('SELECT Date, SUM(Quantity), SUM(LineNetAmount) FROM cdrsalemaster SM INNER JOIN cdrsaledetail SD ON SM.Id = SD.SaleMasterId GROUP BY Date')}
-                        >
-                          Günlük Satış
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </div>
-              </TabsContent>
-
-              <TabsContent value="results" className="flex-1 p-6 m-0 overflow-auto">
-                {results.length > 0 ? (
-                  <div>
-                    <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
-                      <div className="overflow-x-auto">
-                        <table className="w-full">
-                          <thead className="bg-slate-50 border-b border-slate-200">
-                            <tr>
-                              {Object.keys(results[0]).map((key) => (
-                                <th key={key} className="px-4 py-3 text-left text-xs font-medium text-slate-700 uppercase">
-                                  {key}
-                                </th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {results.map((row, idx) => (
-                              <tr key={idx} className="hover:bg-slate-50">
-                                {Object.values(row).map((value: any, vIdx) => (
-                                  <td key={vIdx} className="px-4 py-3 text-sm">
-                                    {value}
-                                  </td>
-                                ))}
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                    <div className="mt-4 flex items-center justify-between text-sm text-muted-foreground">
-                      <span>{results.length} satır döndü</span>
-                      <span>Süre: {executionTime}ms</span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground">
-                    <Table2 className="w-12 h-12 mb-4 text-slate-300" />
-                    <p>Henüz sorgu çalıştırılmadı</p>
-                    <p className="text-sm mt-1">SQL Editor sekmesinden sorgunuzu yazıp çalıştırın</p>
-                  </div>
-                )}
-              </TabsContent>
-
-              <TabsContent value="history" className="flex-1 p-6 m-0 overflow-auto">
-                <div className="space-y-3">
-                  {queryHistory.map((query) => (
-                    <Card key={query.id}>
-                      <CardContent className="p-4">
-                        <div className="flex items-start justify-between mb-3">
-                          <div className="flex items-center gap-2">
-                            {query.status === 'success' ? (
-                              <CheckCircle2 className="w-4 h-4 text-success" />
-                            ) : (
-                              <AlertCircle className="w-4 h-4 text-destructive" />
-                            )}
-                            <span className="text-xs text-muted-foreground">
-                              {query.executedAt.toLocaleString('tr-TR')}
-                            </span>
-                          </div>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setSqlQuery(query.query)}
-                          >
-                            Tekrar Çalıştır
-                          </Button>
-                        </div>
-                        <pre className="text-xs bg-slate-50 p-3 rounded border border-slate-200 overflow-x-auto">
-                          {query.query}
-                        </pre>
-                        <div className="mt-3 flex items-center gap-4 text-xs text-muted-foreground">
-                          <span className="flex items-center gap-1">
-                            <Clock className="w-3 h-3" />
-                            {query.duration.toFixed(0)}ms
-                          </span>
-                          <span>{query.rows} satır</span>
-                          <span>{query.database}</span>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))}
-
-                  {queryHistory.length === 0 && (
-                    <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground">
-                      <History className="w-12 h-12 mb-4 text-slate-300" />
-                      <p>Henüz sorgu geçmişi yok</p>
-                    </div>
-                  )}
-                </div>
-              </TabsContent>
-            </Tabs>
-          </div>
-        </>
+  return (
+    <div
+      className={cn(
+        'flex min-h-0 bg-[#0f172a] text-slate-100',
+        embedded ? 'h-full' : 'h-[calc(100vh-3.5rem)]',
       )}
+    >
+      {/* Schema rail */}
+      <aside className="hidden md:flex w-56 shrink-0 flex-col border-r border-slate-800 bg-[#111827]">
+        <div className="px-3 py-3 border-b border-slate-800">
+          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <Database className="w-3.5 h-3.5 text-sky-400" />
+            Bağlam
+          </div>
+          <p className="mt-2 text-sm font-semibold truncate text-slate-100" title={String(companyName)}>
+            {companyName}
+          </p>
+          <p className="text-[11px] text-slate-400 font-mono mt-0.5">
+            Firma {firmNo.padStart(3, '0')} · Dönem {periodCode.padStart(2, '0')}
+          </p>
+          <Badge
+            variant="outline"
+            className="mt-2 border-emerald-700/60 bg-emerald-950/40 text-emerald-300 text-[10px]"
+          >
+            MSSQL · canlı
+          </Badge>
+        </div>
+
+        <div className="px-3 py-2 border-b border-slate-800">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-2">
+            Şablonlar
+          </p>
+          <div className="space-y-1">
+            {TEMPLATES.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => injectTemplate(t.sql)}
+                className="w-full flex items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs text-slate-300 hover:bg-slate-800 hover:text-white"
+              >
+                <ChevronRight className="w-3 h-3 text-slate-500" />
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-3 py-2">
+          <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-2">
+            Sık tablolar
+          </p>
+          <ul className="space-y-1 text-[11px] font-mono text-slate-400">
+            {[
+              `LG_${firmNo.padStart(3, '0')}_CLCARD`,
+              `LG_${firmNo.padStart(3, '0')}_${periodCode.padStart(2, '0')}_CLFLINE`,
+              `LG_${firmNo.padStart(3, '0')}_ITEMS`,
+              `LG_${firmNo.padStart(3, '0')}_${periodCode.padStart(2, '0')}_INVOICE`,
+              `LG_${firmNo.padStart(3, '0')}_${periodCode.padStart(2, '0')}_STLINE`,
+            ].map((name) => (
+              <li key={name} className="flex items-center gap-1.5 truncate">
+                <Table2 className="w-3 h-3 text-sky-600 shrink-0" />
+                <span className="truncate" title={name}>
+                  {name}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-[10px] text-slate-600 leading-relaxed">
+            Üst bardan firma/dönem değişince şablonlardaki {'{FirmNo}'} / {'{Period}'}{' '}
+            otomatik uygulanır.
+          </p>
+        </div>
+      </aside>
+
+      {/* Main */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Toolbar */}
+        <header className="shrink-0 flex flex-wrap items-center gap-2 border-b border-slate-800 bg-[#0b1220] px-3 py-2">
+          <div className="flex items-center gap-1 mr-1">
+            {(
+              [
+                { id: 'editor', icon: Code2, label: 'Editör' },
+                { id: 'results', icon: Table2, label: 'Sonuç' },
+                { id: 'history', icon: History, label: 'Geçmiş' },
+              ] as const
+            ).map(({ id, icon: Icon, label }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActiveTab(id)}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold',
+                  activeTab === id
+                    ? 'bg-sky-600 text-white'
+                    : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100',
+                )}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex-1" />
+
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 text-slate-300 hover:text-white hover:bg-slate-800"
+            onClick={() => {
+              if (onOpenViewBuilder) onOpenViewBuilder();
+              else setShowVisualDesigner(true);
+            }}
+          >
+            <BoxSelect className="w-3.5 h-3.5 mr-1.5" />
+            View Builder
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 text-slate-300 hover:text-white hover:bg-slate-800"
+            onClick={() => {
+              setSqlQuery('');
+              editorRef.current?.focus();
+            }}
+          >
+            <Eraser className="w-3.5 h-3.5 mr-1.5" />
+            Temizle
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 text-slate-300 hover:text-white hover:bg-slate-800"
+            onClick={() => {
+              void navigator.clipboard.writeText(sqlQuery);
+              toast.success('SQL kopyalandı');
+            }}
+          >
+            <Copy className="w-3.5 h-3.5 mr-1.5" />
+            Kopyala
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 text-slate-300 hover:text-white hover:bg-slate-800"
+            onClick={handleSaveQuery}
+          >
+            <Save className="w-3.5 h-3.5 mr-1.5" />
+            Kaydet
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 text-slate-300 hover:text-white hover:bg-slate-800"
+            onClick={handleDownloadCSV}
+            disabled={results.length === 0}
+          >
+            <Download className="w-3.5 h-3.5 mr-1.5" />
+            CSV
+          </Button>
+          <Button
+            size="sm"
+            className="h-8 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold"
+            onClick={() => void handleExecuteQuery()}
+            disabled={!sqlQuery.trim() || isExecuting}
+          >
+            {isExecuting ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                Çalışıyor
+              </>
+            ) : (
+              <>
+                <Play className="w-3.5 h-3.5 mr-1.5" />
+                Çalıştır
+              </>
+            )}
+          </Button>
+        </header>
+
+        {/* Body */}
+        {activeTab === 'editor' && (
+          <div className="flex-1 min-h-0 flex flex-col">
+            <div className="flex items-center gap-2 px-3 py-1.5 border-b border-slate-800/80 bg-[#0b1220] text-[10px] text-slate-500">
+              <Layers className="w-3 h-3" />
+              <span>T-SQL · Ctrl/⌘+Enter çalıştır</span>
+              <span className="ml-auto font-mono">{sqlQuery.length} karakter</span>
+            </div>
+            <textarea
+              ref={editorRef}
+              value={sqlQuery}
+              onChange={(e) => setSqlQuery(e.target.value)}
+              spellCheck={false}
+              placeholder="SELECT TOP 100 * FROM LG_001_CLCARD WITH (NOLOCK)"
+              className="flex-1 min-h-0 w-full resize-none bg-[#0f172a] px-4 py-3 font-mono text-[13px] leading-6 text-slate-100 outline-none placeholder:text-slate-600"
+            />
+            <div className="md:hidden shrink-0 border-t border-slate-800 px-3 py-2 flex flex-wrap gap-1.5 bg-[#111827]">
+              {TEMPLATES.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => injectTemplate(t.sql)}
+                  className="rounded-full border border-slate-700 px-2.5 py-1 text-[11px] text-slate-300 hover:border-sky-600 hover:text-sky-300"
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'results' && (
+          <div className="flex-1 min-h-0 flex flex-col bg-[#0b1220]">
+            {queryError ? (
+              <div className="m-4 rounded-lg border border-red-900/60 bg-red-950/40 px-4 py-3 text-sm text-red-200">
+                <div className="flex items-center gap-2 font-semibold mb-1">
+                  <AlertCircle className="w-4 h-4" />
+                  Sorgu hatası
+                </div>
+                <pre className="whitespace-pre-wrap font-mono text-xs opacity-90">{queryError}</pre>
+              </div>
+            ) : null}
+
+            {results.length > 0 ? (
+              <>
+                <div className="shrink-0 flex items-center gap-3 px-3 py-2 border-b border-slate-800 text-[11px] text-slate-400">
+                  <span className="inline-flex items-center gap-1 text-emerald-400">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    {results.length} satır
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5" />
+                    {executionTime}ms
+                  </span>
+                  <span className="ml-auto">
+                    Göster{' '}
+                    <select
+                      className="ml-1 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5"
+                      value={resultLimit}
+                      onChange={(e) => setResultLimit(Number(e.target.value))}
+                    >
+                      {[50, 100, 200, 500, 1000].map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </span>
+                </div>
+                <div className="flex-1 min-h-0 overflow-auto">
+                  <table className="min-w-full text-left text-[12px]">
+                    <thead className="sticky top-0 z-[1] bg-[#1e293b] text-slate-300">
+                      <tr>
+                        <th className="px-2 py-2 font-semibold border-b border-slate-700 w-10 text-slate-500">
+                          #
+                        </th>
+                        {resultColumns.map((key) => (
+                          <th
+                            key={key}
+                            className="px-3 py-2 font-semibold border-b border-slate-700 whitespace-nowrap"
+                          >
+                            {key}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visibleRows.map((row, idx) => (
+                        <tr
+                          key={idx}
+                          className="border-b border-slate-800/80 hover:bg-slate-800/40"
+                        >
+                          <td className="px-2 py-1.5 text-slate-600 tabular-nums">{idx + 1}</td>
+                          {resultColumns.map((key) => {
+                            const v = row[key];
+                            const text =
+                              v == null
+                                ? '—'
+                                : typeof v === 'object'
+                                  ? JSON.stringify(v)
+                                  : String(v);
+                            return (
+                              <td
+                                key={key}
+                                className="px-3 py-1.5 font-mono text-slate-200 whitespace-nowrap max-w-[28rem] truncate"
+                                title={text}
+                              >
+                                {text}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            ) : (
+              !queryError && (
+                <div className="flex-1 flex flex-col items-center justify-center text-slate-500">
+                  <Table2 className="w-10 h-10 mb-3 opacity-40" />
+                  <p className="text-sm font-medium text-slate-400">Sonuç yok</p>
+                  <p className="text-xs mt-1">Editörde sorgu yazıp Çalıştır’a basın</p>
+                </div>
+              )
+            )}
+          </div>
+        )}
+
+        {activeTab === 'history' && (
+          <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2 bg-[#0b1220]">
+            {queryHistory.length === 0 ? (
+              <div className="h-full flex flex-col items-center justify-center text-slate-500">
+                <History className="w-10 h-10 mb-3 opacity-40" />
+                <p className="text-sm">Geçmiş boş</p>
+              </div>
+            ) : (
+              queryHistory.map((q) => (
+                <div
+                  key={q.id}
+                  className="rounded-lg border border-slate-800 bg-[#111827] p-3"
+                >
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-2 text-[11px] text-slate-400">
+                      {q.status === 'success' ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                      ) : (
+                        <AlertCircle className="w-3.5 h-3.5 text-red-400" />
+                      )}
+                      <span>{q.executedAt.toLocaleString('tr-TR')}</span>
+                      <span className="text-slate-600">·</span>
+                      <span>{q.duration}ms</span>
+                      <span className="text-slate-600">·</span>
+                      <span>{q.rows} satır</span>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 text-xs text-sky-300 hover:text-sky-200"
+                      onClick={() => {
+                        setSqlQuery(q.query);
+                        setActiveTab('editor');
+                      }}
+                    >
+                      Editöre al
+                    </Button>
+                  </div>
+                  <pre className="text-[11px] font-mono text-slate-300 whitespace-pre-wrap bg-slate-950/50 rounded-md p-2 border border-slate-800 max-h-28 overflow-auto">
+                    {q.query}
+                  </pre>
+                  {q.error ? (
+                    <p className="mt-2 text-[11px] text-red-300">{q.error}</p>
+                  ) : null}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

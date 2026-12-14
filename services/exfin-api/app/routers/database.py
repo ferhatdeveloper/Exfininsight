@@ -43,13 +43,14 @@ async def _execute_via_best_path(
 
     if mssql.configured or (conn_kwargs.get("host") and conn_kwargs.get("database")):
         try:
+            # cache_key SQL içermeli — aksi halde aynı firma/dönemde tüm sorgular
+            # birbirinin sonucunu döner (View Builder / SQL Lab kırılır).
             return await mssql.execute(
                 sql,
                 firm_no=firm,
                 period=per,
                 force_refresh=force_refresh,
-                cache_key=cache_key
-                or f"exec:{tenant.firm_code}:{firm}:{per}",
+                cache_key=cache_key,
                 **conn_kwargs,
             )
         except MssqlError as e:

@@ -5,6 +5,8 @@
  * This client remains for optional EXFIN FastAPI when VITE_EXFIN_API_URL is set.
  */
 
+import { getQuerySqlOverride } from '@/lib/query-sql-overrides';
+
 function resolveExfinApiBase(): string {
   if (typeof window !== 'undefined') {
     const fromClient = localStorage.getItem('exfin_client_api_url');
@@ -111,11 +113,36 @@ class ExfinApiClient {
   }
 
   /**
+   * Force a fresh health check (e.g. after /setup URL change).
+   */
+  async recheckHealth(): Promise<boolean> {
+    // Wait out any in-flight probe so we don't return a stale false
+    while (this.healthCheckInProgress) {
+      await new Promise((r) => setTimeout(r, 40));
+    }
+    this.backendAvailable = null;
+    return this.checkBackendHealth();
+  }
+
+  /**
+   * Current known backend status (null = not checked yet).
+   */
+  getBackendAvailable(): boolean | null {
+    return this.backendAvailable;
+  }
+
+  /**
    * Check if backend is available (silent check)
    */
   private async checkBackendHealth(): Promise<boolean> {
+    // Another probe running — wait for it instead of returning false early
     if (this.healthCheckInProgress) {
-      return this.backendAvailable ?? false;
+      while (this.healthCheckInProgress) {
+        await new Promise((r) => setTimeout(r, 40));
+      }
+      if (this.backendAvailable !== null) {
+        return this.backendAvailable;
+      }
     }
     
     if (this.backendAvailable !== null) {
@@ -133,11 +160,11 @@ class ExfinApiClient {
       console.log('%c━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━', 'color: #3b82f6;');
       console.log('');
       
+      // Proxy/uzak API yavaş olabilir — 10s false-negative Fallback Mode üretmesin
       const response = await fetch(`${exfinApiBase()}/api/v1/health`, {
         method: 'GET',
         mode: 'cors',
-        headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(10000), // 10 second timeout
+        signal: AbortSignal.timeout(30000),
       });
       
       this.backendAvailable = response.ok;
@@ -327,12 +354,15 @@ class ExfinApiClient {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    // If backend known to be unavailable, fail fast silently
+    // Stale "unavailable" after /setup URL change — recheck once before fail-fast
     if (this.backendAvailable === false) {
-      return {
-        success: false,
-        error: 'Backend unavailable',
-      };
+      const ok = await this.recheckHealth();
+      if (!ok) {
+        return {
+          success: false,
+          error: 'Backend unavailable',
+        };
+      }
     }
 
     try {
@@ -340,7 +370,7 @@ class ExfinApiClient {
         ...options,
         headers,
         mode: 'cors',
-        signal: AbortSignal.timeout(5000), // 5 second timeout
+        signal: options.signal ?? AbortSignal.timeout(30000),
       });
 
       const contentType = response.headers.get('content-type');
@@ -497,6 +527,210 @@ class ExfinApiClient {
   // ============================================
   // DATABASE QUERIES
   // ============================================
+
+  /**
+   * List MSSQL query pool (GET /api/v1/queries)
+   */
+  async listQueries(): Promise<
+    ApiResponse<{
+      count: number;
+      data: Array<{
+        id: string;
+        code?: string;
+        name: string;
+        category?: string;
+        table_name?: string;
+        description_tr?: string;
+        sql_template?: string;
+        parameters?: string[];
+      }>;
+    }>
+  > {
+    return this.get('/queries');
+  }
+
+  /**
+   * Tek havuz sorgusu (GET /api/v1/queries/{id})
+   */
+  async getPoolQuery(queryId: string): Promise<
+    ApiResponse<{
+      id: string;
+      code?: string;
+      name: string;
+      category?: string;
+      table_name?: string;
+      description_tr?: string;
+      sql_template?: string;
+      parameters?: string[];
+    }>
+  > {
+    return this.get(`/queries/${encodeURIComponent(queryId)}`);
+  }
+
+  /**
+   * INFORMATION_SCHEMA tablolar (GET /api/v1/schema/tables)
+   */
+  async listSchemaTables(schema = 'dbo'): Promise<
+    ApiResponse<{
+      success?: boolean;
+      schema?: string;
+      source?: string;
+      tables: Array<{ schema?: string; name: string; type?: string }>;
+    }>
+  > {
+    return this.get('/schema/tables', { schema });
+  }
+
+  /**
+   * INFORMATION_SCHEMA kolonlar (GET /api/v1/schema/columns)
+   */
+  async listSchemaColumns(
+    table: string,
+    schema = 'dbo'
+  ): Promise<
+    ApiResponse<{
+      success?: boolean;
+      table?: string;
+      source?: string;
+      columns: Array<{
+        name: string;
+        type?: string;
+        max_length?: number | null;
+        is_nullable?: string;
+        position?: number;
+      }>;
+    }>
+  > {
+    return this.get('/schema/columns', { table, schema });
+  }
+
+  /**
+   * Ham MSSQL çalıştır (POST /api/v1/database/execute)
+   *
+   * cache_key her zaman SQL (+ firma/dönem) içerir — bazı API sürümleri
+   * yalnızca firm/period ile cache’lerse View Builder yanlış sonuç döner.
+   */
+  async executeSql(
+    sql: string,
+    params?: {
+      firm_no?: string;
+      period?: string;
+      force_refresh?: boolean;
+      cache_key?: string;
+    }
+  ): Promise<
+    ApiResponse<{
+      status: string;
+      data: any[];
+      row_count: number;
+      firm_no?: string;
+      period?: string;
+      source?: string;
+    }>
+  > {
+    const firm = params?.firm_no;
+    const period = params?.period;
+    const cacheKey =
+      params?.cache_key ||
+      (() => {
+        const raw = `${firm || ''}|${period || ''}|${sql}`;
+        let h = 2166136261;
+        for (let i = 0; i < raw.length; i++) {
+          h ^= raw.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return `exec:${firm || 'x'}:${period || 'x'}:${(h >>> 0).toString(36)}`;
+      })();
+    return this.request('/database/execute', {
+      method: 'POST',
+      body: JSON.stringify({
+        sql,
+        firm_no: firm,
+        period,
+        force_refresh: params?.force_refresh === true,
+        cache_key: cacheKey,
+      }),
+      signal: AbortSignal.timeout(60000),
+    });
+  }
+
+  /**
+   * Run a pool query by id (GET /api/v1/queries/{id}/run).
+   * Bilinen kırık şablonlar için istemci SQL override → POST /database/execute.
+   */
+  async runPoolQuery(
+    queryId: string,
+    params?: { firm_no?: string; period?: string; date_from?: string; date_to?: string }
+  ): Promise<
+    ApiResponse<{
+      status: string;
+      query_id: string;
+      name?: string;
+      data: any[];
+      row_count: number;
+      sql_rendered?: string;
+      firm_no?: string;
+      period?: string;
+    }>
+  > {
+    const firm =
+      params?.firm_no ||
+      (typeof window !== 'undefined'
+        ? localStorage.getItem('exfin_firm_no')
+        : null) ||
+      '001';
+    const period =
+      params?.period ||
+      (typeof window !== 'undefined'
+        ? localStorage.getItem('exfin_period')
+        : null) ||
+      '01';
+
+    // Önce istemci SQL yaması (uzak havuz güncellenene kadar — DEBIT/CREDIT vb.)
+    const overrideSql = getQuerySqlOverride(queryId, {
+      firm_no: firm,
+      period,
+      date_from: params?.date_from,
+      date_to: params?.date_to,
+    });
+    if (overrideSql) {
+      const exec = await this.executeSql(overrideSql, {
+        firm_no: firm,
+        period,
+      });
+      if (exec.success && exec.data) {
+        const rows = Array.isArray(exec.data.data) ? exec.data.data : [];
+        return {
+          success: true,
+          data: {
+            status: exec.data.status || 'ok',
+            query_id: queryId,
+            data: rows,
+            row_count: exec.data.row_count ?? rows.length,
+            sql_rendered: overrideSql,
+            firm_no: firm,
+            period,
+          },
+        };
+      }
+      // İstemci yaması varken havuza düşme — uzak havuzda id yoksa “not found” hatayı maskeler
+      return {
+        success: false,
+        error: exec.error || 'Kasa / havuz SQL çalıştırılamadı',
+      };
+    }
+
+    const qs = new URLSearchParams({
+      firm_no: firm,
+      period,
+      ...(params?.date_from ? { date_from: params.date_from } : {}),
+      ...(params?.date_to ? { date_to: params.date_to } : {}),
+    }).toString();
+    return this.request(`/queries/${encodeURIComponent(queryId)}/run?${qs}`, {
+      method: 'GET',
+      signal: AbortSignal.timeout(60000),
+    });
+  }
 
   /**
    * Execute SQL query

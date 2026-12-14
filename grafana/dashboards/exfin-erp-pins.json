@@ -1,0 +1,68 @@
+{
+  "annotations": { "list": [] },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "type": "text",
+      "title": "EXFIN ERP Pins (Insight-native tercih)",
+      "gridPos": { "h": 3, "w": 24, "x": 0, "y": 0 },
+      "options": {
+        "mode": "markdown",
+        "content": "## Operasyonel özet\n\nAsıl deneyim **EXFIN Insight Canlı Panel** içindedir (`/dashboards` → Canlı Panel).\nERP Raporları’ndan «Dashboard'a ekle» ile widget pin’lenir; `var-firm` / `var-period` Insight FirmPeriod context ile aynıdır.\n\nBu JSON opsiyonel Grafana provisioning içindir — sunucu zorunlu değildir."
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Cari örnek (ornek_cariler)",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 3 },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT COUNT(*) AS value FROM LG_${firm:csv}_CLCARD WITH (NOLOCK) WHERE ACTIVE = 0",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "Cari bakiyeler (SIGN+AMOUNT)",
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 7 },
+      "targets": [
+        {
+          "refId": "A",
+          "rawSql": "SELECT TOP 100 C.CODE, C.DEFINITION_, SUM(CASE WHEN CL.SIGN = 0 THEN ISNULL(CL.AMOUNT,0) ELSE 0 END) AS TOPLAM_BORC, SUM(CASE WHEN CL.SIGN = 1 THEN ISNULL(CL.AMOUNT,0) ELSE 0 END) AS TOPLAM_ALACAK, SUM(CASE WHEN CL.SIGN = 0 THEN ISNULL(CL.AMOUNT,0) ELSE -ISNULL(CL.AMOUNT,0) END) AS BAKIYE FROM LG_${firm:csv}_CLCARD C WITH (NOLOCK) LEFT JOIN LG_${firm:csv}_${period:csv}_CLFLINE CL WITH (NOLOCK) ON C.LOGICALREF = CL.CLIENTREF GROUP BY C.CODE, C.DEFINITION_ ORDER BY C.CODE",
+          "format": "table"
+        }
+      ]
+    }
+  ],
+  "schemaVersion": 39,
+  "tags": ["exfin", "erp", "insight"],
+  "templating": {
+    "list": [
+      {
+        "name": "firm",
+        "type": "custom",
+        "label": "Firma",
+        "query": "001,002,999",
+        "current": { "text": "001", "value": "001" }
+      },
+      {
+        "name": "period",
+        "type": "custom",
+        "label": "Dönem",
+        "query": "01",
+        "current": { "text": "01", "value": "01" }
+      }
+    ]
+  },
+  "time": { "from": "now-30d", "to": "now" },
+  "timezone": "browser",
+  "title": "EXFIN ERP Pins",
+  "uid": "exfin-erp-pins",
+  "version": 1
+}

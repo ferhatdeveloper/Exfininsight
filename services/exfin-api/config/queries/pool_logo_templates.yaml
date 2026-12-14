@@ -1,16 +1,16 @@
-# LOGO sorgu havuzu — Eryaz ZEUS Setup SQL (Ids 2002–2011) uyarlaması
-# Kaynak: ZeusSetupSqlScripts.json ErpTypeCode=LOGO
+# LOGO sorgu havuzu — standart BI / sipariş-fatura şablonları (logo-040…050)
+# Kaynak: LOGO MSSQL yüzey şablonları (uyarlanmış SELECT)
 # Placeholder: LG_{LogoCompany} → LG_{FirmNo}; LG_{LogoCompany}_{LogoTerm} → LG_{FirmNo}_{Period}
 # Çalıştırma: yalnızca MSSQL; Logo Object çağrılmaz. WMS / SP create kopyalanmaz — rapor SELECT şablonları.
 queries:
   - id: logo-040
-    code: L_ZEUS_CLIENT
-    name: ZEUS Cari Kart (CLIENT)
+    code: L_TPL_CLIENT
+    name: Cari Kart (şablon)
     category: Cari Hesap
-    subcategory: ZEUS Şablonları
+    subcategory: Logo şablonları
     table_name: LG_CLCARD
-    description_tr: Eryaz ZEUS ERYAZ_ZEUS_CLIENT görünümü — aktif cari kart özeti (rapor SELECT)
-    attribution: Eryaz ZEUS ZeusSetupSqlScripts Id=2003 (uyarlanmış şablon; WMS kodu değil)
+    description_tr: Aktif cari kart özeti (şablon SELECT)
+    attribution: LOGO cari kart şablonu (uyarlanmış SELECT)
     parameters: [firm_no]
     sql_template: |
       SELECT TOP 5000
@@ -34,13 +34,13 @@ queries:
       ORDER BY C.CODE
 
   - id: logo-041
-    code: L_ZEUS_PRODUCT
-    name: ZEUS Ürün Kart (PRODUCT)
+    code: L_TPL_PRODUCT
+    name: Ürün Kart (şablon)
     category: Stok Yönetimi
-    subcategory: ZEUS Şablonları
+    subcategory: Logo şablonları
     table_name: LG_ITEMS
-    description_tr: Eryaz ZEUS ERYAZ_ZEUS_PRODUCT — stok + birim + satış/alış fiyat (PRCLIST)
-    attribution: Eryaz ZEUS ZeusSetupSqlScripts Id=2004 (uyarlanmış)
+    description_tr: Stok + birim + satış/alış fiyat (PRCLIST)
+    attribution: LOGO ürün kart şablonu (uyarlanmış SELECT)
     parameters: [firm_no]
     sql_template: |
       SELECT TOP 5000
@@ -75,13 +75,13 @@ queries:
       ORDER BY ST.CODE
 
   - id: logo-042
-    code: L_ZEUS_BARCODE
-    name: ZEUS Barkod / Üretici Kod
+    code: L_TPL_BARCODE
+    name: Barkod / Üretici Kod
     category: Stok Yönetimi
-    subcategory: ZEUS Şablonları
+    subcategory: Logo şablonları
     table_name: LG_ITEMS
-    description_tr: Eryaz ZEUS ERYAZ_ZEUS_BARCODE — stok kodu ve üretici/barkod alanı
-    attribution: Eryaz ZEUS ZeusSetupSqlScripts Id=2002 (uyarlanmış; UNITBARCODE join opsiyonel)
+    description_tr: Stok kodu ve üretici/barkod alanı
+    attribution: LOGO barkod şablonu (uyarlanmış SELECT)
     parameters: [firm_no]
     sql_template: |
       SELECT TOP 5000
@@ -94,13 +94,13 @@ queries:
       ORDER BY ST.CODE
 
   - id: logo-043
-    code: L_ZEUS_ORDER_HEADER
-    name: ZEUS Sipariş Başlık
+    code: L_TPL_ORDER_HEADER
+    name: Sipariş Başlık
     category: Sipariş
-    subcategory: ZEUS Şablonları
+    subcategory: Logo şablonları
     table_name: LG_ORFICHE
-    description_tr: Eryaz ZEUS GET_ORDER_HEADER — sipariş fiş başlıkları (tarih aralığı; rapor)
-    attribution: Eryaz ZEUS ZeusSetupSqlScripts Id=2005 (SELECT uyarlaması; CREATE PROCEDURE değil)
+    description_tr: Sipariş fiş başlıkları (tarih aralığı)
+    attribution: LOGO sipariş başlık şablonu (SELECT)
     parameters: [firm_no, period, date_from, date_to]
     sql_template: |
       SELECT TOP 5000
@@ -129,13 +129,13 @@ queries:
       ORDER BY ORD_H.DATE_ DESC
 
   - id: logo-044
-    code: L_ZEUS_ORDER_DETAIL
-    name: ZEUS Sipariş Satır
+    code: L_TPL_ORDER_DETAIL
+    name: Sipariş Satır
     category: Sipariş
-    subcategory: ZEUS Şablonları
+    subcategory: Logo şablonları
     table_name: LG_ORFLINE
-    description_tr: Eryaz ZEUS GETLIST_ORDER_DETAIL — sipariş satırları (tarih aralığı)
-    attribution: Eryaz ZEUS ZeusSetupSqlScripts Id=2008 (SELECT uyarlaması)
+    description_tr: Sipariş satırları (tarih aralığı)
+    attribution: LOGO sipariş satır şablonu (SELECT)
     parameters: [firm_no, period, date_from, date_to]
     sql_template: |
       SELECT
@@ -166,13 +166,13 @@ queries:
       ORDER BY ORD_L.DATE_, ORD_H.FICHENO
 
   - id: logo-045
-    code: L_ZEUS_INVOICE_HEADER
-    name: ZEUS Fatura Başlık
+    code: L_TPL_INVOICE_HEADER
+    name: Fatura Başlık
     category: Satış
-    subcategory: ZEUS Şablonları
+    subcategory: Logo şablonları
     table_name: LG_INVOICE
-    description_tr: Eryaz ZEUS GETLIST_INVOICE_HEADER — fatura başlık + cari (tarih aralığı)
-    attribution: Eryaz ZEUS ZeusSetupSqlScripts Id=2007 (SELECT uyarlaması)
+    description_tr: Fatura başlık + cari (tarih aralığı)
+    attribution: LOGO fatura başlık şablonu (SELECT)
     parameters: [firm_no, period, date_from, date_to]
     sql_template: |
       SELECT TOP 5000
@@ -204,13 +204,13 @@ queries:
       ORDER BY INV.DATE_ DESC
 
   - id: logo-046
-    code: L_ZEUS_INVOICE_DETAIL
-    name: ZEUS Fatura Satır
+    code: L_TPL_INVOICE_DETAIL
+    name: Fatura Satır
     category: Satış
-    subcategory: ZEUS Şablonları
+    subcategory: Logo şablonları
     table_name: LG_STLINE
-    description_tr: Eryaz ZEUS GETLIST_INVOICE_DETAIL — fatura kalemleri (malzeme/hizmet; sadeleştirilmiş)
-    attribution: Eryaz ZEUS ZeusSetupSqlScripts Id=2006 (SELECT uyarlaması; iskonto CTE basitleştirildi)
+    description_tr: Fatura kalemleri (malzeme/hizmet; sadeleştirilmiş)
+    attribution: LOGO fatura satır şablonu (SELECT)
     parameters: [firm_no, period, date_from, date_to]
     sql_template: |
       SELECT
@@ -245,13 +245,13 @@ queries:
       ORDER BY INV.DATE_, INV.FICHENO, INV_D.INVOICELNNO
 
   - id: logo-047
-    code: L_ZEUS_WAYBILL_HEADER
-    name: ZEUS İrsaliye / Stok Fiş Başlık
+    code: L_TPL_WAYBILL_HEADER
+    name: İrsaliye / Stok Fiş Başlık
     category: Stok Yönetimi
-    subcategory: ZEUS Şablonları
+    subcategory: Logo şablonları
     table_name: LG_STFICHE
-    description_tr: Eryaz ZEUS WAYBILL_IN_SP / irsaliye başlık — STFICHE + cari (tarih aralığı)
-    attribution: Eryaz ZEUS ZeusSetupSqlScripts Id=2011 (SELECT uyarlaması; WMS ambar filtresi yok)
+    description_tr: İrsaliye / stok fiş başlık — STFICHE + cari (tarih aralığı)
+    attribution: LOGO irsaliye başlık şablonu (SELECT)
     parameters: [firm_no, period, date_from, date_to]
     sql_template: |
       SELECT TOP 5000
@@ -278,13 +278,13 @@ queries:
       ORDER BY INV.DATE_ DESC
 
   - id: logo-048
-    code: L_ZEUS_WAYBILL_DETAIL
-    name: ZEUS İrsaliye Satır
+    code: L_TPL_WAYBILL_DETAIL
+    name: İrsaliye Satır
     category: Stok Yönetimi
-    subcategory: ZEUS Şablonları
+    subcategory: Logo şablonları
     table_name: LG_STLINE
-    description_tr: Eryaz ZEUS GETLIST_WAYBILL_DETAIL — stok fiş satırları (malzeme)
-    attribution: Eryaz ZEUS ZeusSetupSqlScripts Id=2009 (SELECT uyarlaması)
+    description_tr: Stok fiş satırları (malzeme)
+    attribution: LOGO irsaliye satır şablonu (SELECT)
     parameters: [firm_no, period, date_from, date_to]
     sql_template: |
       SELECT
@@ -314,13 +314,13 @@ queries:
       ORDER BY INV_D.DATE_, INV.FICHENO, INV_D.STFICHELNNO
 
   - id: logo-049
-    code: L_ZEUS_PRCLIST
-    name: ZEUS Fiyat Listesi
+    code: L_TPL_PRCLIST
+    name: Fiyat Listesi
     category: Stok Yönetimi
-    subcategory: ZEUS Şablonları
+    subcategory: Logo şablonları
     table_name: LG_PRCLIST
     description_tr: PRCLIST satış/alış fiyatları (PRODUCT şablonundan türetilmiş rapor)
-    attribution: Eryaz ZEUS PRODUCT (Id=2004) PRCLIST kullanımı — rapor listesi
+    attribution: LOGO fiyat listesi şablonu (PRCLIST)
     parameters: [firm_no]
     sql_template: |
       SELECT TOP 5000
@@ -342,13 +342,13 @@ queries:
       ORDER BY I.CODE, P.PTYPE, P.PRIORITY
 
   - id: logo-050
-    code: L_ZEUS_OPEN_ORDERS
-    name: ZEUS Açık / Bekleyen Siparişler
+    code: L_TPL_OPEN_ORDERS
+    name: Açık / Bekleyen Siparişler
     category: Sipariş
-    subcategory: ZEUS Şablonları
+    subcategory: Logo şablonları
     table_name: LG_ORFICHE
-    description_tr: Eryaz ZEUS ORDER_OUT_SP — açık sipariş başlıkları (WMS depo filtresi olmadan)
-    attribution: Eryaz ZEUS ZeusSetupSqlScripts Id=2010 (SELECT uyarlaması; FN_VirgulAyirici/WMS yok)
+    description_tr: Açık sipariş başlıkları (depo filtresi olmadan)
+    attribution: LOGO açık sipariş şablonu (SELECT)
     parameters: [firm_no, period, date_from, date_to]
     sql_template: |
       SELECT TOP 5000

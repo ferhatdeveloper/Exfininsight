@@ -10,10 +10,10 @@
       "gridPos": { "h": 16, "w": 24, "x": 0, "y": 0 },
       "id": 1,
       "options": {
-        "content": "## Exfin rapor fikirleri → havuz sorgu id\n\nLogoPlus/MBT: **130** `.repx` / **57** unique → **48** eşleme; yeni `logo-051`…`062` (`pool_mbt_logoplus.yaml`).\n\n| Rapor | Query id | API örneği |\n|-------|----------|------------|\n| Cari ekstre | `logo-003` | `GET /api/v1/queries/logo-003/run` |\n| Cari bakiye | `logo-002` | `GET /api/v1/queries/logo-002/run` |\n| Stoklu cari ekstre | `logo-058` | `GET /api/v1/queries/logo-058/run` |\n| Stok bakiye | `logo-007` | `GET /api/v1/queries/logo-007/run` |\n| En çok satılan stok | `logo-051` | `GET /api/v1/queries/logo-051/run` |\n| En çok satış cari | `logo-053` | `GET /api/v1/queries/logo-053/run` |\n| Hareketsiz cari/stok | `logo-055` / `logo-056` | `…/logo-055/run` |\n| Fatura listesi (ZEUS) | `logo-045` | `GET /api/v1/queries/logo-045/run` |\n| Hizmet fatura | `logo-057` | `GET /api/v1/queries/logo-057/run` |\n| Sipariş / açık sipariş | `logo-043` / `logo-050` | `…/logo-050/run` |\n| İrsaliye | `logo-047` | `GET /api/v1/queries/logo-047/run` |\n| Kasa hareket | `logo-018` | `GET /api/v1/queries/logo-018/run` |\n| Tahsilat listesi | `logo-060` | `GET /api/v1/queries/logo-060/run` |\n| Genel analiz | `logo-059` | `GET /api/v1/queries/logo-059/run` |\n| Satıcı günlük | `logo-061` | `GET /api/v1/queries/logo-061/run` |\n\nÖrnek: `curl -s 'http://localhost:8000/api/v1/queries/logo-051/run?firm_no=002&period=01&date_from=2026-01-01&date_to=2026-12-31' -H 'X-Tenant-Code: ACME'`\n\nRuntime: **MSSQL only** (`logo_object_on_run=false`). Detay: `services/exfin-api/config/queries/report_ideas_logoplus.md`",
+        "content": "## Exfin rapor fikirleri → havuz sorgu id\n\nAnaliz: **130** `.repx` / **57** unique → **48** eşleme; yeni `logo-051`…`062` (`pool_analiz_raporlari.yaml`).\n\n| Rapor | Query id | API örneği |\n|-------|----------|------------|\n| Cari ekstre | `logo-003` | `GET /api/v1/queries/logo-003/run` |\n| Cari bakiye | `logo-002` | `GET /api/v1/queries/logo-002/run` |\n| Stoklu cari ekstre | `logo-058` | `GET /api/v1/queries/logo-058/run` |\n| Stok bakiye | `logo-007` | `GET /api/v1/queries/logo-007/run` |\n| En çok satılan stok | `logo-051` | `GET /api/v1/queries/logo-051/run` |\n| En çok satış cari | `logo-053` | `GET /api/v1/queries/logo-053/run` |\n| Hareketsiz cari/stok | `logo-055` / `logo-056` | `…/logo-055/run` |\n| Fatura listesi (şablon) | `logo-045` | `GET /api/v1/queries/logo-045/run` |\n| Hizmet fatura | `logo-057` | `GET /api/v1/queries/logo-057/run` |\n| Sipariş / açık sipariş | `logo-043` / `logo-050` | `…/logo-050/run` |\n| İrsaliye | `logo-047` | `GET /api/v1/queries/logo-047/run` |\n| Kasa hareket | `logo-018` | `GET /api/v1/queries/logo-018/run` |\n| Tahsilat listesi | `logo-060` | `GET /api/v1/queries/logo-060/run` |\n| Genel analiz | `logo-059` | `GET /api/v1/queries/logo-059/run` |\n| Satıcı günlük | `logo-061` | `GET /api/v1/queries/logo-061/run` |\n\nÖrnek: `curl -s 'http://localhost:8000/api/v1/queries/logo-051/run?firm_no=002&period=01&date_from=2026-01-01&date_to=2026-12-31' -H 'X-Tenant-Code: ACME'`\n\nRuntime: **MSSQL only** (`logo_object_on_run=false`). Detay: `services/exfin-api/config/queries/report_ideas_analiz.md`",
         "mode": "markdown"
       },
-      "title": "Reporting catalog (pool ids + MBT)",
+      "title": "Reporting catalog (pool ids + analiz)",
       "type": "text"
     },
     {
@@ -39,7 +39,7 @@
     }
   ],
   "schemaVersion": 39,
-  "tags": ["exfin", "reporting", "logo-pool", "mbt", "logoplus"],
+  "tags": ["exfin", "reporting", "logo-pool", "analiz", "analiz"],
   "templating": { "list": [] },
   "time": { "from": "now-6h", "to": "now" },
   "timezone": "browser",

@@ -1,7 +1,70 @@
 import { DashboardTemplate } from '@/types/dashboard';
+import { operationalDashboardPreset } from '@/data/operational-dashboard-preset';
+import { preparedPanelPresets } from '@/data/prepared-panel-presets';
+
+function liveTemplateFromPreset(
+  preset: (typeof preparedPanelPresets)[number],
+): DashboardTemplate {
+  return {
+    id: preset.id,
+    name: preset.name,
+    description: preset.description,
+    category: preset.category,
+    thumbnail: '',
+    dataSource: 'LOGO',
+    live: true,
+    charts: preset.widgets.map((w) => ({
+      id: w.id,
+      type:
+        w.kind === 'line' || w.kind === 'bar' || w.kind === 'kpi' || w.kind === 'table'
+          ? w.kind
+          : 'table',
+      title: w.title,
+      dataSource: `API:${w.queryId}`,
+      query: w.queryId,
+      apiQueryId: w.queryId,
+      color: w.color || '#0f766e',
+      data: [],
+    })),
+    layouts: preset.widgets.map((w, i) => ({
+      i: w.id,
+      x: (i % 4) * 3,
+      y: Math.floor(i / 4) * 3,
+      w: w.kind === 'kpi' ? 3 : 6,
+      h: w.kind === 'kpi' ? 2 : 4,
+    })),
+  };
+}
 
 // Pre-built dashboard templates for EXFIN Insight
 export const dashboardTemplates: DashboardTemplate[] = [
+  {
+    id: operationalDashboardPreset.id,
+    name: operationalDashboardPreset.name,
+    description: operationalDashboardPreset.description,
+    category: operationalDashboardPreset.category,
+    thumbnail: '',
+    dataSource: 'LOGO',
+    live: true,
+    charts: operationalDashboardPreset.widgets.map((w) => ({
+      id: w.id,
+      type: w.kind === 'line' || w.kind === 'bar' || w.kind === 'kpi' || w.kind === 'table' ? w.kind : 'table',
+      title: w.title,
+      dataSource: `API:${w.queryId}`,
+      query: w.queryId,
+      apiQueryId: w.queryId,
+      color: w.color || '#0f766e',
+      data: [],
+    })),
+    layouts: operationalDashboardPreset.widgets.map((w, i) => ({
+      i: w.id,
+      x: (i % 4) * 3,
+      y: Math.floor(i / 4) * 3,
+      w: w.kind === 'kpi' ? 3 : 6,
+      h: w.kind === 'kpi' ? 2 : 4,
+    })),
+  },
+  ...preparedPanelPresets.map(liveTemplateFromPreset),
   {
     id: 'template-executive-overview',
     name: 'Yönetici Özet Dashboard',

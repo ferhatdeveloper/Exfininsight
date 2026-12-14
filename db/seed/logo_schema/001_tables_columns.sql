@@ -42,7 +42,7 @@ INSERT INTO logo_tables (name, module, description_tr, firm_period_pattern, is_p
   ('LG_TRANSAC', 'sistem', 'Firma dönem bilgileri', 'LG_{firm}_{period}_TRANSAC', true, 200),
   ('L_DAILYEXCHANGES', 'sistem', 'Günlük döviz kurları', 'L_DAILYEXCHANGES', false, 210),
   ('L_CAPIFIRM', 'sistem', 'Firma tanımları', 'L_CAPIFIRM', false, 220),
-  -- Eryaz ZEUS / NetOpenX reporting surface (MSSQL tables)
+  -- NetOpenX / LOGO reporting surface (MSSQL tables)
   ('LG_UNITSETL', 'stok', 'Birim set satırları', 'LG_{firm}_UNITSETL', false, 151),
   ('LG_UNITBARCODE', 'stok', 'Birim barkodları', 'LG_{firm}_UNITBARCODE', false, 152),
   ('LG_SHIPINFO', 'cari', 'Sevkiyat / teslimat adresleri', 'LG_{firm}_SHIPINFO', false, 16),
@@ -114,7 +114,13 @@ INSERT INTO logo_columns (table_name, column_name, data_type, is_pk, is_fk, desc
   ('LG_BNCARD', 'LOGICALREF', 'int', true, false, 'Tekil kimlik'),
   ('LG_BNCARD', 'CODE', 'varchar(25)', false, false, 'Banka hesap kodu'),
   ('LG_BNCARD', 'DEFINITION_', 'varchar(51)', false, false, 'Hesap adı'),
-  ('LG_BNCARD', 'CURRCODE', 'varchar(4)', false, false, 'Para birimi'),
+  ('LG_BNCARD', 'CITY', 'varchar(51)', false, false, 'Şube / şehir'),
+  ('LG_BANKACC', 'LOGICALREF', 'int', true, false, 'Tekil kimlik'),
+  ('LG_BANKACC', 'CODE', 'varchar(25)', false, false, 'Hesap kodu'),
+  ('LG_BANKACC', 'DEFINITION_', 'varchar(201)', false, false, 'Hesap adı'),
+  ('LG_BANKACC', 'CURRENCY', 'smallint', false, false, 'Para birimi (L_CURRENCYLIST.CURTYPE)'),
+  ('LG_BANKACC', 'BANKREF', 'int', false, true, 'Banka kartı ref → LG_BNCARD'),
+  ('LG_BANKACC', 'ACTIVE', 'smallint', false, false, '0=aktif'),
   ('LG_BNFLINE', 'LOGICALREF', 'int', true, false, 'Tekil kimlik'),
   ('LG_BNFLINE', 'BANKACCREF', 'int', false, true, 'Banka hesap ref'),
   ('LG_BNFLINE', 'CLIENTREF', 'int', false, true, 'Cari ref'),

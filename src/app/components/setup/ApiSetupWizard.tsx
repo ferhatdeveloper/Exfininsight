@@ -12,6 +12,7 @@ import {
   loadSetupDraft,
   defaultSetupForm,
 } from '@/lib/setup-client';
+import { exfinApi } from '@/lib/exfin-api';
 import {
   ArrowRight,
   CheckCircle2,
@@ -88,8 +89,9 @@ export function ApiSetupWizard({ force = false }: { force?: boolean }) {
     draft.vite_exfin_api_url = base;
     saveSetupDraft(draft);
     markLocalSetupCompleted(true);
+    void exfinApi.recheckHealth();
     toast.success('İstemci API adresi kaydedildi');
-    navigate('/datasources');
+    navigate('/dashboards');
   };
 
   return (
@@ -198,7 +200,7 @@ export function ApiSetupWizard({ force = false }: { force?: boolean }) {
               <ArrowRight className="h-4 w-4" />
             </Button>
             {(force || isLocalSetupCompleted()) && (
-              <Button type="button" variant="ghost" onClick={() => navigate('/datasources')}>
+              <Button type="button" variant="ghost" onClick={() => navigate('/dashboards')}>
                 Atla
               </Button>
             )}
@@ -213,13 +215,13 @@ export function ApiSetupWizard({ force = false }: { force?: boolean }) {
           {' · '}
           <a
             className="inline-flex items-center gap-0.5 text-[#1e3a8a] hover:underline"
-            href="/datasources"
+            href="/dashboards"
             onClick={(e) => {
               e.preventDefault();
-              navigate('/datasources');
+              navigate('/dashboards');
             }}
           >
-            Veri kaynakları <ExternalLink className="h-3 w-3" />
+            Dashboard <ExternalLink className="h-3 w-3" />
           </a>
         </p>
       </div>

@@ -1,4 +1,10 @@
-# Grafana — anonim embed (login yok)
+# Grafana — opsiyonel ops / metrics embed
+
+> **Önemli:** Ana rapor ve BI deneyimi **Insight-native dashboard**’dadır (React + API query pool).
+> Satış / stok / cari için Grafana stack kurmak zorunlu değildir. Grafana yalnızca Prometheus
+> `/metrics`, altyapı sağlığı ve opsiyonel embed paneller içindir.
+
+## Grafana — anonim embed (login yok)
 
 EXFIN panelleri Grafana’yı **iframe / kiosk** ile gösterir. Son kullanıcı **Grafana kullanıcı/şifre girmez**; EXFIN oturumu (tenant JWT) yeterlidir.
 

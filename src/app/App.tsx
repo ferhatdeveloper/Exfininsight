@@ -10,12 +10,12 @@ import { SupersetTopbar } from '@/app/components/superset/SupersetTopbar';
 import { I18nProvider } from '@/i18n';
 import { AIChatPanel } from '@/app/components/ai-chat/AIChatPanel';
 import { SettingsPage } from '@/app/components/settings/SettingsPage';
-import { DataSourceList } from '@/app/components/data-sources/DataSourceList';
-import { ExploreData } from '@/app/components/explore/ExploreData';
 import { ChartBuilder } from '@/app/components/chart/ChartBuilder';
-import { DatasetManager } from '@/app/components/dataset/DatasetManager';
 import { ApiSetupWizard } from '@/app/components/setup/ApiSetupWizard';
+import { ConnectionManager } from '@/app/components/connections/ConnectionManager';
 import { authClient, AuthUser } from '@/lib/auth-client';
+import { FirmPeriodProvider } from '@/contexts/FirmPeriodContext';
+import { dashboardMenuPath, type DashboardMenuKey } from '@/lib/dashboard-menu';
 
 const AUTH_BYPASS = String(import.meta.env.VITE_AUTH_BYPASS || 'false') === 'true';
 
@@ -92,11 +92,13 @@ export default function App() {
   return (
     <I18nProvider>
       <BrowserRouter>
-        <Toaster position="top-right" richColors />
+        <Toaster position="top-right" richColors offset={{ top: '72px', right: '16px' }} />
         {!isAuthenticated ? (
           <LoginPage onLoginSuccess={handleLoginSuccess} />
         ) : (
-          <AuthenticatedApp onLogout={handleLogout} user={user} accessToken={accessToken} />
+          <FirmPeriodProvider>
+            <AuthenticatedApp onLogout={handleLogout} user={user} accessToken={accessToken} />
+          </FirmPeriodProvider>
         )}
       </BrowserRouter>
     </I18nProvider>
@@ -121,15 +123,15 @@ function AuthenticatedApp({
     <div className="min-h-screen bg-slate-50 flex flex-col">
       {!onSetupRoute && (
         <SupersetTopbar
-          onDashboardClick={() => navigate('/dashboards')}
-          onExploreClick={() => navigate('/explore')}
-          onDatasetsClick={() => navigate('/datasets')}
+          onDashboardMenuClick={(menu: DashboardMenuKey) => navigate(dashboardMenuPath(menu))}
           onSQLLabClick={() => navigate('/sqllab')}
           onAIChatClick={() => setIsAIPanelOpen(true)}
-          onDataSourcesClick={() => navigate('/datasources')}
           onSettingsClick={() => navigate('/settings')}
+          onApiSetupClick={() => navigate('/setup')}
+          onConnectionsClick={() => navigate('/connections')}
           onLogout={onLogout}
           currentPath={location.pathname}
+          currentSearch={location.search}
           user={user}
         />
       )}
@@ -138,17 +140,24 @@ function AuthenticatedApp({
         <Routes>
           <Route path="/" element={<Navigate to="/dashboards" replace />} />
           <Route path="/setup" element={<ApiSetupWizard force />} />
+          <Route
+            path="/connections"
+            element={
+              <ConnectionManager onBack={() => navigate('/dashboards')} />
+            }
+          />
           <Route path="/dashboards" element={<DashboardManager />} />
           <Route path="/dashboard/create" element={<DashboardBuilder />} />
           <Route path="/dashboard/:id" element={<DashboardBuilder />} />
           <Route path="/dashboard/:id/edit" element={<DashboardBuilder />} />
-          <Route path="/explore" element={<ExploreData />} />
+          <Route path="/explore" element={<Navigate to="/dashboards" replace />} />
           <Route path="/chart/create" element={<ChartBuilder />} />
           <Route path="/chart/:id/edit" element={<ChartBuilder />} />
-          <Route path="/datasets" element={<DatasetManager />} />
+          {/* Eski Superset menüleri — ERP havuzu / SQL Lab ile gereksiz */}
+          <Route path="/datasets" element={<Navigate to="/sqllab" replace />} />
+          <Route path="/datasources" element={<Navigate to="/setup" replace />} />
           <Route path="/sqllab" element={<SQLLab />} />
           <Route path="/aichat" element={<AIChat />} />
-          <Route path="/datasources" element={<DataSourceList />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>

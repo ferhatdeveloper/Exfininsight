@@ -122,7 +122,7 @@ export function ChartBuilder() {
   useEffect(() => {
     if (!datasetId) {
       toast.error('Dataset seçilmedi');
-      navigate('/explore');
+      navigate('/dashboards');
     }
   }, [datasetId, navigate]);
 
@@ -342,7 +342,7 @@ export function ChartBuilder() {
       <div className="bg-white border-b px-6 py-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <Button variant="ghost" onClick={() => navigate('/explore')}>
+            <Button variant="ghost" onClick={() => navigate('/dashboards')}>
               ← Back
             </Button>
             <div className="flex items-center gap-2">

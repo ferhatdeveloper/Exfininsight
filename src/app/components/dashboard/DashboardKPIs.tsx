@@ -9,7 +9,7 @@ export function DashboardKPIs({ location }: DashboardKPIsProps) {
   const kpis = [
     {
       title: 'Toplam Satış',
-      value: '₺2,456,789',
+      value: '2.456.789',
       change: '+12.5%',
       trend: 'up',
       icon: DollarSign,
@@ -33,7 +33,7 @@ export function DashboardKPIs({ location }: DashboardKPIsProps) {
     },
     {
       title: 'Stok Değeri',
-      value: '₺987,654',
+      value: '987.654',
       change: '+5.1%',
       trend: 'up',
       icon: Package,

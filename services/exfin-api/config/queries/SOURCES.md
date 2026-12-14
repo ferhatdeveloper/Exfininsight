@@ -24,29 +24,97 @@ Tablo adları ve CLFLINE TRCODE/MODULENR eşlemeleri:
 - Logo Objects sorgu deseni (admin stub): Unity `NewQuery` + `Statement` + `OpenDirect` / `SQLClause`  
   (Logo Edge / Tiger uyarlama dokümanları — polaris.logo.cloud)
 
-### Eryaz ZEUS (TransferNow dump — LOGO BI şablonları)
+### LOGO BI şablonları (sipariş / fatura / irsaliye)
 
-- **Kaynak dosya:** `Eryaz/WebHost/ZeusSetupSqlScripts.json` (`ErpTypeCode=LOGO`, Ids **2001–2011**)
 - **Ne alındı:** CLIENT / PRODUCT / BARCODE görünüm mantığı; sipariş / fatura / irsaliye başlık–detay SELECT yüzeyleri
-- **Ne alınmadı:** NETSIS/NATRA/MIKRO scriptleri; WMS prosedür create; `FN_VirgulAyirici` runtime bağımlılığı; inetpub / appsettings sırları; Telerik/DevExpress/PrinterServices
+- **Ne alınmadı:** Üçüncü parti WMS prosedür create; runtime UDF bağımlılıkları; harici uygulama sırları
 - **Placeholder dönüşümü:** `LG_{LogoCompany}` → `LG_{FirmNo}`; `LG_{LogoCompany}_{LogoTerm}` → `LG_{FirmNo}_{Period}`
-- **Havuz dosyası:** `pool_zeus_logo.yaml` (`logo-040` … `logo-050`)
-- **Attribution:** Eryaz ZEUS SQL **şablonları uyarlandı**; tescilli WMS uygulama kodu kopyalanmadı.
+- **Havuz dosyası:** `pool_logo_templates.yaml` (`logo-040` … `logo-050`)
+- **Attribution:** LOGO MSSQL SELECT şablonları (uyarlanmış)
 
-### ZEUS_LOGO_TRANSFER XML
+### Logo Object XML örnekleri
 
 - Örnek Object XML: `services/exfin-api/fixtures/logo_object/` (`SALES_INVOICES`, `DAT_LOCAL`, `STORAGE_TRANSFER`)
 - Object varsayılan **kapalı**; raporlama birincil yolu MSSQL havuzu.
 
-### LogoPlus / MBT rapor başlıkları
+### Analiz raporları (logo-051…062)
 
-- **Kaynak:** TransferNow `LogoPlus/Design|NewReports|Setup/Design` — **130** `.repx` (57 unique); `.frx`/`.rpt` yok
-- **Ne alındı:** dosya adları + XML etiketleri (GenelAnaliz / TahsilatListesi alanları) → MSSQL SELECT şablonları
-- **Ne alınmadı:** `MBTReport.exe`, DevExpress DLL, Management.exe, PrinterServices, UserReports Visit.db3, DatabaseConfig.mim / sırlar
-- **Havuz dosyası:** `pool_mbt_logoplus.yaml` (`logo-051` … `logo-062`) + mevcut `logo-*` eşlemeleri
-- **Seed:** `db/seed/logo_schema/004_mbt_logoplus_query_catalog.sql`
-- **Envanter / eşleme:** `report_ideas_logoplus.md` (+ Grafana stub)
+- **Ne alındı:** operasyonel analiz SELECT şablonları (en çok satılan, hareketsiz, tahsilat, genel analiz, …)
+- **Havuz dosyası:** `pool_analiz_raporlari.yaml` (`logo-051` … `logo-062`)
+- **Seed:** `db/seed/logo_schema/004_analiz_query_catalog.sql`
+- **Envanter / eşleme:** `report_ideas_analiz.md` (+ Grafana stub)
 - Binary rapor motoru port edilmedi; `/queries/*/run` yalnızca MSSQL.
+
+### Saha / özel raporlar
+
+- **Havuz dosyası:** `pool_custom_reports.yaml` (`logo-063` … `logo-071`)
+- Müşteri SQL dosyalarından genelleştirildi: sabit firma no, test cari/stok filtreleri ve UPDATE scriptleri alınmadı.
+- İsimler dosya adına göre değil (örn. “Cari bazlı aylık satış satırları”, “Ambar stok miktar ve değer”).
+
+### Saha Excel paket (logo-089…100)
+
+- **Havuz dosyası:** `pool_saha_excel_reports.yaml`
+- Bölgesel satış, plasiyer, banka, borç-alacak, kasa ekstresi, satış kârlılık, stok/müşteri aylık
+- **logo-100:** Qlik Kasa Analizi (genel durum) — özel sheet `KasaAnaliziSheet`
+- Mind Hub: Satış / Finans / Stok / Plasiyer / Kasa Analizi
+- Seed: `db/seed/logo_schema/006_saha_excel_query_catalog.sql`
+
+### Muhasebe / yönetici standart (logo-079…086)
+
+- **Havuz dosyası:** `pool_muhasebe_standart.yaml`
+- Mizan, bilanço özeti, gelir tablosu, hesap bakiyesi, dönem karşılaştırma, kasa/çek/banka bakiyeleri
+- Şema notu: `EMFLINE` → `DEBIT`/`CREDIT`; `CLFLINE`/`KSLINES`/`BNFLINE` → `SIGN`+`AMOUNT`
+
+### Dönem özeti / dönem sonu (logo-102…108)
+
+- **Havuz dosyası:** `pool_donem_ozet.yaml`
+- KDV özeti, KDV hesap (191/391), cari risk aşımı, nakit pozisyon, stok maliyet, muavin özet, kârlılık KPI
+- Seed: `db/seed/logo_schema/007_donem_ozet_catalog.sql`
+- Para birimi etiketi: IQD / `L_CURRENCYLIST.CURCODE` — TRY etiketi yok
+- Hazır paneller: Yönetici özet · Dönem paneli · Cari risk · Nakit · Stok & maliyet · Plasiyer
+
+### Tahsilat Raporu Mind (logo-109)
+
+- **Havuz dosyası:** `pool_tahsilat_raporu.yaml`
+- CLFLINE tahsilat (TRCODE 1/3/4/20); SIGN+AMOUNT; TRCURR→L_CURRENCYLIST; CITY→LOCATION
+- Mind sheet: müşteri / plasiyer+lokasyon / günlük tablolar + yıl/ay/lokasyon/plasiyer filtre
+- Seed: `db/seed/logo_schema/008_tahsilat_query_catalog.sql`
+- `logo-060` Tahsilat Listesi CLFLINE + IQD/USD ile güçlendirildi
+
+### Eksik raporlar BLOK B (logo-114…117)
+
+- **Havuz dosyası:** `pool_eksik_raporlar.yaml`
+- Vade planı (`L_VADE_PLANI` PAYTRANS), banka mutabakat (`L_BANKA_MUTABAKAT`), iade analiz (`L_IADE_ANALIZ`), ödeme listesi (`L_ODEME_LISTESI` TRCODE 2/21)
+- Seed: `db/seed/logo_schema/009_eksik_raporlar_catalog.sql`
+- Mind Hub: cari risk / nakit / plasiyer / tahsilat sheet’leri
+
+### Eksik rapor paketi BLOK A (logo-110…113)
+
+- **Havuz dosyası:** `pool_eksik_raporlar_a.yaml` — çek/senet portföy satır detay (`logo-110`), dövizli cari ekstre (`logo-111`), açık sipariş durum (`logo-112`), sipariş→sevk/fatura (`logo-113`). Seed: `009_eksik_raporlar_catalog.sql`. Mind: nakit / cari risk / sipariş. KDV yok; TRY etiketi yok.
+
+### Eksik raporlar BLOK C (logo-118…121)
+
+- **Havuz dosyası:** `pool_eksik_raporlar.yaml`
+- Seri/lot (`L_SERI_LOT_STOK`), konsinye (`L_KONSINYE_STOK`), iskonto sapma (`L_ISKONTO_SAPMA`), sayım/transfer (`L_SAYIM_TRANSFER_FARK`)
+- Şema notu: `SLTRANS`/`SERILOT`/`SNLOT` seed’de yok → logo-118 `STLINE.SPECODE` best-effort
+- Seed: `db/seed/logo_schema/009_eksik_raporlar_catalog.sql`
+- Mind Hub: Stok & maliyet sheet’leri (118–121)
+
+### Eksik raporlar BLOK D (logo-122…126)
+
+- **Havuz dosyası:** `pool_eksik_raporlar.yaml`
+- Muavin detay (`L_MUAVIN_DETAY`), masraf merkezi özet (`L_MASRAF_MERKEZI_KAR`), dönem kapanış kontrol (`L_DONEM_KAPANIS_KONTROL`), üretim fire/WIP (`L_URETIM_FIRE_WIP`), sabit kıymet 25x (`L_SABIT_KIYMET`)
+- KDV (191/391/matrah) yok; `EMFLINE` → `DEBIT`/`CREDIT`
+- Şema notu: `DEMIRBAS`/`FAREG`/`POLYMER` seed’de yok → logo-125 `WORKORD`; logo-126 `EMUHACC` 25x
+- Seed: `db/seed/logo_schema/009_eksik_raporlar_catalog.sql`
+- Mind Hub: Dönem paneli (122/123/124/126) · Üretim (125)
+
+### KDV ek paket (logo-127…129) — sonda
+
+- **Havuz dosyası:** `pool_donem_ozet.yaml` (mevcut 102/103’e ek)
+- Satır detay (`L_KDV_SATIR_DETAY`), aylık trend (`L_KDV_AYLIK_TREND`), beyanname kontrol STLINE vs 191/391 (`L_KDV_BEYAN_KONTROL`)
+- Seed: `009_eksik_raporlar_catalog.sql`
+- Mind Hub: Dönem paneli KDV sheet’leri
 
 ## Not
 
