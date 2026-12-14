@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 
 namespace ExfinApi.Setup;
 
@@ -14,10 +17,90 @@ public static class ServiceHelper
             if (!string.IsNullOrWhiteSpace(fromEnv))
                 return fromEnv.Trim();
 
-            // Setup EXE yanında veya Program Files kurulum kökü
+            // Setup EXE yaninda veya Program Files kurulum koku
             var exeDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             return exeDir;
         }
+    }
+
+    /// <summary>
+    /// Prefer first non-loopback IPv4 on Ethernet/Wi-Fi; else any IPv4; else hostname; else 127.0.0.1.
+    /// </summary>
+    public static string GetPreferredIPv4()
+    {
+        try
+        {
+            string? ethernetOrWifi = null;
+            string? anyUnicast = null;
+
+            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != OperationalStatus.Up)
+                    continue;
+                if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
+                    continue;
+
+                var props = ni.GetIPProperties();
+                foreach (var uni in props.UnicastAddresses)
+                {
+                    if (uni.Address.AddressFamily != AddressFamily.InterNetwork)
+                        continue;
+                    if (IPAddress.IsLoopback(uni.Address))
+                        continue;
+
+                    var ip = uni.Address.ToString();
+                    anyUnicast ??= ip;
+
+                    if (ni.NetworkInterfaceType is NetworkInterfaceType.Ethernet
+                        or NetworkInterfaceType.Wireless80211
+                        or NetworkInterfaceType.GigabitEthernet)
+                    {
+                        ethernetOrWifi ??= ip;
+                    }
+                }
+            }
+
+            if (!string.IsNullOrEmpty(ethernetOrWifi))
+                return ethernetOrWifi;
+            if (!string.IsNullOrEmpty(anyUnicast))
+                return anyUnicast;
+        }
+        catch
+        {
+            // fall through
+        }
+
+        try
+        {
+            foreach (var addr in Dns.GetHostAddresses(Dns.GetHostName()))
+            {
+                if (addr.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(addr))
+                    return addr.ToString();
+            }
+        }
+        catch
+        {
+            // fall through
+        }
+
+        try
+        {
+            var host = Dns.GetHostName();
+            if (!string.IsNullOrWhiteSpace(host))
+                return host.Trim();
+        }
+        catch
+        {
+            // fall through
+        }
+
+        return "127.0.0.1";
+    }
+
+    public static string FormatClientApiUrl(int port)
+    {
+        var host = GetPreferredIPv4();
+        return $"http://{host}:{port}";
     }
 
     public static (bool Ok, string Message) RunPowerShell(string scriptPath, string args = "")
@@ -72,7 +155,7 @@ public static class ServiceHelper
             return (false, $"TCP hata: {ex.Message}");
         }
 
-        // Optional: Microsoft.Data.SqlClient not referenced — keep package light.
+        // Optional: Microsoft.Data.SqlClient not referenced - keep package light.
         // Full query test happens when API starts with pyodbc/ODBC.
         return (true, $"TCP OK ({host}:{port}). API basladiginda ODBC ile dogrulanir. DB={database} User={user} Driver={driver}");
     }

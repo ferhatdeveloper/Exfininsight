@@ -61,7 +61,8 @@ public sealed class MainForm : Form
         _status.Location = new Point(16, 12);
         _status.Size = new Size(440, 48);
         UiTheme.StyleLabel(_status, muted: true);
-        _status.Text = $"Kurulum dizini: {ServiceHelper.InstallDir}";
+        var detectedIp = ServiceHelper.GetPreferredIPv4();
+        _status.Text = $"Kurulum dizini: {ServiceHelper.InstallDir}\nAlgilanan IP: {detectedIp}";
 
         var btnSave = new Button { Text = "Kaydet ve kur", Width = 140, Location = new Point(540, 18) };
         UiTheme.StylePrimaryButton(btnSave);
@@ -153,9 +154,10 @@ public sealed class MainForm : Form
         UiTheme.StyleCheckBox(_installSvc);
         panel.Controls.Add(_installSvc);
 
+        var tipUrl = ServiceHelper.FormatClientApiUrl(8000);
         var tip = new Label
         {
-            Text = "Kurulum sonrasi BI istemci:\nVITE_EXFIN_API_URL=http://<bu-sunucu-IP>:<API port>",
+            Text = $"Kurulum sonrasi BI istemci:\nVITE_EXFIN_API_URL={tipUrl}",
             Location = new Point(8, y + 48),
             Size = new Size(640, 48),
         };
@@ -290,21 +292,24 @@ public sealed class MainForm : Form
             return;
         }
 
-        var msg = $".env kaydedildi:\n{envPath}\n\nBI istemci:\nVITE_EXFIN_API_URL=http://<sunucu-ip>:{apiPort}\n";
+        var clientUrl = ServiceHelper.FormatClientApiUrl(apiPort);
+        var msg = $".env kaydedildi:\n{envPath}\n\nBI istemci:\nVITE_EXFIN_API_URL={clientUrl}\n";
 
         if (_installSvc.Checked)
         {
-            _status.Text = "Windows Service kuruluyor…";
+            _status.Text = "Windows Service kuruluyor...";
             Application.DoEvents();
             var (ok, detail) = ServiceHelper.InstallAndStart(apiPort);
             msg += "\n" + detail;
-            _status.Text = ok ? "Servis kuruldu." : "Servis uyarisi — .env kayitli.";
+            _status.Text = ok
+                ? $"Servis kuruldu. VITE_EXFIN_API_URL={clientUrl}"
+                : $"Servis uyarisi - .env kayitli. VITE_EXFIN_API_URL={clientUrl}";
             MessageBox.Show(msg, ok ? "Kurulum tamam" : "Kurulum (uyari)", MessageBoxButtons.OK,
                 ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         }
         else
         {
-            _status.Text = ".env kaydedildi (servis atlandi).";
+            _status.Text = $".env kaydedildi (servis atlandi). VITE_EXFIN_API_URL={clientUrl}";
             MessageBox.Show(msg + "\nServis atlandi. Elle: install-service.ps1 veya python run.py",
                 "Kaydedildi", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }

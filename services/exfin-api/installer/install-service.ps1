@@ -9,13 +9,13 @@ param(
 $ErrorActionPreference = 'Stop'
 $ServiceName = 'ExfinApi'
 $Root = if ($env:EXFIN_API_HOME) { $env:EXFIN_API_HOME } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
-Set-Location $Root
+Set-Location -LiteralPath $Root
 
 function Read-EnvPort([string]$EnvPath) {
-    if (-not (Test-Path $EnvPath)) { return 0 }
+    if (-not (Test-Path -LiteralPath $EnvPath)) { return 0 }
     $api = 0
     $p = 0
-    Get-Content $EnvPath | ForEach-Object {
+    Get-Content -LiteralPath $EnvPath | ForEach-Object {
         if ($_ -match '^\s*API_PORT\s*=\s*(\d+)') { $api = [int]$Matches[1] }
         elseif ($_ -match '^\s*PORT\s*=\s*(\d+)') { $p = [int]$Matches[1] }
     }
@@ -32,6 +32,27 @@ function Resolve-Nssm {
     return $null
 }
 
+# Call nssm with array args so paths with spaces stay one argument.
+function Invoke-Nssm {
+    param(
+        [Parameter(Mandatory = $true)][string]$NssmExe,
+        [Parameter(Mandatory = $true)][string[]]$NssmArgs,
+        [switch]$IgnoreExitCode
+    )
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $stdout = & $NssmExe @NssmArgs 2>&1
+    $exitCode = $LASTEXITCODE
+    $ErrorActionPreference = $prevEap
+    $text = ($stdout | Out-String).Trim()
+    if (-not $IgnoreExitCode -and $exitCode -ne 0) {
+        $joined = ($NssmArgs -join ' ')
+        $detail = if ($text) { $text } else { '(no output)' }
+        throw ("nssm failed exit=" + $exitCode + " args=[" + $joined + "] detail=" + $detail)
+    }
+    return $text
+}
+
 if ($Status) {
     sc.exe query $ServiceName
     exit 0
@@ -42,7 +63,11 @@ if ($Uninstall) {
     Start-Sleep -Seconds 1
     $nssmUn = Resolve-Nssm
     if ($nssmUn) {
-        & $nssmUn remove $ServiceName confirm 2>$null
+        try {
+            Invoke-Nssm -NssmExe $nssmUn -NssmArgs @('remove', $ServiceName, 'confirm') -IgnoreExitCode | Out-Null
+        } catch {
+            # best-effort uninstall
+        }
     } else {
         sc.exe delete $ServiceName 2>$null | Out-Null
     }
@@ -61,52 +86,76 @@ $Python = $null
 $pyCmd = Get-Command python -ErrorAction SilentlyContinue
 if ($pyCmd) { $Python = $pyCmd.Source }
 
-$nssm = Resolve-Nssm
+$Nssm = Resolve-Nssm
 $health = 'Health http://127.0.0.1:' + $Port + '/api/v1/health'
+$appParams = '--host 0.0.0.0 --port ' + $Port
+$outLog = Join-Path $Root 'logs\service.out.log'
+$errLog = Join-Path $Root 'logs\service.err.log'
 
-if ($nssm) {
-    & $nssm stop $ServiceName 2>$null | Out-Null
-    & $nssm remove $ServiceName confirm 2>$null | Out-Null
+if ($Nssm) {
+    try {
+        Invoke-Nssm -NssmExe $Nssm -NssmArgs @('stop', $ServiceName) -IgnoreExitCode | Out-Null
+        Invoke-Nssm -NssmExe $Nssm -NssmArgs @('remove', $ServiceName, 'confirm') -IgnoreExitCode | Out-Null
 
-    if (Test-Path -LiteralPath $ApiExe) {
-        & $nssm install $ServiceName $ApiExe
-        & $nssm set $ServiceName AppParameters ('--host 0.0.0.0 --port ' + $Port)
-    } elseif ($Python -and (Test-Path -LiteralPath $RunPy)) {
-        & $nssm install $ServiceName $Python '-m' 'uvicorn' 'app.main:app' '--host' '0.0.0.0' '--port' ("$Port")
-    } else {
-        Write-Error ('Missing runtime (ExfinApi.exe or python). Dir: ' + $Root)
+        if (Test-Path -LiteralPath $ApiExe) {
+            Invoke-Nssm -NssmExe $Nssm -NssmArgs @('install', $ServiceName, $ApiExe) | Out-Null
+            Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'AppParameters', $appParams) | Out-Null
+        } elseif ($Python -and (Test-Path -LiteralPath $RunPy)) {
+            Invoke-Nssm -NssmExe $Nssm -NssmArgs @(
+                'install', $ServiceName, $Python,
+                '-m', 'uvicorn', 'app.main:app',
+                '--host', '0.0.0.0', '--port', ("$Port")
+            ) | Out-Null
+        } else {
+            Write-Error ('Missing runtime (ExfinApi.exe or python). Dir: ' + $Root)
+        }
+
+        Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'AppDirectory', $Root) | Out-Null
+        Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'DisplayName', 'EXFIN Insight API') | Out-Null
+        Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'Description', 'EXFIN Insight API MSSQL pool') | Out-Null
+        Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'Start', 'SERVICE_AUTO_START') | Out-Null
+        Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'AppStdout', $outLog) | Out-Null
+        Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'AppStderr', $errLog) | Out-Null
+        Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'AppRotateFiles', '1') | Out-Null
+        Invoke-Nssm -NssmExe $Nssm -NssmArgs @(
+            'set', $ServiceName, 'AppEnvironmentExtra',
+            'PYTHONUNBUFFERED=1',
+            ('API_PORT=' + $Port),
+            ('PORT=' + $Port),
+            ('EXFIN_API_HOME=' + $Root)
+        ) | Out-Null
+        Invoke-Nssm -NssmExe $Nssm -NssmArgs @('start', $ServiceName) | Out-Null
+    } catch {
+        $errText = $_.Exception.Message
+        if (-not $errText) { $errText = "$_" }
+        Write-Host ('ERROR nssm service install failed: ' + $errText)
+        Write-Error ('nssm install/set failed for ' + $ServiceName + '. Path with spaces must be one argument. Detail: ' + $errText)
     }
 
-    & $nssm set $ServiceName AppDirectory $Root
-    & $nssm set $ServiceName DisplayName 'EXFIN Insight API'
-    & $nssm set $ServiceName Description 'EXFIN Insight API MSSQL pool'
-    & $nssm set $ServiceName Start SERVICE_AUTO_START
-    & $nssm set $ServiceName AppStdout (Join-Path $Root 'logs\service.out.log')
-    & $nssm set $ServiceName AppStderr (Join-Path $Root 'logs\service.err.log')
-    & $nssm set $ServiceName AppRotateFiles 1
-    & $nssm set $ServiceName AppEnvironmentExtra ('PYTHONUNBUFFERED=1') ('API_PORT=' + $Port) ('PORT=' + $Port) ('EXFIN_API_HOME=' + $Root)
-    & $nssm start $ServiceName
-    Write-Host ('OK nssm ' + $ServiceName + ' port=' + $Port + ' via=' + $nssm)
+    Write-Host ('OK nssm ' + $ServiceName + ' port=' + $Port + ' via=' + $Nssm)
     Write-Host $health
     exit 0
 }
 
-# Fallback: sc.exe direct ExfinApi.exe (no cmd wrapper; no AppDirectory)
+# Fallback: sc.exe direct ExfinApi.exe (quote Program Files paths)
 # Prefer bundled nssm.exe (payload) or: choco install nssm
 if (-not (Test-Path -LiteralPath $ApiExe)) {
     Write-Error ('Missing ExfinApi.exe and nssm. Dir: ' + $Root + ' Reinstall package that includes ExfinApi.exe + nssm.exe.')
 }
 
+# sc.exe binPath= requires quoted exe when path has spaces; keep args after the quoted exe.
 $binPathValue = '"' + $ApiExe + '" --host 0.0.0.0 --port ' + $Port
 sc.exe stop $ServiceName 2>$null | Out-Null
 sc.exe delete $ServiceName 2>$null | Out-Null
-# binPath= and start= require a space after '='
-& sc.exe create $ServiceName binPath= $binPathValue start= auto DisplayName= 'EXFIN Insight API'
+# Pass binPath= value as a single argument (including embedded quotes around exe).
+& sc.exe create $ServiceName ("binPath= " + $binPathValue) start= auto DisplayName= 'EXFIN Insight API'
 if ($LASTEXITCODE -ne 0) {
-    Write-Error ('sc create failed for ' + $ServiceName + ' exit=' + $LASTEXITCODE + ' (install nssm or check binPath)')
+    Write-Host ('ERROR sc create failed exit=' + $LASTEXITCODE + ' binPath=' + $binPathValue)
+    Write-Error ('sc create failed for ' + $ServiceName + ' exit=' + $LASTEXITCODE + ' (install nssm or check binPath quoting)')
 }
 & sc.exe start $ServiceName
 if ($LASTEXITCODE -ne 0) {
+    Write-Host ('ERROR sc start failed exit=' + $LASTEXITCODE)
     Write-Error ('sc start failed for ' + $ServiceName + ' exit=' + $LASTEXITCODE)
 }
 Write-Host ('OK sc.exe ' + $ServiceName + ' (prefer: bundled nssm.exe)')
