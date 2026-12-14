@@ -39,10 +39,17 @@ ShowInstDetails show
 !insertmacro MUI_LANGUAGE "English"
 
 ; Stop ExfinApi service and remove it (nssm preferred, sc fallback).
+; Only acts when sc query succeeds — avoids "The service name is invalid" noise.
 ; $R0 = install root that may contain nssm.exe (usually $INSTDIR).
 Function StopAndRemoveExfinService
-  DetailPrint "Stopping ExfinApi service (if present)..."
-  nsExec::ExecToLog 'cmd /c net stop ExfinApi /y'
+  DetailPrint "Checking ExfinApi service..."
+  nsExec::ExecToStack 'cmd /c sc query ExfinApi >nul 2>&1'
+  Pop $0
+  IntCmp $0 0 service_present service_absent service_absent
+
+  service_present:
+  DetailPrint "Stopping ExfinApi service..."
+  nsExec::ExecToLog 'cmd /c net stop ExfinApi /y >nul 2>&1'
   Pop $0
   Sleep 500
 
@@ -57,12 +64,26 @@ Function StopAndRemoveExfinService
 
   try_sc_delete:
     DetailPrint "Removing ExfinApi via sc.exe..."
-    nsExec::ExecToLog 'cmd /c sc stop ExfinApi'
+    nsExec::ExecToLog 'cmd /c sc stop ExfinApi >nul 2>&1'
     Pop $0
-    nsExec::ExecToLog 'cmd /c sc delete ExfinApi'
+    nsExec::ExecToLog 'cmd /c sc delete ExfinApi >nul 2>&1'
     Pop $0
+    Goto service_removed
+
+  service_absent:
+  DetailPrint "ExfinApi service not present (skip stop/remove)."
 
   service_removed:
+  ; Best-effort legacy name cleanup (older builds)
+  nsExec::ExecToStack 'cmd /c sc query ExfinInsightApi >nul 2>&1'
+  Pop $0
+  IntCmp $0 0 legacy_present service_done service_done
+  legacy_present:
+    nsExec::ExecToLog 'cmd /c net stop ExfinInsightApi /y >nul 2>&1'
+    Pop $0
+    nsExec::ExecToLog 'cmd /c sc delete ExfinInsightApi >nul 2>&1'
+    Pop $0
+  service_done:
   Sleep 300
 FunctionEnd
 
@@ -193,14 +214,19 @@ SectionEnd
 Section "Uninstall"
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\uninstall-service.ps1" -NonInteractive'
   Pop $0
-  nsExec::ExecToLog 'cmd /c net stop ExfinApi /y'
+  ; Quiet fallback if PS script missing — only when service exists
+  nsExec::ExecToStack 'cmd /c sc query ExfinApi >nul 2>&1'
+  Pop $0
+  IntCmp $0 0 un_stop un_svc_done un_svc_done
+  un_stop:
+  nsExec::ExecToLog 'cmd /c net stop ExfinApi /y >nul 2>&1'
   Pop $0
   IfFileExists "$INSTDIR\nssm.exe" 0 un_sc
     nsExec::ExecToLog '"$INSTDIR\nssm.exe" remove ExfinApi confirm'
     Pop $0
     Goto un_svc_done
   un_sc:
-    nsExec::ExecToLog 'cmd /c sc delete ExfinApi'
+    nsExec::ExecToLog 'cmd /c sc delete ExfinApi >nul 2>&1'
     Pop $0
   un_svc_done:
 

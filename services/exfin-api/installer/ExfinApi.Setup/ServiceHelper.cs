@@ -103,6 +103,52 @@ public static class ServiceHelper
         return $"http://{host}:{port}";
     }
 
+    /// <summary>
+    /// Lines that are expected when a service is absent (must never trigger "Kurulum (uyari)").
+    /// </summary>
+    private static bool IsBenignServiceNoise(string line)
+    {
+        if (string.IsNullOrWhiteSpace(line)) return true;
+        var t = line.Trim();
+        return t.Contains("The service name is invalid", StringComparison.OrdinalIgnoreCase)
+               || t.Contains("specified service does not exist", StringComparison.OrdinalIgnoreCase)
+               || t.Contains("service does not exist as an installed service", StringComparison.OrdinalIgnoreCase)
+               || t.Contains("OpenService FAILED 1060", StringComparison.OrdinalIgnoreCase)
+               || (t.Contains("1060", StringComparison.Ordinal)
+                   && t.Contains("service", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string FilterServiceNoise(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+        var kept = text
+            .Replace("\r\n", "\n")
+            .Split('\n')
+            .Where(l => !IsBenignServiceNoise(l))
+            .Select(l => l.TrimEnd())
+            .Where(l => l.Length > 0);
+        return string.Join(Environment.NewLine, kept).Trim();
+    }
+
+    private static bool LooksLikeInstallSuccess(string stdout)
+    {
+        if (string.IsNullOrWhiteSpace(stdout)) return false;
+        return stdout.Contains("OK nssm", StringComparison.OrdinalIgnoreCase)
+               || stdout.Contains("OK sc.exe", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool LooksLikeHardFailure(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        return text.Contains("ERROR nssm", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("ERROR sc ", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("Missing runtime", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("Missing ExfinApi.exe", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("nssm install/set failed", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("sc create failed", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("sc start failed", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static (bool Ok, string Message) RunPowerShell(string scriptPath, string args = "")
     {
         if (!File.Exists(scriptPath))
@@ -126,11 +172,32 @@ public static class ServiceHelper
         var stdout = p.StandardOutput.ReadToEnd();
         var stderr = p.StandardError.ReadToEnd();
         p.WaitForExit(120_000);
-        var ok = p.ExitCode == 0;
-        var msg = string.IsNullOrWhiteSpace(stdout) ? stderr : stdout;
-        if (!ok && !string.IsNullOrWhiteSpace(stderr))
-            msg = (msg + "\n" + stderr).Trim();
-        return (ok, string.IsNullOrWhiteSpace(msg) ? $"exit={p.ExitCode}" : msg.Trim());
+
+        var cleanStdout = FilterServiceNoise(stdout);
+        var cleanStderr = FilterServiceNoise(stderr);
+        var combined = string.IsNullOrWhiteSpace(cleanStdout) ? cleanStderr : cleanStdout;
+        if (!string.IsNullOrWhiteSpace(cleanStdout) && !string.IsNullOrWhiteSpace(cleanStderr)
+            && !cleanStdout.Contains(cleanStderr, StringComparison.Ordinal))
+            combined = (cleanStdout + Environment.NewLine + cleanStderr).Trim();
+
+        // Exit 0 or clear OK line = success; benign "service name invalid" noise never fails the UI.
+        var ok = p.ExitCode == 0
+                 || LooksLikeInstallSuccess(cleanStdout)
+                 || LooksLikeInstallSuccess(stdout);
+        if (LooksLikeHardFailure(combined) || LooksLikeHardFailure(stdout) || LooksLikeHardFailure(stderr))
+            ok = false;
+
+        if (ok)
+        {
+            // Prefer clean success stdout; do not show filtered-away stderr noise.
+            var successMsg = !string.IsNullOrWhiteSpace(cleanStdout) ? cleanStdout : combined;
+            return (true, string.IsNullOrWhiteSpace(successMsg) ? "Servis kuruldu." : successMsg);
+        }
+
+        var failMsg = string.IsNullOrWhiteSpace(combined)
+            ? $"exit={p.ExitCode}"
+            : combined;
+        return (false, failMsg);
     }
 
     public static (bool Ok, string Message) StopAndRemove()
@@ -141,8 +208,8 @@ public static class ServiceHelper
 
     public static (bool Ok, string Message) InstallAndStart(int port)
     {
-        // Upgrade-safe: stop/remove existing service, then install (script also removes).
-        _ = StopAndRemove();
+        // Script itself stops/removes existing service quietly; avoid a separate
+        // uninstall pass that could surface NativeCommandError noise.
         var script = Path.Combine(InstallDir, "install-service.ps1");
         return RunPowerShell(script, $"-Port {port} -NonInteractive");
     }

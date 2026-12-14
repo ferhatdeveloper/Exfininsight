@@ -8,6 +8,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ServiceName = 'ExfinApi'
+# Current + legacy names from older builds (best-effort cleanup on upgrade)
+$ServiceNameAliases = @('ExfinApi', 'ExfinInsightApi')
 $Root = if ($env:EXFIN_API_HOME) { $env:EXFIN_API_HOME } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 Set-Location -LiteralPath $Root
 
@@ -44,7 +46,13 @@ function Invoke-Nssm {
     $stdout = & $NssmExe @NssmArgs 2>&1
     $exitCode = $LASTEXITCODE
     $ErrorActionPreference = $prevEap
-    $text = ($stdout | Out-String).Trim()
+    # Drop NativeCommandError records so stderr never leaks as RemoteException text
+    $text = @(
+        $stdout | Where-Object {
+            -not ($_ -is [System.Management.Automation.ErrorRecord])
+        }
+    ) -join [Environment]::NewLine
+    $text = $text.Trim()
     if (-not $IgnoreExitCode -and $exitCode -ne 0) {
         $joined = ($NssmArgs -join ' ')
         $detail = if ($text) { $text } else { '(no output)' }
@@ -53,25 +61,64 @@ function Invoke-Nssm {
     return $text
 }
 
+function Test-WindowsServiceExists([string]$Name) {
+    $svc = Get-Service -Name $Name -ErrorAction SilentlyContinue
+    if ($svc) { return $true }
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $null = cmd.exe /c ("sc query " + $Name) 2>$null
+    $exists = ($LASTEXITCODE -eq 0)
+    $ErrorActionPreference = $prevEap
+    return $exists
+}
+
+# Stop + remove only when the service exists. Never surface "The service name is invalid".
+function Remove-WindowsServiceQuiet([string]$Name, $NssmExe) {
+    if (-not (Test-WindowsServiceExists -Name $Name)) {
+        return
+    }
+
+    Write-Host ('Stopping existing service: ' + $Name)
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $null = cmd.exe /c ('net stop "' + $Name + '" /y') 2>&1 | Out-Null
+        Start-Sleep -Milliseconds 400
+        $null = cmd.exe /c ('sc stop "' + $Name + '"') 2>&1 | Out-Null
+        if ($NssmExe) {
+            try {
+                Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('stop', $Name) -IgnoreExitCode | Out-Null
+                Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('remove', $Name, 'confirm') -IgnoreExitCode | Out-Null
+            } catch {
+                # best-effort
+            }
+        }
+        $null = cmd.exe /c ('sc delete "' + $Name + '"') 2>&1 | Out-Null
+        Start-Sleep -Milliseconds 500
+    } catch {
+        # Missing / already-removed service must stay silent
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+}
+
+function Remove-AllKnownServices($NssmExe) {
+    $names = @($ServiceName) + @($ServiceNameAliases | Where-Object { $_ -ne $ServiceName })
+    foreach ($name in $names) {
+        Remove-WindowsServiceQuiet -Name $name -NssmExe $NssmExe
+    }
+}
+
 if ($Status) {
     sc.exe query $ServiceName
     exit 0
 }
 
+$NssmEarly = Resolve-Nssm
+
 if ($Uninstall) {
-    sc.exe stop $ServiceName 2>$null | Out-Null
-    Start-Sleep -Seconds 1
-    $nssmUn = Resolve-Nssm
-    if ($nssmUn) {
-        try {
-            Invoke-Nssm -NssmExe $nssmUn -NssmArgs @('remove', $ServiceName, 'confirm') -IgnoreExitCode | Out-Null
-        } catch {
-            # best-effort uninstall
-        }
-    } else {
-        sc.exe delete $ServiceName 2>$null | Out-Null
-    }
-    Write-Host ('Service removed: ' + $ServiceName)
+    Remove-AllKnownServices -NssmExe $NssmEarly
+    Write-Host ('Service removed (if present): ' + $ServiceName)
     exit 0
 }
 
@@ -86,27 +133,14 @@ $Python = $null
 $pyCmd = Get-Command python -ErrorAction SilentlyContinue
 if ($pyCmd) { $Python = $pyCmd.Source }
 
-$Nssm = Resolve-Nssm
+$Nssm = $NssmEarly
 $health = 'Health http://127.0.0.1:' + $Port + '/api/v1/health'
 $appParams = '--host 0.0.0.0 --port ' + $Port
 $outLog = Join-Path $Root 'logs\service.out.log'
 $errLog = Join-Path $Root 'logs\service.err.log'
 
-# Always stop/remove existing service before reinstall (upgrade-safe).
-function Remove-ExistingService {
-    Write-Host ('Stopping existing service if present: ' + $ServiceName)
-    cmd.exe /c ('net stop ' + $ServiceName + ' /y') 2>$null | Out-Null
-    Start-Sleep -Milliseconds 400
-    sc.exe stop $ServiceName 2>$null | Out-Null
-    if ($Nssm) {
-        Invoke-Nssm -NssmExe $Nssm -NssmArgs @('stop', $ServiceName) -IgnoreExitCode | Out-Null
-        Invoke-Nssm -NssmExe $Nssm -NssmArgs @('remove', $ServiceName, 'confirm') -IgnoreExitCode | Out-Null
-    }
-    sc.exe delete $ServiceName 2>$null | Out-Null
-    Start-Sleep -Milliseconds 500
-}
-
-Remove-ExistingService
+# Always stop/remove existing service before reinstall (upgrade-safe, silent if absent).
+Remove-AllKnownServices -NssmExe $Nssm
 
 if ($Nssm) {
     try {
@@ -158,8 +192,7 @@ if (-not (Test-Path -LiteralPath $ApiExe)) {
 
 # sc.exe binPath= requires quoted exe when path has spaces; keep args after the quoted exe.
 $binPathValue = '"' + $ApiExe + '" --host 0.0.0.0 --port ' + $Port
-sc.exe stop $ServiceName 2>$null | Out-Null
-sc.exe delete $ServiceName 2>$null | Out-Null
+Remove-WindowsServiceQuiet -Name $ServiceName -NssmExe $null
 # Pass binPath= value as a single argument (including embedded quotes around exe).
 & sc.exe create $ServiceName ("binPath= " + $binPathValue) start= auto DisplayName= 'EXFIN Insight API'
 if ($LASTEXITCODE -ne 0) {
