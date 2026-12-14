@@ -133,8 +133,16 @@ public static class ServiceHelper
         return (ok, string.IsNullOrWhiteSpace(msg) ? $"exit={p.ExitCode}" : msg.Trim());
     }
 
+    public static (bool Ok, string Message) StopAndRemove()
+    {
+        var script = Path.Combine(InstallDir, "install-service.ps1");
+        return RunPowerShell(script, "-Uninstall -NonInteractive");
+    }
+
     public static (bool Ok, string Message) InstallAndStart(int port)
     {
+        // Upgrade-safe: stop/remove existing service, then install (script also removes).
+        _ = StopAndRemove();
         var script = Path.Combine(InstallDir, "install-service.ps1");
         return RunPowerShell(script, $"-Port {port} -NonInteractive");
     }

@@ -1,6 +1,6 @@
-; EXFIN Insight API — veri sunucusu kurulum paketi (RetailEX NSIS modeli)
+; EXFIN Insight API - veri sunucusu kurulum paketi (RetailEX NSIS modeli)
 ; Placeholders (build.ps1): __VERSION__ __OUTFILE__ __STAGE_DIR__ __ICON__
-; MessageBox: ASCII (NSIS Turkce UTF-8 bozulmasin)
+; MessageBox: ASCII only (NSIS TR UTF-8 Mojibake risk)
 
 Unicode true
 RequestExecutionLevel admin
@@ -16,6 +16,7 @@ ShowInstDetails show
 !define PRODUCT_VERSION "__VERSION__"
 !define PRODUCT_PUBLISHER "EXFIN"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ExfinInsightApi"
+!define ENV_BACKUP "$TEMP\exfin_api.env.bak"
 
 Name "${PRODUCT_NAME} ${PRODUCT_VERSION}"
 OutFile "__OUTFILE__"
@@ -37,6 +38,78 @@ ShowInstDetails show
 
 !insertmacro MUI_LANGUAGE "English"
 
+; Stop ExfinApi service and remove it (nssm preferred, sc fallback).
+; $R0 = install root that may contain nssm.exe (usually $INSTDIR).
+Function StopAndRemoveExfinService
+  DetailPrint "Stopping ExfinApi service (if present)..."
+  nsExec::ExecToLog 'cmd /c net stop ExfinApi /y'
+  Pop $0
+  Sleep 500
+
+  ; Prefer nssm in the existing install dir (quoted paths for Program Files)
+  IfFileExists "$R0\nssm.exe" 0 try_sc_delete
+    DetailPrint "Removing ExfinApi via nssm.exe..."
+    nsExec::ExecToLog '"$R0\nssm.exe" stop ExfinApi'
+    Pop $0
+    nsExec::ExecToLog '"$R0\nssm.exe" remove ExfinApi confirm'
+    Pop $0
+    Goto service_removed
+
+  try_sc_delete:
+    DetailPrint "Removing ExfinApi via sc.exe..."
+    nsExec::ExecToLog 'cmd /c sc stop ExfinApi'
+    Pop $0
+    nsExec::ExecToLog 'cmd /c sc delete ExfinApi'
+    Pop $0
+
+  service_removed:
+  Sleep 300
+FunctionEnd
+
+; Backup $INSTDIR\.env to ${ENV_BACKUP} if present.
+Function BackupEnvFile
+  Delete "${ENV_BACKUP}"
+  IfFileExists "$INSTDIR\.env" 0 backup_done
+    DetailPrint "Backing up .env to ${ENV_BACKUP}"
+    CopyFiles /SILENT "$INSTDIR\.env" "${ENV_BACKUP}"
+  backup_done:
+FunctionEnd
+
+; Restore ${ENV_BACKUP} to $INSTDIR\.env after payload copy.
+Function RestoreEnvFile
+  IfFileExists "${ENV_BACKUP}" 0 restore_done
+    DetailPrint "Restoring .env from backup (keep MSSQL settings)"
+    CopyFiles /SILENT "${ENV_BACKUP}" "$INSTDIR\.env"
+    Delete "${ENV_BACKUP}"
+  restore_done:
+FunctionEnd
+
+; Run previous uninstaller silently (copy to TEMP so $INSTDIR can be wiped).
+Function SilentUninstallPrevious
+  StrCpy $R1 ""
+  ReadRegStr $R1 HKLM "${UNINSTKEY}" "UninstallString"
+
+  IfFileExists "$INSTDIR\Uninstall.exe" 0 try_reg_uninst
+    DetailPrint "Silent uninstall via $INSTDIR\Uninstall.exe (from TEMP)..."
+    CopyFiles /SILENT "$INSTDIR\Uninstall.exe" "$TEMP\ExfinApi-Uninstall.exe"
+    ; _?=$INSTDIR tells NSIS uninstaller the real install root
+    nsExec::ExecToLog '"$TEMP\ExfinApi-Uninstall.exe" /S _?=$INSTDIR'
+    Pop $0
+    Sleep 1000
+    Delete "$TEMP\ExfinApi-Uninstall.exe"
+    Goto silent_uninst_done
+
+  try_reg_uninst:
+  ${If} $R1 != ""
+    DetailPrint "Silent uninstall via registry UninstallString..."
+    nsExec::ExecToLog 'cmd /c $R1 /S'
+    Pop $0
+    Sleep 1000
+  ${EndIf}
+
+  silent_uninst_done:
+FunctionEnd
+
 Function .onInit
   ClearErrors
   FileOpen $R9 "$TEMP\exfin_api_setup.log" w
@@ -57,12 +130,35 @@ Section "EXFIN Insight API" SecMain
   SectionIn RO
   SetOutPath "$INSTDIR"
 
-  ; Stop existing service if any
-  nsExec::ExecToLog 'cmd /c net stop ExfinApi /y'
-  Pop $0
-  Sleep 400
+  ; --- Upgrade path: backup settings, stop service, silent uninstall old ---
+  DetailPrint "Preparing upgrade (auto-remove previous install if any)..."
+  Call BackupEnvFile
+
+  ; Use current $INSTDIR as nssm root for stop/remove
+  StrCpy $R0 "$INSTDIR"
+  Call StopAndRemoveExfinService
+
+  ; Also try InstallLocation from registry if different
+  ReadRegStr $R2 HKLM "${UNINSTKEY}" "InstallLocation"
+  ${If} $R2 != ""
+  ${AndIf} $R2 != "$INSTDIR"
+    StrCpy $R0 "$R2"
+    Call StopAndRemoveExfinService
+  ${EndIf}
+
+  Call SilentUninstallPrevious
+
+  ; Service may have been recreated / leftover after uninstall - clean again
+  StrCpy $R0 "$INSTDIR"
+  Call StopAndRemoveExfinService
+
+  ; Ensure dir exists for File /r
+  CreateDirectory "$INSTDIR"
+  SetOutPath "$INSTDIR"
 
   File /r "__STAGE_DIR__\*.*"
+
+  Call RestoreEnvFile
 
   FileOpen $0 "$INSTDIR\exfin_install_prefix.txt" w
   FileWrite $0 "$INSTDIR"
@@ -99,6 +195,14 @@ Section "Uninstall"
   Pop $0
   nsExec::ExecToLog 'cmd /c net stop ExfinApi /y'
   Pop $0
+  IfFileExists "$INSTDIR\nssm.exe" 0 un_sc
+    nsExec::ExecToLog '"$INSTDIR\nssm.exe" remove ExfinApi confirm'
+    Pop $0
+    Goto un_svc_done
+  un_sc:
+    nsExec::ExecToLog 'cmd /c sc delete ExfinApi'
+    Pop $0
+  un_svc_done:
 
   Delete "$DESKTOP\EXFIN API Setup.lnk"
   RMDir /r "$SMPROGRAMS\EXFIN Insight"

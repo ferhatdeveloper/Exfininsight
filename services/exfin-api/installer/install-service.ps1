@@ -92,11 +92,24 @@ $appParams = '--host 0.0.0.0 --port ' + $Port
 $outLog = Join-Path $Root 'logs\service.out.log'
 $errLog = Join-Path $Root 'logs\service.err.log'
 
-if ($Nssm) {
-    try {
+# Always stop/remove existing service before reinstall (upgrade-safe).
+function Remove-ExistingService {
+    Write-Host ('Stopping existing service if present: ' + $ServiceName)
+    cmd.exe /c ('net stop ' + $ServiceName + ' /y') 2>$null | Out-Null
+    Start-Sleep -Milliseconds 400
+    sc.exe stop $ServiceName 2>$null | Out-Null
+    if ($Nssm) {
         Invoke-Nssm -NssmExe $Nssm -NssmArgs @('stop', $ServiceName) -IgnoreExitCode | Out-Null
         Invoke-Nssm -NssmExe $Nssm -NssmArgs @('remove', $ServiceName, 'confirm') -IgnoreExitCode | Out-Null
+    }
+    sc.exe delete $ServiceName 2>$null | Out-Null
+    Start-Sleep -Milliseconds 500
+}
 
+Remove-ExistingService
+
+if ($Nssm) {
+    try {
         if (Test-Path -LiteralPath $ApiExe) {
             Invoke-Nssm -NssmExe $Nssm -NssmArgs @('install', $ServiceName, $ApiExe) | Out-Null
             Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'AppParameters', $appParams) | Out-Null
