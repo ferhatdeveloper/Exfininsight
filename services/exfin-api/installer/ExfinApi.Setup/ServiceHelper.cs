@@ -23,15 +23,81 @@ public static class ServiceHelper
         }
     }
 
+    private static readonly string[] PublicIpEndpoints =
+    {
+        "https://api.ipify.org",
+        "https://ifconfig.me/ip",
+        "https://icanhazip.com",
+    };
+
     /// <summary>
-    /// Prefer first non-loopback IPv4 on Ethernet/Wi-Fi; else any IPv4; else hostname; else 127.0.0.1.
+    /// Host for BI client URL: public IPv4 first (short timeout), then local LAN IPv4.
     /// </summary>
     public static string GetPreferredIPv4()
     {
+        var publicIp = TryGetPublicIPv4(TimeSpan.FromSeconds(4));
+        if (!string.IsNullOrEmpty(publicIp))
+            return publicIp!;
+
+        return GetLocalIPv4Fallback();
+    }
+
+    /// <summary>True when GetPreferredIPv4 used a public endpoint (not local NIC).</summary>
+    public static bool LastHostWasPublic { get; private set; }
+
+    public static string FormatClientApiUrl(int port)
+    {
+        var host = GetPreferredIPv4();
+        return $"http://{host}:{port}";
+    }
+
+    private static string? TryGetPublicIPv4(TimeSpan timeout)
+    {
+        LastHostWasPublic = false;
+        foreach (var url in PublicIpEndpoints)
+        {
+            try
+            {
+                using var cts = new CancellationTokenSource(timeout);
+                using var client = new HttpClient { Timeout = timeout };
+                client.DefaultRequestHeaders.TryAddWithoutValidation(
+                    "User-Agent", "EXFIN-Insight-API-Setup/1.0");
+                var raw = client.GetStringAsync(url, cts.Token).GetAwaiter().GetResult();
+                var candidate = (raw ?? string.Empty).Trim();
+                // Some endpoints return trailing newlines or "ip\n"
+                if (candidate.IndexOf('\n') >= 0)
+                    candidate = candidate.Split('\n', StringSplitOptions.RemoveEmptyEntries)[0].Trim();
+
+                if (IPAddress.TryParse(candidate, out var addr)
+                    && addr.AddressFamily == AddressFamily.InterNetwork
+                    && !IPAddress.IsLoopback(addr)
+                    && !IsLinkLocal(addr))
+                {
+                    LastHostWasPublic = true;
+                    return addr.ToString();
+                }
+            }
+            catch
+            {
+                // try next endpoint
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Local fallback: prefer RFC1918 on Ethernet/Wi-Fi (skip VPN/Hamachi-like 25/26.x when possible).
+    /// </summary>
+    private static string GetLocalIPv4Fallback()
+    {
+        LastHostWasPublic = false;
         try
         {
-            string? ethernetOrWifi = null;
+            string? lanPreferred = null;
+            string? ethAny = null;
             string? anyUnicast = null;
+            string? vpnLike = null;
 
             foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
             {
@@ -40,30 +106,48 @@ public static class ServiceHelper
                 if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel)
                     continue;
 
+                var isLanNic = ni.NetworkInterfaceType is NetworkInterfaceType.Ethernet
+                    or NetworkInterfaceType.Wireless80211
+                    or NetworkInterfaceType.GigabitEthernet;
+
                 var props = ni.GetIPProperties();
                 foreach (var uni in props.UnicastAddresses)
                 {
                     if (uni.Address.AddressFamily != AddressFamily.InterNetwork)
                         continue;
-                    if (IPAddress.IsLoopback(uni.Address))
+                    if (IPAddress.IsLoopback(uni.Address) || IsLinkLocal(uni.Address))
                         continue;
 
                     var ip = uni.Address.ToString();
                     anyUnicast ??= ip;
 
-                    if (ni.NetworkInterfaceType is NetworkInterfaceType.Ethernet
-                        or NetworkInterfaceType.Wireless80211
-                        or NetworkInterfaceType.GigabitEthernet)
+                    if (IsLikelyVpnOrOverlay(uni.Address))
                     {
-                        ethernetOrWifi ??= ip;
+                        vpnLike ??= ip;
+                        continue;
+                    }
+
+                    if (isLanNic)
+                    {
+                        ethAny ??= ip;
+                        if (IsRfc1918(uni.Address))
+                            lanPreferred ??= ip;
+                    }
+                    else if (IsRfc1918(uni.Address))
+                    {
+                        lanPreferred ??= ip;
                     }
                 }
             }
 
-            if (!string.IsNullOrEmpty(ethernetOrWifi))
-                return ethernetOrWifi;
+            if (!string.IsNullOrEmpty(lanPreferred))
+                return lanPreferred;
+            if (!string.IsNullOrEmpty(ethAny))
+                return ethAny;
             if (!string.IsNullOrEmpty(anyUnicast))
                 return anyUnicast;
+            if (!string.IsNullOrEmpty(vpnLike))
+                return vpnLike;
         }
         catch
         {
@@ -74,7 +158,9 @@ public static class ServiceHelper
         {
             foreach (var addr in Dns.GetHostAddresses(Dns.GetHostName()))
             {
-                if (addr.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(addr))
+                if (addr.AddressFamily == AddressFamily.InterNetwork
+                    && !IPAddress.IsLoopback(addr)
+                    && !IsLinkLocal(addr))
                     return addr.ToString();
             }
         }
@@ -97,10 +183,28 @@ public static class ServiceHelper
         return "127.0.0.1";
     }
 
-    public static string FormatClientApiUrl(int port)
+    private static bool IsLinkLocal(IPAddress addr)
     {
-        var host = GetPreferredIPv4();
-        return $"http://{host}:{port}";
+        var b = addr.GetAddressBytes();
+        return b.Length == 4 && b[0] == 169 && b[1] == 254;
+    }
+
+    private static bool IsRfc1918(IPAddress addr)
+    {
+        var b = addr.GetAddressBytes();
+        if (b.Length != 4) return false;
+        if (b[0] == 10) return true;
+        if (b[0] == 192 && b[1] == 168) return true;
+        if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) return true;
+        return false;
+    }
+
+    /// <summary>Hamachi/LogMeIn-style overlays often use 25.x / 26.x.</summary>
+    private static bool IsLikelyVpnOrOverlay(IPAddress addr)
+    {
+        var b = addr.GetAddressBytes();
+        if (b.Length != 4) return false;
+        return b[0] is 25 or 26;
     }
 
     /// <summary>

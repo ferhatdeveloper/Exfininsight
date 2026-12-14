@@ -292,8 +292,16 @@ public sealed class MainForm : Form
             return;
         }
 
+        _status.Text = "BI istemci adresi (kamu IP) cozuluyor...";
+        Application.DoEvents();
         var clientUrl = ServiceHelper.FormatClientApiUrl(apiPort);
-        var msg = $".env kaydedildi:\n{envPath}\n\nBI istemci:\nVITE_EXFIN_API_URL={clientUrl}\n";
+        var hostNote = ServiceHelper.LastHostWasPublic
+            ? "Kamu IP kullanildi."
+            : "Kamu IP alinamadi; yerel IPv4 kullanildi.";
+        var firewallNote =
+            $"Not: Dis erisim icin Windows Firewall / router'da {apiPort} portunun acik olmasi gerekebilir.";
+        var msg =
+            $".env kaydedildi:\n{envPath}\n\nBI istemci:\nVITE_EXFIN_API_URL={clientUrl}\n({hostNote})\n\n{firewallNote}\n";
 
         if (_installSvc.Checked)
         {
