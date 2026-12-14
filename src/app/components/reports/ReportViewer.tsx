@@ -4,7 +4,6 @@ import { useI18n } from '@/i18n';
 import { AIChatPanel } from '@/app/components/ai/AIChatPanel';
 import { exfinApi } from '@/lib/exfin-api';
 import { useFirmPeriodOptional } from '@/contexts/FirmPeriodContext';
-import { FirmPeriodBar } from '@/app/components/dashboard/FirmPeriodBar';
 import { addDashboardPin, isPinned, removeDashboardPin } from '@/lib/dashboard-pins';
 import { saveAiReportAndPinToDashboard } from '@/lib/saved-ai-reports';
 import {
@@ -14,9 +13,15 @@ import {
 import { Button } from '@/app/components/ui/button';
 import { Badge } from '@/app/components/ui/badge';
 import { Input } from '@/app/components/ui/input';
-import { Label } from '@/app/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { ScrollArea } from '@/app/components/ui/scroll-area';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/app/components/ui/dropdown-menu';
 import {
   ChevronLeft,
   CheckCircle2,
@@ -26,6 +31,7 @@ import {
   Loader2,
   Maximize2,
   Menu,
+  MoreHorizontal,
   RefreshCw,
   Save,
   Share2,
@@ -103,7 +109,7 @@ const PANES: { id: ViewerPane; label: string; icon: typeof LayoutGrid }[] = [
   { id: 'structure', label: 'Yapı', icon: Table2 },
 ];
 
-export function ReportViewer({ report, onBack, defaultImmersive = true }: ReportViewerProps) {
+export function ReportViewer({ report, onBack, defaultImmersive = false }: ReportViewerProps) {
   const { t } = useI18n();
   const firmPeriod = useFirmPeriodOptional();
   const firmNo = firmPeriod?.firmNo;
@@ -423,182 +429,181 @@ export function ReportViewer({ report, onBack, defaultImmersive = true }: Report
       className={
         immersive
           ? 'flex flex-col h-full min-h-0 w-full bg-slate-50 corp-page'
-          : 'flex flex-col h-full min-h-0 corp-page'
+          : 'flex flex-col h-full min-h-[70vh] corp-page bg-slate-50'
       }
     >
-      {firmPeriod && (
-        <FirmPeriodBar
-          sticky
-          compact
-          showDates={false}
-          refreshing={loading}
-          onRefreshData={() => void executeReport()}
-        />
-      )}
+      {/* Mobil: 2 satır (başlık+aksiyon · tarih+pane). Masaüstü biraz daha açık. */}
+      <div className="corp-header px-2 sm:px-3 py-1.5 shrink-0 space-y-1.5">
+        <div className="flex items-center gap-1 min-w-0">
+          {onBack ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className={`${btnFlat} h-8 w-8 p-0 shrink-0`}
+              onClick={onBack}
+              title="Geri (Esc)"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+          ) : null}
+          <div className="min-w-0 flex-1 px-0.5">
+            <h2 className="text-[13px] sm:text-sm font-semibold text-slate-900 leading-snug truncate">
+              {report?.name}
+            </h2>
+            {(report?.description || report?.description_tr) ? (
+              <p className="hidden sm:block text-[11px] text-slate-500 truncate">
+                {report.description || report.description_tr}
+              </p>
+            ) : null}
+          </div>
 
-      <div className="corp-header px-3 sm:px-4 py-2 space-y-2 shrink-0">
-        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-          <div className="flex items-start gap-2 min-w-0 flex-1">
-            {onBack && (
-              <Button
-                variant="outline"
-                size="sm"
-                className={`${btnFlat} gap-1 shrink-0`}
-                onClick={onBack}
-                title="Geri (Esc)"
-              >
-                <ChevronLeft className="h-4 w-4" />
-                <span className="hidden sm:inline">Geri</span>
-              </Button>
-            )}
-            {immersive ? (
-              <Button
-                variant="outline"
-                size="sm"
-                className={`${btnFlat} gap-1.5 shrink-0`}
-                onClick={() => setImmersive(false)}
-                title="Üst menüyü göster (Esc)"
-              >
-                <Menu className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Menüyü göster</span>
-              </Button>
+          <Button
+            onClick={() => void executeReport()}
+            disabled={loading}
+            size="sm"
+            variant="outline"
+            className={`${btnFlat} h-8 w-8 sm:w-auto sm:px-2.5 p-0 sm:gap-1 shrink-0`}
+            title="Yenile"
+          >
+            {loading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
+              <RefreshCw className="h-3.5 w-3.5" />
+            )}
+            <span className="hidden sm:inline">Yenile</span>
+          </Button>
+
+          {/* md+: sık kullanılanlar */}
+          <div className="hidden md:flex items-center gap-0.5 shrink-0">
+            <Button
+              variant="outline"
+              size="sm"
+              className={`${btnFlat} h-8 w-8 p-0`}
+              onClick={() => setImmersive((v) => !v)}
+              title={immersive ? 'Menüyü göster' : 'Tam ekran'}
+            >
+              {immersive ? <Menu className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            </Button>
+            {queryId ? (
               <Button
                 variant="outline"
                 size="sm"
-                className={`${btnFlat} gap-1.5 shrink-0`}
-                onClick={() => setImmersive(true)}
-                title="Tam ekran rapor"
+                className={`${btnFlat} h-8 w-8 p-0`}
+                onClick={togglePin}
+                title={pinned ? 'Panelden çıkar' : "Dashboard'a ekle"}
               >
-                <Maximize2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Tam ekran</span>
+                <LayoutDashboard className="h-3.5 w-3.5" />
               </Button>
-            )}
-            <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-semibold text-slate-900 leading-snug truncate">
-                {report?.name}
-              </h2>
-              {(report?.description || report?.description_tr) && (
-                <p className="text-xs text-slate-500 mt-0.5 line-clamp-1 sm:line-clamp-2">
-                  {report.description || report.description_tr}
-                </p>
-              )}
-            </div>
+            ) : null}
+            {result ? (
+              <Button
+                variant="outline"
+                size="sm"
+                className={`${btnFlat} h-8 w-8 p-0`}
+                onClick={() => setIsAIChatOpen(true)}
+                title="AI ile Yorumla"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+              </Button>
+            ) : null}
           </div>
 
-          <div className="flex items-center gap-1.5 flex-wrap justify-end">
-            {report?.category && (
-              <Badge variant="outline" className="rounded-sm font-normal text-[11px]">
-                {report.category}
-              </Badge>
-            )}
-            <Badge variant="outline" className="rounded-sm font-normal text-[11px]">
-              {report?.type || 'LOGO'}
-            </Badge>
-            {needsDates && (
-              <Badge className="rounded-sm bg-amber-50 text-amber-800 hover:bg-amber-50 gap-1 font-normal text-[11px]">
-                <CalendarRange className="w-3 h-3" />
-                Tarih gerekli
-              </Badge>
-            )}
-          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className={`${btnFlat} h-8 w-8 p-0 shrink-0`}
+                title="Daha fazla"
+                aria-label="Daha fazla"
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuItem onClick={() => setImmersive((v) => !v)}>
+                {immersive ? (
+                  <>
+                    <Menu className="h-4 w-4 mr-2" /> Menüyü göster
+                  </>
+                ) : (
+                  <>
+                    <Maximize2 className="h-4 w-4 mr-2" /> Tam ekran
+                  </>
+                )}
+              </DropdownMenuItem>
+              {queryId ? (
+                <DropdownMenuItem onClick={togglePin}>
+                  <LayoutDashboard className="h-4 w-4 mr-2" />
+                  {pinned ? 'Panelden çıkar' : 'Panele ekle'}
+                </DropdownMenuItem>
+              ) : null}
+              {result ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => setIsAIChatOpen(true)}>
+                    <Sparkles className="h-4 w-4 mr-2" /> AI yorum
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={saveGroupedAsReport}>
+                    <Save className="h-4 w-4 mr-2" /> Kaydet
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={exportToCSV}>
+                    <FileDown className="h-4 w-4 mr-2" /> CSV
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={exportToExcel}>
+                    <FileDown className="h-4 w-4 mr-2" /> Excel
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      void navigator.clipboard
+                        ?.writeText(window.location.href)
+                        .then(() => toast.success('Bağlantı kopyalandı'))
+                        .catch(() => undefined);
+                    }}
+                  >
+                    <Share2 className="h-4 w-4 mr-2" /> {t('common.share')}
+                  </DropdownMenuItem>
+                </>
+              ) : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
 
-        {needsDates && (
-          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-end gap-2 border border-slate-200 bg-slate-50 px-2.5 py-2">
-            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-700 sm:pb-1.5">
-              <CalendarRange className="w-3.5 h-3.5" />
-              Rapor tarih aralığı
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 flex-1 sm:flex-initial">
-              <div className="flex flex-col gap-0.5">
-                <Label htmlFor="report-date-from" className="text-[11px] text-muted-foreground">
-                  Başlangıç
-                </Label>
-                <Input
-                  id="report-date-from"
-                  type="date"
-                  value={localFrom}
-                  onChange={(e) => onDateFromChange(e.target.value)}
-                  className="h-9 w-full sm:w-[150px] bg-white rounded-sm shadow-none text-sm"
-                />
-              </div>
-              <div className="flex flex-col gap-0.5">
-                <Label htmlFor="report-date-to" className="text-[11px] text-muted-foreground">
-                  Bitiş
-                </Label>
-                <Input
-                  id="report-date-to"
-                  type="date"
-                  value={localTo}
-                  min={localFrom}
-                  onChange={(e) => onDateToChange(e.target.value)}
-                  className="h-9 w-full sm:w-[150px] bg-white rounded-sm shadow-none text-sm"
-                />
-              </div>
-            </div>
-            <Button
-              size="sm"
-              className={`${btnFlat} h-9 w-full sm:w-auto`}
-              onClick={() => void executeReport()}
-              disabled={loading || !localFrom || !localTo}
-            >
-              {loading ? (
-                <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-              ) : (
-                <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
-              )}
-              Uygula
-            </Button>
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-          {/* Birincil aksiyonlar */}
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <Button
-              onClick={() => void executeReport()}
-              disabled={loading}
-              size="sm"
-              variant="outline"
-              className={btnFlat}
-            >
-              {loading ? (
-                <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-              ) : (
-                <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
-              )}
-              Yenile
-            </Button>
-
-            {queryId && (
-              <Button variant="outline" size="sm" className={btnFlat} onClick={togglePin}>
-                <LayoutDashboard className="h-3.5 w-3.5 mr-1.5" />
-                {pinned ? 'Panelden çıkar' : "Dashboard'a ekle"}
+        {/* Tarih (kompakt) + Analiz/SQL/Yapı + meta */}
+        <div className="flex items-center gap-1.5 min-w-0 overflow-x-auto overscroll-x-contain [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {needsDates ? (
+            <div className="inline-flex items-center gap-0.5 border border-slate-200 bg-white h-8 px-1 shrink-0">
+              <CalendarRange className="w-3.5 h-3.5 text-slate-500 shrink-0 ml-0.5" />
+              <Input
+                id="report-date-from"
+                type="date"
+                value={localFrom}
+                onChange={(e) => onDateFromChange(e.target.value)}
+                className="h-7 w-[7.25rem] border-0 shadow-none bg-transparent px-0.5 text-[11px] rounded-none focus-visible:ring-0"
+                aria-label="Başlangıç"
+              />
+              <span className="text-slate-300 text-[10px] shrink-0">–</span>
+              <Input
+                id="report-date-to"
+                type="date"
+                value={localTo}
+                min={localFrom}
+                onChange={(e) => onDateToChange(e.target.value)}
+                className="h-7 w-[7.25rem] border-0 shadow-none bg-transparent px-0.5 text-[11px] rounded-none focus-visible:ring-0"
+                aria-label="Bitiş"
+              />
+              <Button
+                size="sm"
+                className="h-7 px-2 text-[11px] rounded-sm shadow-none shrink-0"
+                onClick={() => void executeReport()}
+                disabled={loading || !localFrom || !localTo}
+              >
+                Uygula
               </Button>
-            )}
+            </div>
+          ) : null}
 
-            {result && (
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setIsAIChatOpen(true)}
-                  className={btnFlat}
-                >
-                  <Sparkles className="h-3.5 w-3.5 mr-1.5" />
-                  AI ile Yorumla
-                </Button>
-                <Button variant="outline" size="sm" onClick={saveGroupedAsReport} className={btnFlat}>
-                  <Save className="h-3.5 w-3.5 mr-1.5" />
-                  {groupByColumnId ? 'Gruplu rapor kaydet' : 'Rapor olarak kaydet'}
-                </Button>
-              </>
-            )}
-          </div>
-
-          {/* Pane seçici */}
-          <div className="flex items-stretch border border-slate-200 bg-white" role="tablist">
+          <div className="inline-flex items-stretch border border-slate-200 bg-white shrink-0" role="tablist">
             {PANES.map(({ id, label, icon: Icon }, i) => (
               <button
                 key={id}
@@ -606,23 +611,39 @@ export function ReportViewer({ report, onBack, defaultImmersive = true }: Report
                 role="tab"
                 aria-selected={viewerPane === id}
                 onClick={() => setViewerPane(id)}
-                className={`flex items-center gap-1 px-2.5 h-8 text-xs ${
-                  i < PANES.length - 1 ? 'border-r border-slate-200' : ''
+                className={`inline-flex items-center gap-1 px-2 h-8 text-[11px] font-medium whitespace-nowrap ${
+                  i > 0 ? 'border-l border-slate-200' : ''
                 } ${
                   viewerPane === id
                     ? 'bg-slate-800 text-white'
                     : 'text-slate-700 hover:bg-slate-50'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
+                <Icon className="h-3.5 w-3.5 shrink-0" />
                 {label}
               </button>
             ))}
           </div>
 
-          {/* Dışa aktarım — ikincil grup */}
-          {result && (
-            <div className="flex items-stretch border border-slate-200 bg-white">
+          {result ? (
+            <div className="ml-auto flex items-center gap-1.5 text-[11px] text-slate-500 shrink-0 pl-1">
+              {loading ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+              <span className="inline-flex items-center gap-0.5 tabular-nums hidden xs:inline sm:inline">
+                <Clock className="h-3 w-3" />
+                {result.executionTime}ms
+              </span>
+              <span className="inline-flex items-center gap-0.5 tabular-nums">
+                <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                {result.rowCount}
+              </span>
+            </div>
+          ) : null}
+        </div>
+
+        {/* Masaüstü: CSV/Excel şeridi */}
+        {result ? (
+          <div className="hidden md:flex items-center gap-1.5">
+            <div className="inline-flex items-stretch border border-slate-200 bg-white">
               <button
                 type="button"
                 onClick={exportToCSV}
@@ -653,34 +674,19 @@ export function ReportViewer({ report, onBack, defaultImmersive = true }: Report
                 {t('common.share')}
               </button>
             </div>
-          )}
-
-          {result && (
-            <div className="ml-auto flex items-center gap-3 text-[11px] text-slate-500">
-              {loading && (
-                <span className="inline-flex items-center gap-1 text-slate-600">
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                  Güncelleniyor
-                </span>
-              )}
-              {groupByColumnId && <span className="text-slate-600">Grup: {groupByColumnId}</span>}
-              <span className="inline-flex items-center gap-1 tabular-nums">
-                <Clock className="h-3 w-3" />
-                {result.executionTime}ms
-              </span>
-              <span className="inline-flex items-center gap-1 tabular-nums">
-                <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                {result.rowCount} {t('common.rows')}
-              </span>
-            </div>
-          )}
-        </div>
+            {report?.category ? (
+              <Badge variant="outline" className="rounded-sm font-normal text-[11px]">
+                {report.category}
+              </Badge>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
         {loading && !result && (
-          <div className="flex items-center justify-center h-full">
-            <div className="text-center space-y-4">
+          <div className="flex items-center justify-center min-h-[40vh] h-full">
+            <div className="text-center space-y-4 px-4">
               <Loader2 className="h-12 w-12 animate-spin mx-auto text-slate-600" />
               <div>
                 <p className="font-medium">{t('reports.executing')}...</p>
@@ -691,7 +697,7 @@ export function ReportViewer({ report, onBack, defaultImmersive = true }: Report
         )}
 
         {error && !result && !loading && (
-          <div className="flex items-center justify-center h-full p-4 sm:p-8">
+          <div className="flex items-center justify-center min-h-[40vh] h-full p-4 sm:p-8">
             <Card className="max-w-md">
               <CardHeader>
                 <div className="flex items-center gap-2 text-red-600">
@@ -790,15 +796,31 @@ export function ReportViewer({ report, onBack, defaultImmersive = true }: Report
 
   if (immersive) {
     return (
-      <FullscreenBodyPortal
-        zIndex={FULLSCREEN_BODY_PORTAL_Z}
-        className="bg-slate-50 flex flex-col"
-        role="dialog"
-        aria-modal="true"
-        aria-label={String(report?.name || 'Rapor')}
-      >
-        {shell}
-      </FullscreenBodyPortal>
+      <>
+        {/* Yer tutucu: portal dışında layout boş/beyaz kalmasın */}
+        <div className="flex min-h-[40vh] flex-col items-center justify-center gap-2 bg-slate-50 px-4 text-center text-sm text-slate-500">
+          <p>Rapor tam ekranda açık</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className={btnFlat}
+            onClick={() => setImmersive(false)}
+          >
+            <Menu className="h-3.5 w-3.5 mr-1.5" />
+            Menüyü göster
+          </Button>
+        </div>
+        <FullscreenBodyPortal
+          zIndex={FULLSCREEN_BODY_PORTAL_Z}
+          className="bg-slate-50 flex flex-col h-[100dvh] min-h-[100dvh]"
+          role="dialog"
+          aria-modal="true"
+          aria-label={String(report?.name || 'Rapor')}
+        >
+          {shell}
+        </FullscreenBodyPortal>
+      </>
     );
   }
 

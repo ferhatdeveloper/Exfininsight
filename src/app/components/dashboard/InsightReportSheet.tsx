@@ -208,10 +208,10 @@ function Panel({
 }) {
   return (
     <div className={cn('corp-surface flex flex-col min-h-0 overflow-hidden', className)}>
-      <div className="px-2.5 py-1.5 border-b border-slate-200 bg-white shrink-0">
+      <div className="px-2.5 py-1 border-b border-slate-200 bg-white shrink-0">
         <div className="text-[12px] font-semibold text-slate-800 truncate">{title}</div>
       </div>
-      <div className="flex-1 min-h-0">{children}</div>
+      <div className="min-h-0 flex-1">{children}</div>
     </div>
   );
 }
@@ -251,7 +251,7 @@ function DevExPanel({
   }, [rows, keys, labels, moneyKeys]);
 
   return (
-    <Panel title={title} className="h-full">
+    <Panel title={title} className="h-auto sm:h-full">
       <LanguageProvider>
         <ReportColumnTable
           data={rows}
@@ -496,10 +496,10 @@ export function InsightReportSheet({
       <div className="flex-1 min-h-0 flex overflow-hidden">
         <div className="flex-1 min-w-0 min-h-0 p-1.5 sm:p-2 overflow-auto">
           {layout === 'finans-ozet' || layout === 'finans-oran' ? (
-            <div className="h-full min-h-[420px] flex flex-col gap-2">
-              <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
+            <div className="h-auto min-h-0 sm:h-full sm:min-h-[420px] flex flex-col gap-1.5 sm:gap-2">
+              <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2 shrink-0">
                 {finansKpis.map((k) => (
-                  <div key={k.label} className="corp-surface px-3 py-2.5 min-w-0">
+                  <div key={k.label} className="corp-surface px-3 py-2 min-w-0">
                     <div className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold whitespace-normal break-words">
                       {k.label}
                     </div>
@@ -513,7 +513,7 @@ export function InsightReportSheet({
                   </div>
                 ))}
               </div>
-              <div className="flex-1 min-h-[280px]">
+              <div className="min-h-0 sm:flex-1 sm:min-h-[280px]">
                 <DevExPanel
                   title={layout === 'finans-oran' ? 'Oran detayı · hesap satırları' : 'Özet tablo'}
                   rows={filtered}
@@ -540,7 +540,7 @@ export function InsightReportSheet({
           ) : null}
 
           {layout === 'finans-table' ? (
-            <div className="h-full min-h-[400px]">
+            <div className="h-auto min-h-0 sm:h-full sm:min-h-[400px]">
               <DevExPanel
                 title="Hesap satırları"
                 rows={filtered}
@@ -553,7 +553,7 @@ export function InsightReportSheet({
           ) : null}
 
           {layout === 'sales-region' || layout === 'sales-region-usd' ? (
-            <div className="h-full min-h-[480px] grid grid-rows-[minmax(200px,1.1fr)_minmax(200px,1fr)] gap-2">
+            <div className="h-auto min-h-0 sm:h-full sm:min-h-[480px] grid grid-rows-[auto_auto] sm:grid-rows-[minmax(200px,1.1fr)_minmax(200px,1fr)] gap-1.5 sm:gap-2">
               <DevExPanel
                 title="Location"
                 rows={regionRows}
@@ -562,7 +562,7 @@ export function InsightReportSheet({
                 storageKey={`insight-loc-${reportId}`}
                 height={260}
               />
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 min-h-0">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-1.5 sm:gap-2 min-h-0">
                 <DevExPanel
                   title="CUSTOMER"
                   rows={customerRows}
@@ -592,8 +592,8 @@ export function InsightReportSheet({
           ) : null}
 
           {layout === 'sales-detailed' ? (
-            <div className="h-full min-h-[520px] grid grid-rows-[minmax(180px,0.9fr)_minmax(260px,1.2fr)] gap-2">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 min-h-0">
+            <div className="h-auto min-h-0 sm:h-full sm:min-h-[520px] grid grid-rows-[auto_auto] sm:grid-rows-[minmax(180px,0.9fr)_minmax(260px,1.2fr)] gap-1.5 sm:gap-2">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-1.5 sm:gap-2 min-h-0">
                 <DevExPanel
                   title="Product"
                   rows={productRows}
@@ -602,8 +602,8 @@ export function InsightReportSheet({
                   storageKey={`insight-det-prod-${reportId}`}
                   height={200}
                 />
-                <Panel title="Sum(Toplam) · Product" className="h-full min-h-[180px]">
-                  <div className="h-full p-2">
+                <Panel title="Sum(Toplam) · Product" className="h-auto sm:h-full min-h-[160px] sm:min-h-[180px]">
+                  <div className="h-[160px] sm:h-full p-2">
                     {productRows.length ? (
                       <ResponsiveContainer width="100%" height="100%">
                         <BarChart data={productRows.slice(0, 12)}>
@@ -634,8 +634,8 @@ export function InsightReportSheet({
           ) : null}
 
           {layout === 'sales-salesman' ? (
-            <div className="h-full min-h-[480px] grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-2">
-              <div className="grid grid-rows-2 gap-2 min-h-0">
+            <div className="h-auto min-h-0 sm:h-full sm:min-h-[480px] grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-1.5 sm:gap-2">
+              <div className="grid grid-rows-none sm:grid-rows-2 gap-1.5 sm:gap-2 min-h-0">
                 <DevExPanel
                   title="Salesman"
                   rows={salesmanRows}
@@ -653,9 +653,9 @@ export function InsightReportSheet({
                   height={220}
                 />
               </div>
-              <div className="grid grid-rows-2 gap-2 min-h-0">
-                <Panel title="Salesman" className="min-h-[200px]">
-                  <div className="h-full p-2">
+              <div className="grid grid-rows-none sm:grid-rows-2 gap-1.5 sm:gap-2 min-h-0">
+                <Panel title="Salesman" className="min-h-[160px] sm:min-h-[200px]">
+                  <div className="h-[160px] sm:h-full p-2">
                     {pieSalesman.length ? (
                       <ResponsiveContainer width="100%" height="100%">
                         <PieChart>
@@ -673,8 +673,8 @@ export function InsightReportSheet({
                     )}
                   </div>
                 </Panel>
-                <Panel title="Sum(Toplam Tutar)" className="min-h-[180px]">
-                  <div className="h-full p-2">
+                <Panel title="Sum(Toplam Tutar)" className="min-h-[150px] sm:min-h-[180px]">
+                  <div className="h-[150px] sm:h-full p-2">
                     {productRows.length ? (
                       <ResponsiveContainer width="100%" height="100%">
                         <BarChart data={productRows.slice(0, 10)}>
@@ -695,8 +695,8 @@ export function InsightReportSheet({
           ) : null}
 
           {layout === 'sales-ar-ap' ? (
-            <div className="h-full min-h-[480px] grid grid-rows-[1fr_1fr] gap-2">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 min-h-0">
+            <div className="h-auto min-h-0 sm:h-full sm:min-h-[480px] grid grid-rows-[auto_auto] sm:grid-rows-[1fr_1fr] gap-1.5 sm:gap-2">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-1.5 sm:gap-2 min-h-0">
                 <DevExPanel
                   title="Customer"
                   rows={customerRows}

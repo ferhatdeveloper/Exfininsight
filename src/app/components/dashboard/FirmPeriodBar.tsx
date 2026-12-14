@@ -1,14 +1,8 @@
 import type { ReactNode } from 'react';
-import { CalendarRange, RefreshCw, Building2 } from 'lucide-react';
+import { CalendarRange, RefreshCw } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/app/components/ui/select';
+import { CompanySelector } from '@/app/components/view-builder/CompanySelector';
 import { useFirmPeriod } from '@/contexts/FirmPeriodContext';
 
 interface FirmPeriodBarProps {
@@ -45,15 +39,9 @@ export function FirmPeriodBar({
   className = '',
 }: FirmPeriodBarProps) {
   const {
-    companies,
-    periods,
-    company,
-    period,
     dateFrom,
     dateTo,
     loading,
-    setCompanyById,
-    setPeriodById,
     setDateFrom,
     setDateTo,
     refresh,
@@ -113,44 +101,7 @@ export function FirmPeriodBar({
 
         {showFirmPeriod && (
           <div className="flex flex-wrap items-center gap-2 min-w-0">
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 shrink-0">
-              <Building2 className="w-3.5 h-3.5" />
-              Şirket
-            </span>
-            <Select
-              value={company?.id?.toString() || ''}
-              onValueChange={(v) => setCompanyById(Number(v))}
-              disabled={companies.length === 0}
-            >
-              <SelectTrigger className="h-8 w-[min(100%,220px)] bg-white border-slate-200 text-sm rounded-sm">
-                <SelectValue placeholder="Şirket" />
-              </SelectTrigger>
-              <SelectContent>
-                {companies.map((c) => (
-                  <SelectItem key={c.id} value={c.id.toString()}>
-                    <span className="font-medium">{c.name}</span>
-                    <span className="text-muted-foreground ml-1.5 text-xs">({c.code})</span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={period?.id?.toString() || ''}
-              onValueChange={(v) => setPeriodById(Number(v))}
-              disabled={!company || periods.length === 0}
-            >
-              <SelectTrigger className="h-8 w-[140px] bg-white border-slate-200 text-sm rounded-sm">
-                <SelectValue placeholder="Dönem" />
-              </SelectTrigger>
-              <SelectContent>
-                {periods.map((p) => (
-                  <SelectItem key={p.id} value={p.id.toString()}>
-                    {p.name}
-                    {p.is_default ? ' · varsayılan' : ''}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <CompanySelector />
             {showDates && (
               <div className="hidden sm:block h-5 w-px bg-slate-200 mx-0.5" aria-hidden />
             )}

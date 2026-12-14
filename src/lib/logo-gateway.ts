@@ -105,6 +105,11 @@ export const logoGateway = {
       body: JSON.stringify({ query, language, module }),
     });
   },
+
+  /** Key durumu (değer yok) — env fallback bilgisi */
+  async aiStatus() {
+    return gatewayFetch('/ai/status');
+  },
 };
 
 export default logoGateway;

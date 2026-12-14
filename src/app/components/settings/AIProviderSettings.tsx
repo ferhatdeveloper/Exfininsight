@@ -5,7 +5,7 @@ import { Label } from '@/app/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Badge } from '@/app/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/app/components/ui/select';
-import { Sparkles, Eye, EyeOff, Save, TestTube2, RefreshCw } from 'lucide-react';
+import { KeyRound, Eye, EyeOff, Save, TestTube2, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   AI_PROVIDER_INFO,
@@ -18,11 +18,25 @@ import {
 import { authClient } from '@/lib/auth-client';
 import { logoGateway } from '@/lib/logo-gateway';
 
+function keySourceBadge(cfg: AIProviderConfig) {
+  if (cfg.key_source === 'stored' || cfg.has_stored_key) {
+    return <Badge variant="default">Kayıtlı API key</Badge>;
+  }
+  if (cfg.key_source === 'env' || cfg.has_env_key) {
+    return (
+      <Badge variant="secondary">
+        Env: {cfg.provider === 'openai' ? 'OPENAI_API_KEY' : 'OPENROUTER_API_KEY'}
+      </Badge>
+    );
+  }
+  return <Badge variant="outline">Key yok</Badge>;
+}
+
 export function AIProviderSettings() {
   const user = authClient.getUser();
   const [configs, setConfigs] = useState<AIProviderConfig[]>([
-    { provider: 'openai', model: 'gpt-4o', enabled: true, is_default: true },
-    { provider: 'openrouter', model: 'openai/gpt-4o', enabled: false },
+    { provider: 'openai', model: 'gpt-4o', enabled: true, is_default: true, key_source: 'none' },
+    { provider: 'openrouter', model: 'openai/gpt-4o', enabled: false, key_source: 'none' },
   ]);
   const [apiKeys, setApiKeys] = useState<Record<AIProviderId, string>>({
     openai: '',
@@ -59,12 +73,16 @@ export function AIProviderSettings() {
     setSaving(true);
     try {
       for (const cfg of configs) {
+        const typed = apiKeys[cfg.provider]?.trim();
         await saveProviderSetting(user.id, {
           ...cfg,
-          api_key_encrypted: apiKeys[cfg.provider] || undefined,
+          api_key_encrypted: typed || undefined,
         });
       }
-      toast.success('AI ayarları kaydedildi (PostgREST)');
+      toast.success('AI ayarları kaydedildi');
+      const refreshed = await loadProviderSettings(user.id);
+      setConfigs(refreshed);
+      setApiKeys({ openai: '', openrouter: '' });
     } catch (e: any) {
       toast.error(e.message || 'Kayıt başarısız');
     } finally {
@@ -78,10 +96,17 @@ export function AIProviderSettings() {
       toast.error('Önce sağlayıcıyı etkinleştirin');
       return;
     }
+    if (cfg.key_source === 'none' && !apiKeys[provider]?.trim() && !cfg.has_stored_key && !cfg.has_env_key) {
+      toast.error('Önce API key girin veya env OPENAI_API_KEY ayarlayın');
+      return;
+    }
     toast.message('Test: cari bakiyeleri SQL…');
-    const result = await convertNLToSQL('Cari hesap bakiyelerini listele', { language: 'tr', module: 'cari' });
+    const result = await convertNLToSQL('Cari hesap bakiyelerini listele', {
+      language: 'tr',
+      module: 'cari',
+    });
     if (result.success && result.sql) {
-      toast.success(`${provider}: SQL üretildi`);
+      toast.success(`${provider}: SQL üretildi (${result.provider || provider})`);
       console.log('[AI TEST]', result);
     } else {
       toast.error(result.error || 'Test başarısız');
@@ -98,9 +123,11 @@ export function AIProviderSettings() {
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
-          <h2 className="text-xl font-semibold">AI Sağlayıcıları</h2>
+          <h2 className="text-xl font-semibold">AI — API Key</h2>
           <p className="text-sm text-slate-600">
-            ChatGPT (OpenAI) ve OpenRouter. NL→SQL bağlamı PostgreSQL LOGO hafızasından gelir.
+            OpenAI / OpenRouter <strong>API key</strong> girin (OAuth / ChatGPT girişi değil). Key
+            sunucuda saklanır; yoksa docker env{' '}
+            <code className="rounded bg-slate-100 px-1 text-[11px]">OPENAI_API_KEY</code> kullanılır.
           </p>
         </div>
         <div className="flex gap-2">
@@ -119,15 +146,22 @@ export function AIProviderSettings() {
         {(Object.keys(AI_PROVIDER_INFO) as AIProviderId[]).map((provider) => {
           const info = AI_PROVIDER_INFO[provider];
           const cfg = configs.find((c) => c.provider === provider)!;
+          const envName = provider === 'openai' ? 'OPENAI_API_KEY' : 'OPENROUTER_API_KEY';
+          const hasAnyKey = Boolean(
+            cfg.has_stored_key || cfg.has_env_key || apiKeys[provider]?.trim()
+          );
           return (
             <Card key={provider} className={cfg.enabled ? 'border-blue-300' : ''}>
               <CardHeader>
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <CardTitle className="flex items-center gap-2 text-lg">
-                    <Sparkles className="h-5 w-5 text-blue-600" />
+                    <KeyRound className="h-5 w-5 text-blue-600" />
                     {info.name}
                   </CardTitle>
-                  {cfg.is_default && <Badge>Varsayılan</Badge>}
+                  <div className="flex items-center gap-1.5">
+                    {cfg.is_default && <Badge>Varsayılan</Badge>}
+                    {keySourceBadge(cfg)}
+                  </div>
                 </div>
                 <CardDescription>{info.description}</CardDescription>
               </CardHeader>
@@ -170,25 +204,38 @@ export function AIProviderSettings() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label>API Key (sunucu tarafında saklanır)</Label>
+                  <Label htmlFor={`key-${provider}`}>
+                    {provider === 'openai' ? 'OPENAI_API_KEY' : 'OPENROUTER_API_KEY'}
+                  </Label>
                   <div className="relative">
                     <Input
+                      id={`key-${provider}`}
                       type={showKeys[provider] ? 'text' : 'password'}
+                      autoComplete="off"
                       value={apiKeys[provider]}
                       onChange={(e) => setApiKeys((k) => ({ ...k, [provider]: e.target.value }))}
-                      placeholder="sk-… veya OpenRouter key"
-                      className="pr-10"
+                      placeholder={
+                        cfg.has_stored_key
+                          ? '••••••••  (yeni key yazarak değiştir)'
+                          : provider === 'openai'
+                            ? 'sk-…'
+                            : 'sk-or-…'
+                      }
+                      className="pr-10 font-mono text-sm"
                     />
                     <button
                       type="button"
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
                       onClick={() => setShowKeys((s) => ({ ...s, [provider]: !s[provider] }))}
+                      aria-label={showKeys[provider] ? 'Key gizle' : 'Key göster'}
                     >
                       {showKeys[provider] ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
                   <p className="text-xs text-slate-500">
-                    Tercihen docker env: {provider === 'openai' ? 'OPENAI_API_KEY' : 'OPENROUTER_API_KEY'}
+                    Boş bırakıp Kaydet = mevcut key korunur. Fallback:{' '}
+                    <code className="rounded bg-slate-100 px-1">{envName}</code>
+                    {hasAnyKey ? ' · hazır' : ' · henüz yok'}
                   </p>
                 </div>
 

@@ -452,21 +452,21 @@ ORDER BY Bakiye DESC`,
     }
   ];
 
+  if (!isOpen) return null;
+
   return (
     <>
-      {/* Overlay */}
-      {isOpen && (
-        <div 
-          className="fixed inset-0 bg-black/20 z-40 transition-opacity"
-          onClick={onClose}
-        />
-      )}
+      {/* Overlay — portal/z-index üstünde kalması için yüksek katman */}
+      <div
+        className="fixed inset-0 bg-black/20 transition-opacity"
+        style={{ zIndex: 26000 }}
+        onClick={onClose}
+      />
 
-      {/* Sidebar - Changed from left to right */}
-      <div 
-        className={`fixed right-0 top-0 h-full w-[520px] bg-white shadow-2xl z-50 transform transition-transform duration-300 ease-in-out ${
-          isOpen ? 'translate-x-0' : 'translate-x-full'
-        }`}
+      {/* Sidebar - sağdan */}
+      <div
+        className="fixed right-0 top-0 h-full w-full max-w-[520px] bg-white shadow-2xl"
+        style={{ zIndex: 26001 }}
       >
         <div className="flex flex-col h-full">
           {/* Header */}

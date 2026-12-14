@@ -168,6 +168,11 @@ interface FirmPeriodContextValue {
   error: string | null;
   setCompanyById: (id: number) => void;
   setPeriodById: (id: number) => void;
+  /**
+   * Firma + dönem birlikte seç (nested UI).
+   * periodId verilmezse firmanın varsayılan / saklı dönemi kullanılır.
+   */
+  selectCompanyPeriod: (companyId: number, periodId?: number) => Promise<void>;
   setDateFrom: (value: string) => void;
   setDateTo: (value: string) => void;
   setDateRange: (from: string, to: string) => void;
@@ -331,6 +336,40 @@ export function FirmPeriodProvider({ children }: { children: ReactNode }) {
     [periods, company, syncDatesFromPeriod]
   );
 
+  const selectCompanyPeriod = useCallback(
+    async (companyId: number, periodId?: number) => {
+      const next = companies.find((c) => c.id === companyId);
+      if (!next) return;
+
+      setCompany(next);
+      const storedPeriod = readStoredPeriod();
+      const fallback = [syntheticPeriod(next, storedPeriod)];
+
+      let list: Period[] = fallback;
+      try {
+        const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000));
+        const fetchPromise = exfinApi.getPeriods(next.id).then((res) => {
+          if (res.success && Array.isArray(res.data) && res.data.length > 0) return res.data;
+          return null;
+        });
+        list = (await Promise.race([fetchPromise, timeout])) || fallback;
+      } catch {
+        list = fallback;
+      }
+
+      setPeriods(list);
+      const preferred =
+        (periodId != null ? list.find((p) => p.id === periodId) : undefined) ||
+        list.find((p) => p.code === storedPeriod) ||
+        list.find((p) => p.is_default) ||
+        list[0];
+      setPeriod(preferred);
+      const dates = syncDatesFromPeriod(preferred);
+      persistSelection(next, preferred, dates);
+    },
+    [companies, syncDatesFromPeriod]
+  );
+
   const setDateFrom = useCallback(
     (value: string) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
@@ -378,6 +417,7 @@ export function FirmPeriodProvider({ children }: { children: ReactNode }) {
       error,
       setCompanyById,
       setPeriodById,
+      selectCompanyPeriod,
       setDateFrom,
       setDateTo,
       setDateRange,
@@ -397,6 +437,7 @@ export function FirmPeriodProvider({ children }: { children: ReactNode }) {
       error,
       setCompanyById,
       setPeriodById,
+      selectCompanyPeriod,
       setDateFrom,
       setDateTo,
       setDateRange,

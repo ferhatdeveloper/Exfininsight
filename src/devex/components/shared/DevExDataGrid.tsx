@@ -3137,17 +3137,23 @@ export function DevExDataGrid<T>({
   );
 
 
-  // Mobil: kart görünümü (tüm görünür kolonlar, sıkı etiket | değer)
+  // Mobil: kart görünümü — içerik yüksekliği; sabit height yoksa boş alan şişirme
   if (isMobile) {
+    const fillHeight =
+      height != null && height !== '' && height !== 'auto' && height !== '100%';
     return (
-      <div className={`flex h-full min-h-0 flex-1 flex-col overflow-hidden ${darkMode ? 'bg-gray-900' : 'bg-gray-50'}`}>
+      <div
+        className={`flex min-h-0 flex-col overflow-hidden ${
+          fillHeight ? 'h-full flex-1' : 'h-auto'
+        } ${darkMode ? 'bg-gray-900' : 'bg-gray-50'}`}
+      >
         {enableRefresh && (
-          <div className={`shrink-0 flex justify-end px-3 py-2 border-b ${darkMode ? 'border-gray-700 bg-gray-800' : 'border-gray-200 bg-white'}`}>
+          <div className={`shrink-0 flex justify-end px-2.5 py-1 border-b ${darkMode ? 'border-gray-700 bg-gray-800' : 'border-gray-200 bg-white'}`}>
             <button
               type="button"
               onClick={() => void handleToolbarRefresh()}
               disabled={isRefreshing}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-800 disabled:opacity-40 min-h-[40px]"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-md border border-slate-300 bg-white text-slate-800 disabled:opacity-40 min-h-[36px]"
               title={tm('filterRefresh') || 'Yenile'}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
@@ -3156,14 +3162,19 @@ export function DevExDataGrid<T>({
           </div>
         )}
         {enableFiltering && activeFilterChips.length > 0 && (
-          <div className={`shrink-0 px-3 py-2 border-b ${darkMode ? 'border-gray-700 bg-gray-800' : 'border-gray-200 bg-white'}`}>
+          <div className={`shrink-0 px-2.5 py-1.5 border-b ${darkMode ? 'border-gray-700 bg-gray-800' : 'border-gray-200 bg-white'}`}>
             {renderActiveFilterChips()}
           </div>
         )}
-        {/* Mobile Cards — sıkı satır: etiket | değer; tüm görünür kolonlar */}
-        <div data-grid-body className="min-h-0 flex-1 overflow-x-auto overflow-y-auto p-2 space-y-2">
+        {/* Mobile Cards — sıkı etiket | değer; max yükseklik ile scroll, footer alta yapışık */}
+        <div
+          data-grid-body
+          className={`overflow-x-auto overflow-y-auto p-1.5 space-y-1.5 ${
+            fillHeight ? 'min-h-0 flex-1' : 'max-h-[min(52vh,420px)]'
+          }`}
+        >
           {table.getRowModel().rows.length === 0 ? (
-            <div className="text-center py-12 text-gray-400">{tm('noDataFound')}</div>
+            <div className="text-center py-8 text-gray-400">{tm('noDataFound')}</div>
           ) : (
             table.getRowModel().rows.map((row) => {
               const cells = row
@@ -3172,7 +3183,7 @@ export function DevExDataGrid<T>({
               return (
                 <div
                   key={row.id}
-                  className="bg-white border border-gray-200 rounded-md px-2.5 py-2 space-y-1 active:scale-[0.99] transition-transform cursor-pointer"
+                  className="bg-white border border-gray-200 rounded-md px-2 py-1.5 space-y-0.5 active:scale-[0.99] transition-transform cursor-pointer"
                   onClick={() => onRowClick?.(row.original)}
                   onDoubleClick={() => onRowDoubleClick?.(row.original)}
                   onContextMenu={(e) => onRowContextMenu?.(e, row.original)}
@@ -3184,11 +3195,11 @@ export function DevExDataGrid<T>({
                       <div
                         key={cell.id}
                         className={[
-                          'flex items-baseline justify-between gap-3 min-w-0',
-                          idx === 0 ? 'pb-1 mb-0.5 border-b border-slate-100' : '',
+                          'flex items-baseline justify-between gap-2.5 min-w-0',
+                          idx === 0 ? 'pb-0.5 mb-0.5 border-b border-slate-100' : '',
                         ].join(' ')}
                       >
-                        <span className="text-[11px] text-gray-500 font-medium shrink-0 max-w-[42%]">
+                        <span className="text-[11px] text-gray-500 font-medium shrink-0 max-w-[42%] leading-tight">
                           {label}
                         </span>
                         <span
@@ -3209,15 +3220,15 @@ export function DevExDataGrid<T>({
         </div>
 
         {showFooterRow && (
-          <div className={`shrink-0 border-t-2 px-3 py-2 text-xs font-bold ${darkMode ? 'bg-gray-900 border-blue-500 text-blue-100' : 'bg-blue-50 border-blue-300 text-blue-900'}`}>
+          <div className={`shrink-0 border-t-2 px-2.5 py-1.5 text-xs font-bold ${darkMode ? 'bg-gray-900 border-blue-500 text-blue-100' : 'bg-blue-50 border-blue-300 text-blue-900'}`}>
             {resolvedFooterLabel != null && (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
                 <span>{resolvedFooterLabel}</span>
                 <span className={darkMode ? 'text-gray-400' : 'text-blue-600/80'}>({detailRowsForFooter.length})</span>
               </div>
             )}
             {mergedFooterSumColumns.length > 0 && (
-              <div className="mt-1 space-y-0.5">
+              <div className="mt-0.5 space-y-0.5">
                 {mergedFooterSumColumns.map((def) => {
                   const node = footerSumByColumnId.get(def.columnId);
                   if (node == null) return null;
@@ -3236,22 +3247,22 @@ export function DevExDataGrid<T>({
 
         {/* Mobile Pagination */}
         {enablePagination && (
-          <div className="shrink-0 bg-white border-t border-gray-200 p-3 sm:p-4 space-y-2">
-            <div className="text-xs sm:text-sm text-gray-600 text-center">
+          <div className="shrink-0 bg-white border-t border-gray-200 px-2.5 py-2 space-y-1.5">
+            <div className="text-xs text-gray-600 text-center">
               {tm('page')} {table.getState().pagination.pageIndex + 1} {tm('of')} {table.getPageCount()} • {table.getFilteredRowModel().rows.length} {tm('records')}
             </div>
             <div className="flex items-center gap-2">
               <button
                 onClick={() => table.previousPage()}
                 disabled={!table.getCanPreviousPage()}
-                className="flex-1 px-3 sm:px-4 py-2.5 sm:py-3 border border-gray-300 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all text-sm sm:text-base font-medium rounded-lg min-h-[44px] active:scale-95"
+                className="flex-1 px-3 py-2 border border-gray-300 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all text-sm font-medium rounded-lg min-h-[40px] active:scale-95"
               >
                 {tm('previous')}
               </button>
               <button
                 onClick={() => table.nextPage()}
                 disabled={!table.getCanNextPage()}
-                className="flex-1 px-3 sm:px-4 py-2.5 sm:py-3 border border-gray-300 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all text-sm sm:text-base font-medium rounded-lg min-h-[44px] active:scale-95"
+                className="flex-1 px-3 py-2 border border-gray-300 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all text-sm font-medium rounded-lg min-h-[40px] active:scale-95"
               >
                 {tm('next')}
               </button>

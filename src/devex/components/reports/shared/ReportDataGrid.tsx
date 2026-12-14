@@ -7,6 +7,7 @@ import {
 import { formatReportFooterSum, isReportSumColumnId } from '../../../utils/reportGridChrome';
 import { formatReportDateCell } from '../../../utils/dateLocale';
 import { useFirmaDonem } from '../../../contexts/FirmaDonemContext';
+import { useResponsive } from '../../../hooks/useResponsive';
 import {
   formatLedgerAmount,
   getFirmLedgerCurrency,
@@ -294,13 +295,17 @@ export function ReportColumnTable<T extends object>({
     [columns, footerCurrency],
   );
 
+  const { isMobile } = useResponsive();
   const heightStyle = typeof height === 'number' ? `${height}px` : height;
 
   /** Düzenleme pasif: sayfalama çubuğu yok · her zaman tüm satırlar */
   const showAllPageSize = Math.max(data.length, 1);
 
   return (
-    <div className="min-h-[280px]" style={{ height: heightStyle }}>
+    <div
+      className={isMobile ? 'min-h-0 h-auto' : 'min-h-[280px]'}
+      style={isMobile ? undefined : { height: heightStyle }}
+    >
       <DevExDataGrid<T>
         {...REPORT_GRID_DEFAULTS}
         data={data}
@@ -326,7 +331,7 @@ export function ReportColumnTable<T extends object>({
         onRefresh={onRefresh}
         refreshing={refreshing}
         excelFileName={excelFileName}
-        height="100%"
+        height={isMobile ? undefined : '100%'}
       />
     </div>
   );

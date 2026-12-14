@@ -15,7 +15,7 @@ export function SettingsPage() {
           <div>
             <h1 className="text-3xl font-bold">Ayarlar</h1>
             <p className="text-muted-foreground mt-1">
-              PostgREST meta, LOGO REST, ChatGPT/OpenRouter ve Grafana
+              PostgREST meta, LOGO REST, OpenAI API key / OpenRouter ve Grafana
             </p>
           </div>
           <Button asChild variant="outline" className="gap-2">

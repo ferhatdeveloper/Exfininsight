@@ -109,19 +109,16 @@ export function KasaOzetSheet({ reportName, rows, loading }: Props) {
   return (
     <div className="h-full min-h-0 flex bg-slate-50">
       <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
-        <div className="corp-header px-2.5 sm:px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="min-w-0 flex-1">
-            <div className="text-[13px] font-semibold text-slate-900">{reportName || 'Özet'}</div>
-            <div className="text-[11px] text-slate-500">
-              Kasa Analizi özet · {filtered.length} satır
-              {loading ? ' · yenileniyor…' : ''}
-            </div>
+        <div className="border-b border-slate-200 bg-white px-2 sm:px-3 py-1 flex items-center justify-between gap-2 shrink-0">
+          <div className="text-[11px] text-slate-500 tabular-nums truncate min-w-0">
+            {filtered.length} satır
+            {loading ? ' · …' : ''}
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <ReportMobileFilterTrigger
               activeCount={activeFilterCount}
               onClick={() => setFiltersOpen(true)}
-              className="h-9 sm:h-8"
+              className="h-8"
             />
             {activeFilterCount ? (
               <Button

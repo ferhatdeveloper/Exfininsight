@@ -496,6 +496,41 @@ app.post('/logo/execute', authMiddleware, async (req, res) => {
   }
 });
 
+/** Key var mı / kaynağı (değer döndürmez). Env fallback: OPENAI_API_KEY / OPENROUTER_API_KEY */
+app.get('/ai/status', authMiddleware, async (req, res) => {
+  try {
+    const settings = await pool.query(
+      `SELECT provider, model, enabled, is_default,
+              (api_key_encrypted IS NOT NULL AND length(trim(api_key_encrypted)) > 0) AS has_stored_key
+       FROM ai_provider_settings
+       WHERE tenant_id = $2
+         AND (user_id = $1 OR user_id IS NULL)`,
+      [req.user.sub, req.user.tenant_id]
+    );
+    const env = {
+      openai: Boolean(process.env.OPENAI_API_KEY),
+      openrouter: Boolean(process.env.OPENROUTER_API_KEY),
+    };
+    const providers = ['openai', 'openrouter'].map((provider) => {
+      const row = settings.rows.find((r) => r.provider === provider);
+      const hasStored = Boolean(row?.has_stored_key);
+      const hasEnv = env[provider];
+      return {
+        provider,
+        model: row?.model || (provider === 'openai' ? 'gpt-4o' : 'openai/gpt-4o'),
+        enabled: row ? Boolean(row.enabled) : provider === 'openai',
+        is_default: row ? Boolean(row.is_default) : provider === 'openai',
+        has_stored_key: hasStored,
+        has_env_key: hasEnv,
+        key_source: hasStored ? 'stored' : hasEnv ? 'env' : 'none',
+      };
+    });
+    res.json({ success: true, providers, env_fallback: true });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 app.post('/ai/nl-to-sql', authMiddleware, async (req, res) => {
   const { query, language = 'tr', module } = req.body || {};
   if (!query) return res.status(400).json({ error: 'query required' });
