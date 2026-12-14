@@ -248,7 +248,12 @@ public static class ServiceHelper
                || text.Contains("ERROR sc ", StringComparison.OrdinalIgnoreCase)
                || text.Contains("Missing runtime", StringComparison.OrdinalIgnoreCase)
                || text.Contains("Missing ExfinApi.exe", StringComparison.OrdinalIgnoreCase)
-               || text.Contains("nssm install/set failed", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("nssm install failed", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("nssm set/verify failed", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("nssm start failed", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("nssm failed for", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("ERROR admin required", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("YONETICI yetkisi", StringComparison.OrdinalIgnoreCase)
                || text.Contains("sc create failed", StringComparison.OrdinalIgnoreCase)
                || text.Contains("sc start failed", StringComparison.OrdinalIgnoreCase);
     }
