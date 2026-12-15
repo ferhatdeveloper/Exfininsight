@@ -132,8 +132,8 @@
     ],
     "icon": "electron/icons/",
     "category": "Office",
-    "synopsis": "Enterprise BI Platform for LOGO ERP & NEBIM V3",
-    "description": "Apache Superset based enterprise ERP AI BI platform with 190+ reports for LOGO ERP and NEBIM V3 systems.",
+    "synopsis": "Enterprise BI Platform for LOGO ERP",
+    "description": "Apache Superset based enterprise ERP AI BI platform with 190+ reports for LOGO ERP systems.",
     "desktop": {
       "Name": "EXFIN Insight",
       "GenericName": "Business Intelligence",

@@ -61,7 +61,7 @@
 - ✅ Timeout configuration (30s)
 - ✅ Error handling and logging
 - ✅ Mock data fallback for development
-- ✅ Multi-ERP support (LOGO/NEBIM)
+- ✅ LOGO ERP support
 
 **Dosya:** `/src/lib/github-api-service.ts` (güncellendi - 350+ satır)
 
@@ -96,7 +96,7 @@ Content-Type: application/json
 - ✅ Anthropic Claude integration
 - ✅ Provider selection (openai/anthropic)
 - ✅ LOGO ERP schema knowledge
-- ✅ NEBIM V3 schema knowledge
+- ✅ LOGO ERP schema knowledge
 - ✅ Multi-language support (TR/EN/AR/CKB)
 - ✅ Pattern-based fallback (no API key required)
 - ✅ JSON response parsing
@@ -115,7 +115,7 @@ Content-Type: application/json
    
 ✅ Schema Understanding:
    - LOGO ERP: 5 core tables (LG_CLCARD, LG_CLFLINE, LG_ITEMS, LG_STLINE, LG_INVOICE)
-   - NEBIM V3: 3 core tables (cdrsalemaster, cdrsaledetail, cdrproduct)
+   - LOGO ERP: çekirdek tablolar (satış, stok, cari)
    - Column descriptions in Turkish
    - Relationship awareness
    
@@ -276,7 +276,7 @@ VITE_CUSTOMER_API_URL
       ↓
 Customer's Server (api_servis)
       ↓
-LOGO/NEBIM Database (MSSQL)
+LOGO Database (MSSQL)
 ```
 
 **Important Notes:**
@@ -406,7 +406,7 @@ VITE_CUSTOMER_API_URL=http://localhost:8080/api
 - ✅ Navigation
 
 ### **P1 - YÜKSEK: 100% TAMAMLANDI** ✅
-- ✅ Report Browser (190+ reports)
+- ✅ Report Browser (LOGO reports)
 - ✅ Report Builder (Visual + SQL)
 - ✅ **Report Viewer (NEW)** ✅
 - ✅ Messaging System (4 channels)
@@ -437,8 +437,6 @@ LOGO_DB_HOST=192.168.1.50
 LOGO_DB_PORT=1433
 LOGO_DB_USER=sa
 LOGO_DB_PASSWORD=***
-NEBIM_DB_HOST=192.168.1.51
-NEBIM_DB_PORT=1433
 API_KEY=secure-random-key
 ```
 
@@ -515,7 +513,7 @@ npm run dev
 ### **Scenario 4: Custom API Integration**
 ```
 1. Müşteri sunucusuna api_servis kur
-2. LOGO/NEBIM database bağlantılarını ayarla
+2. LOGO database bağlantılarını ayarla
 3. Frontend .env dosyasına API URL ekle
 4. ✅ Gerçek verilerle çalış
 5. Development mode → production mode geçiş
@@ -544,7 +542,7 @@ npm run dev
 
 ### **AI NL-to-SQL:**
 ✅ Turkish queries are understood
-✅ SQL is generated for LOGO/NEBIM
+✅ SQL is generated for LOGO
 ✅ Queries are automatically executed
 ✅ Results are displayed inline
 ✅ SQL can be copied
@@ -625,7 +623,7 @@ npm run dev
 **🚀 Durum:** Production-ready
 
 **✨ Öne Çıkanlar:**
-- ✅ Gerçek LOGO/NEBIM verilerine bağlanabilir
+- ✅ Gerçek LOGO verilerine bağlanabilir
 - ✅ AI ile doğal dil sorguları çalışıyor
 - ✅ Raporlar interaktif görüntüleniyor
 - ✅ Dashboard'lar otomatik güncelleniyor

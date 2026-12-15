@@ -4,6 +4,7 @@
  */
 
 import type { OperationalDashboardPreset } from '@/data/operational-dashboard-preset';
+import { isKdvRelatedReport, isKdvVisible } from '@/lib/tenant-country';
 
 export const preparedPanelPresets: OperationalDashboardPreset[] = [
   {
@@ -82,7 +83,7 @@ export const preparedPanelPresets: OperationalDashboardPreset[] = [
   {
     id: 'preset-donem-ozet',
     name: 'Dönem paneli',
-    description: 'Mizan · bilanço · gelir · KDV — dönem sonu (canlı API)',
+    description: 'Mizan · bilanço · gelir — dönem sonu (canlı API)',
     category: 'Muhasebe',
     engine: 'insight',
     widgets: [
@@ -455,7 +456,21 @@ export function resolvePreparedPanelPresetId(id: string): string {
 
 export function getPreparedPanelPreset(id: string): OperationalDashboardPreset | undefined {
   const resolved = resolvePreparedPanelPresetId(id);
-  return preparedPanelPresets.find((p) => p.id === resolved);
+  const preset = preparedPanelPresets.find((p) => p.id === resolved);
+  if (!preset) return undefined;
+  if (isKdvVisible()) return preset;
+  return {
+    ...preset,
+    widgets: preset.widgets.filter(
+      (w) =>
+        !isKdvRelatedReport({
+          id: w.id,
+          name: w.title,
+          title: w.title,
+          queryId: w.queryId,
+        }),
+    ),
+  };
 }
 
 export const PREPARED_PANEL_PRESET_IDS = preparedPanelPresets.map((p) => p.id);

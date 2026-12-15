@@ -268,31 +268,6 @@ app.get("/make-server-16fff41c/logo-reports", async (c) => {
   }
 });
 
-// Get NEBIM reports endpoint
-app.get("/make-server-16fff41c/nebim-reports", async (c) => {
-  try {
-    const accessToken = c.req.header('Authorization')?.split(' ')[1];
-    const { data: { user }, error } = await supabase.auth.getUser(accessToken);
-    
-    if (error || !user) {
-      return c.json({ error: "Unauthorized" }, 401);
-    }
-
-    // TODO: Fetch from GitHub API service
-    return c.json({
-      success: true,
-      categories: [
-        { id: 'pos', name: 'POS Reports', count: 12 },
-        { id: 'retail', name: 'Retail Reports', count: 18 },
-      ],
-      total: 30
-    });
-  } catch (error: any) {
-    console.error('NEBIM reports fetch error:', error);
-    return c.json({ error: error.message }, 500);
-  }
-});
-
 // ==================== MESSAGING ENDPOINTS ====================
 
 // Send WhatsApp message
@@ -548,7 +523,6 @@ console.log('  - POST /make-server-16fff41c/init-demo');
 console.log('  - POST /make-server-16fff41c/test-connection');
 console.log('  - POST /make-server-16fff41c/execute-query');
 console.log('  - GET  /make-server-16fff41c/logo-reports');
-console.log('  - GET  /make-server-16fff41c/nebim-reports');
 console.log('  - POST /make-server-16fff41c/send-whatsapp');
 console.log('  - POST /make-server-16fff41c/send-telegram');
 console.log('  - POST /make-server-16fff41c/send-email');

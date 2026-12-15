@@ -235,7 +235,7 @@ export function DataSourceList() {
               type="button"
               variant="outline"
               className="gap-2"
-              onClick={() => navigate('/setup')}
+              onClick={() => navigate('/connections')}
             >
               <Wand2 className="h-4 w-4" />
               Sunucu API bağla
@@ -290,7 +290,7 @@ export function DataSourceList() {
                   Önce API kurulumunu tamamlayın (MSSQL + Object DLL), sonra firma bağlantısı ekleyin.
                 </p>
                 <div className="mt-6 flex flex-wrap justify-center gap-2">
-                  <Button type="button" variant="outline" onClick={() => navigate('/setup')}>
+                  <Button type="button" variant="outline" onClick={() => navigate('/connections')}>
                     <Wand2 className="mr-2 h-4 w-4" />
                     Kurulum sihirbazı
                   </Button>

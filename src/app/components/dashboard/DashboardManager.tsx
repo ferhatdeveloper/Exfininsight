@@ -29,6 +29,7 @@ import {
   removeBuilderDashboard,
   saveBuilderDashboard,
 } from '@/lib/builder-dashboards';
+import { useI18n } from '@/i18n';
 
 type ViewMode =
   | 'gallery'
@@ -60,6 +61,7 @@ function mapRowToDashboard(row: any): Dashboard {
 }
 
 export function DashboardManager() {
+  const { language, catalog } = useI18n();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [viewMode, setViewMode] = useState<ViewMode>('gallery');
@@ -274,19 +276,32 @@ export function DashboardManager() {
     const host = app || preparedApp;
     if (app) setPreparedApp(app);
     const fromStatic = LOGO_REPORTS.find((r) => r.id === sheet.queryId);
+    const localizedSheetName = catalog.mindSheetName(language, sheet.id, sheet.name);
+    const localizedSubtitle = sheet.subtitle
+      ? catalog.mindSheetSubtitle(language, sheet.id, sheet.subtitle)
+      : undefined;
+    const hostName = host
+      ? catalog.mindAppName(language, host.id, host.name)
+      : undefined;
     const report: LOGOReport = {
       ...(fromStatic || {
         id: sheet.queryId,
         code: sheet.queryId,
-        name: sheet.name,
+        name: localizedSheetName,
         category: 'Analiz',
         table: '',
-        description: sheet.subtitle || sheet.name,
+        description: localizedSubtitle || localizedSheetName,
         sqlTemplate: '',
         parameters: ['firm_no', 'period', 'date_from', 'date_to'],
       }),
-      name: sheet.name,
-      description: sheet.subtitle || fromStatic?.description || host?.name || sheet.name,
+      name: localizedSheetName,
+      description:
+        localizedSubtitle ||
+        (fromStatic
+          ? catalog.reportDescription(language, fromStatic.id, fromStatic.description)
+          : undefined) ||
+        hostName ||
+        localizedSheetName,
       sheetKind: sheet.sheetKind,
     };
     setPreparedSheetReport(report);
@@ -431,9 +446,17 @@ export function DashboardManager() {
             onOpenOperational={handleOpenOperational}
             onOpenErpGroup={handleOpenErpGroup}
             onOpenErpPin={handleOpenErpPin}
+            onOpenErpReport={(report) => {
+              setErpPinReport(report);
+              setViewMode('erp-pin');
+            }}
             onBrowseErpReports={() => handleBrowseErpReports(null)}
             onOpenPreparedApp={handleOpenPreparedApp}
             onOpenPreparedSheet={(app, sheet) => handleOpenPreparedSheet(sheet, app)}
+            onOpenLivePreset={(presetId) => {
+              setPreparedLivePresetId(presetId);
+              setViewMode('prepared-live');
+            }}
             showErpReports
           />
         )}

@@ -181,7 +181,7 @@ Her rapor için özel hızlı sorular gösterilir:
 A: Şu an demo modunda çalışıyor. Production'da gerçek AI entegrasyonu yapılacak.
 
 **S: Hangi raporlarda kullanabilirim?**
-A: Tüm LOGO ve NEBIM raporlarında kullanabilirsiniz.
+A: Tüm LOGO raporlarında kullanabilirsiniz.
 
 **S: Dil değişince mesaj geçmişi silinir mi?**
 A: Hayır, sadece arayüz dili değişir. Geçmiş korunur.
@@ -212,4 +212,4 @@ Sorun mu yaşıyorsunuz?
 ---
 
 **EXFIN Insight** - Enterprise BI Platform
-*Made with ❤️ for LOGO & NEBIM ERP Users*
+*Made with ❤️ for LOGO ERP Users*

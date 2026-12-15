@@ -14,7 +14,7 @@ interface LoginPageProps {
 }
 
 export function LoginPage({ onLoginSuccess }: LoginPageProps) {
-  const { t: _t } = useI18n();
+  const { t } = useI18n();
   const [firmCode, setFirmCode] = useState('DEMO');
   const [email, setEmail] = useState('admin@exfin.com');
   const [password, setPassword] = useState('admin123');
@@ -29,13 +29,17 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
     try {
       const result = await authClient.login(firmCode, email, password);
       if (!result.success || !result.access_token || !result.user) {
-        throw new Error(result.error || 'Giriş başarısız');
+        throw new Error(result.error || t('auth.loginFailed'));
       }
-      toast.success(`${result.tenant?.name || result.user.firm_code || 'Firma'} — giriş başarılı`);
+      toast.success(
+        t('auth.loginSuccessWithFirm', {
+          name: result.tenant?.name || result.user.firm_code || t('settings.company'),
+        })
+      );
       onLoginSuccess(result.access_token, result.user, result.tenant);
     } catch (err: any) {
-      setError(err.message || 'Giriş başarısız');
-      toast.error(err.message || 'Giriş başarısız');
+      setError(err.message || t('auth.loginFailed'));
+      toast.error(err.message || t('auth.loginFailed'));
     } finally {
       setIsLoading(false);
     }
@@ -51,7 +55,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
             </div>
           </div>
           <CardTitle className="text-2xl">EXFIN Insight</CardTitle>
-          <CardDescription>Firma kodu + e-posta ile SaaS giriş</CardDescription>
+          <CardDescription>{t('auth.saasLoginDesc')}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleLogin} className="space-y-4">
@@ -61,7 +65,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
               </Alert>
             )}
             <div className="space-y-2">
-              <Label htmlFor="firm_code">Firma kodu</Label>
+              <Label htmlFor="firm_code">{t('auth.firmCode')}</Label>
               <div className="relative">
                 <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                 <Input
@@ -77,7 +81,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
               </div>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="email">E-posta</Label>
+              <Label htmlFor="email">{t('auth.email')}</Label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                 <Input
@@ -91,7 +95,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
               </div>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="password">Şifre</Label>
+              <Label htmlFor="password">{t('auth.password')}</Label>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                 <Input
@@ -117,7 +121,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
               ) : (
                 <LogIn className="h-4 w-4 mr-2" />
               )}
-              Giriş Yap
+              {isLoading ? t('auth.loggingIn') : t('auth.login')}
             </Button>
             <p className="text-xs text-slate-500 text-center space-y-1">
               <span className="block">DEMO / admin@exfin.com / admin123</span>

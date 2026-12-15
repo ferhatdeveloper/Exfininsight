@@ -1,7 +1,9 @@
 /**
  * Rapor satırlarından DevEx ReportColumnTable kolonları —
- * tip (para/sayı/tarih/metin), Türkçe başlık, genişlik, dip toplam.
+ * tip (para/sayı/tarih/metin), dil bilinçli başlık, genişlik, dip toplam.
  */
+
+import { fieldLabel } from '@/i18n/catalog';
 
 export type ReportTableCol = {
   key: string;
@@ -92,16 +94,31 @@ const LABEL_MAP: Record<string, string> = {
   CUSTOMER_CODE: 'Müşteri kodu',
   CREDIT_LIMIT: 'Kredi limiti',
   TOTAL_BALANCE: 'Toplam bakiye',
+  TOPLAM_BORC: 'Toplam borç',
+  TOPLAM_ALACAK: 'Toplam alacak',
+  SON_HAREKET_TARIH: 'Son hareket tarihi',
+  SON_HAREKET_TARIHI: 'Son hareket tarihi',
+  NET_ETKI: 'Net etki',
+  COUNT: 'Adet',
 };
 
-export function reportColumnLabel(key: string, overrides?: Record<string, string>): string {
+export function reportColumnLabel(
+  key: string,
+  overrides?: Record<string, string>,
+  language: string = 'tr',
+): string {
   if (overrides?.[key]) return overrides[key];
-  if (LABEL_MAP[key]) return LABEL_MAP[key];
-  return key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).trim();
+  const up = key.toUpperCase();
+  const trFallback = LABEL_MAP[key] || LABEL_MAP[up];
+  return fieldLabel(language, key, trFallback);
 }
 
 function inferType(key: string, sample: unknown[]): ReportTableCol['type'] {
   if (DATE_RE.test(key) && !MONEY_RE.test(key)) return 'date';
+  // Kod / barkod kolonları — sayı gibi görünse bile metin (sola hiza)
+  if (/(^|_)(kodu|code|barcode|barkod)(_|$)/i.test(key) || /(kodu|code|barcode)$/i.test(key)) {
+    return 'text';
+  }
   // Yıl / ay / hafta / çeyrek → sayı (para değil)
   if (/^(yil|yıl|ay|hafta|ceyrek|çeyrek)$/i.test(key) || key === 'CEYREK') return 'number';
   if (RATIO_RE.test(key)) return 'number';
@@ -161,6 +178,7 @@ export function buildReportTableColumns(
     preferredOrder?: string[];
     maxVisible?: number;
     labelOverrides?: Record<string, string>;
+    language?: string;
     /** Görünürlük false olanları tamamen atlamak yerine defaultVisible=false bırak */
     keepHiddenKeys?: boolean;
   },
@@ -194,9 +212,10 @@ export function buildReportTableColumns(
         (type === 'number' && QTY_RE.test(key)));
     cols.push({
       key,
-      header: reportColumnLabel(key, opts?.labelOverrides),
+      header: reportColumnLabel(key, opts?.labelOverrides, opts?.language ?? 'tr'),
       type: isCount ? 'number' : type,
-      align: type === 'text' || type === 'date' ? 'left' : 'right',
+      align:
+        type === 'text' || type === 'date' || /(kodu|code|barcode)$/i.test(key) ? 'left' : 'right',
       ...sizes,
       footerSum,
       defaultVisible: !hidden,

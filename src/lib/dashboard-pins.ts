@@ -13,11 +13,19 @@ export type DashboardPin = {
 };
 
 const STORAGE_KEY = 'exfin_dashboard_pins';
-const SEED_KEY = 'exfin_core_firm_pins_seeded_v1';
+const SEED_KEY = 'exfin_core_firm_pins_seeded_v3';
 export const DASHBOARD_PINS_EVENT = 'exfin:dashboard-pins-changed';
 
 /** Tipik firma çekirdek raporları — bir kez pin’lenir */
 export const CORE_FIRM_PINS: Omit<DashboardPin, 'addedAt'>[] = [
+  { queryId: 'logo-145', name: 'Firma sağlık skoru', category: 'Yönetici', kind: 'kpi' },
+  { queryId: 'logo-130', name: 'Komuta merkezi nabız', category: 'Yönetici', kind: 'kpi' },
+  { queryId: 'logo-144', name: 'Aylık ivme motoru', category: 'Yönetici', kind: 'line' },
+  { queryId: 'logo-133', name: 'Alacak risk radarı', category: 'Yönetici', kind: 'hbar' },
+  { queryId: 'logo-143', name: 'Sessiz müşteri kaybı', category: 'Yönetici', kind: 'hbar' },
+  { queryId: 'logo-139', name: 'Marka savaş alanı', category: 'Yönetici', kind: 'bar' },
+  { queryId: 'logo-132', name: 'Cari Pareto 80/20', category: 'Yönetici', kind: 'bar' },
+  { queryId: 'logo-131', name: 'Günlük satış nabzı', category: 'Yönetici', kind: 'line' },
   { queryId: 'logo-072', name: 'Yönetici dönem KPI özeti', category: 'Yönetici', kind: 'kpi' },
   { queryId: 'logo-073', name: 'Yönetici aylık satış ve kâr', category: 'Yönetici', kind: 'bar' },
   { queryId: 'logo-108', name: 'Dönem kârlılık KPI', category: 'Yönetici', kind: 'kpi' },
@@ -35,7 +43,6 @@ export const CORE_FIRM_PINS: Omit<DashboardPin, 'addedAt'>[] = [
   { queryId: 'logo-017', name: 'Tedarikçi Bazlı Alım Analizi', category: 'Satın Alma', kind: 'bar' },
   { queryId: 'logo-104', name: 'Cari risk aşımı', category: 'Cari Hesap', kind: 'table' },
   { queryId: 'logo-112', name: 'Açık sipariş durum', category: 'Sipariş', kind: 'table' },
-  { queryId: 'logo-102', name: 'KDV özeti (satış / alış / iade)', category: 'Muhasebe', kind: 'table' },
 ];
 
 const MAX_PINS = 24;

@@ -2,7 +2,7 @@
   "name": "exfin-insight",
   "productName": "EXFIN Insight",
   "version": "1.0.0",
-  "description": "Apache Superset based Enterprise ERP AI BI Platform for LOGO ERP & NEBIM V3",
+  "description": "Apache Superset based Enterprise ERP AI BI Platform for LOGO ERP",
   "author": "EXFIN <support@exfin.com>",
   "homepage": "https://exfin.com",
   "license": "Commercial",
@@ -103,6 +103,7 @@
     "electron-builder": "^26.4.0",
     "tailwindcss": "4.1.12",
     "vite": "6.3.5",
+    "vite-plugin-pwa": "^1.3.0",
     "wait-on": "^8.0.4"
   },
   "peerDependencies": {
@@ -131,7 +132,6 @@
     "Business Intelligence",
     "Analytics",
     "LOGO ERP",
-    "NEBIM V3",
     "Dashboard",
     "Reports",
     "Superset",

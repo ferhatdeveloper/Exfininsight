@@ -1,4 +1,4 @@
-"""Lightweight auth helpers (prefer upstream JWT from services/auth)."""
+"""Auth helpers — API key / JWT + Logo kullanıcı girişi (firma kodu + user/pass)."""
 
 from __future__ import annotations
 
@@ -6,14 +6,37 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import time
-from fastapi import APIRouter, Depends, Form, HTTPException
+from typing import Any, Optional
 
+from fastapi import APIRouter, Depends, Form, HTTPException
+from pydantic import BaseModel, Field
+
+from app.clients.connections import ConnectionStore, get_connection_store
+from app.clients.mssql import MssqlClient, MssqlError, get_mssql_client
 from app.config import Settings, get_settings
 from app.middleware.auth import require_auth
 from app.models.schemas import TokenResponse
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
+
+
+class LogoLoginRequest(BaseModel):
+    firm_code: str = Field(..., description="SaaS / kurulum firma kodu (tenant)")
+    username: str = Field(..., description="Logo kullanıcı kodu")
+    password: str = Field(..., description="Logo / MSSQL kullanıcı şifresi")
+    firm_no: Optional[str] = None
+    period: Optional[str] = None
+
+
+class LogoIdentifyRequest(BaseModel):
+    """Adım 1: firma kodu olmadan kullanıcı + şifre → erişilebilir firma/şube listesi."""
+
+    username: str = Field(..., description="Logo kullanıcı kodu")
+    password: str = Field(..., description="Logo / MSSQL kullanıcı şifresi")
 
 
 def _b64url(data: bytes) -> str:
@@ -31,6 +54,97 @@ def _issue_hs256(payload: dict, secret: str) -> str:
     return f"{header}.{body}.{_b64url(sig)}"
 
 
+def _norm_code(raw: str) -> str:
+    return "".join(
+        c for c in (raw or "").strip().upper() if c.isalnum() or c in ("_", "-")
+    )
+
+
+def _sql_quote_literal(value: str) -> str:
+    """N'...' literal — yalnızca alfasayısal + sınırlı karakterlere izin."""
+    cleaned = "".join(
+        c for c in (value or "").strip() if c.isalnum() or c in ("_", "-", ".", "@")
+    )
+    return cleaned.replace("'", "''")
+
+
+async def _user_exists_in_logo(
+    mssql: MssqlClient,
+    username: str,
+    **conn_kwargs: Any,
+) -> tuple[bool, str]:
+    """L_USERS / LG_SLSMAN içinde kullanıcı kodu var mı?"""
+    code = _sql_quote_literal(username)
+    if not code:
+        return False, ""
+    lit = code.upper()
+    queries = [
+        f"""
+        SELECT TOP 1
+          LTRIM(RTRIM(CAST(CODE AS nvarchar(64)))) AS usercode,
+          LTRIM(RTRIM(CAST(ISNULL(NAME, CODE) AS nvarchar(200)))) AS name
+        FROM L_USERS WITH (NOLOCK)
+        WHERE UPPER(LTRIM(RTRIM(CAST(CODE AS nvarchar(64))))) = N'{lit}'
+        """,
+        f"""
+        SELECT TOP 1
+          LTRIM(RTRIM(CAST(SPECODE AS nvarchar(64)))) AS usercode,
+          LTRIM(RTRIM(CAST(ISNULL(DEFINITION_, SPECODE) AS nvarchar(200)))) AS name
+        FROM LG_SLSMAN WITH (NOLOCK)
+        WHERE UPPER(LTRIM(RTRIM(CAST(SPECODE AS nvarchar(64))))) = N'{lit}'
+        """,
+    ]
+    for sql in queries:
+        try:
+            result = await mssql.execute(
+                sql,
+                force_refresh=True,
+                cache_key=None,
+                **conn_kwargs,
+            )
+            rows = result.get("data") if isinstance(result, dict) else []
+            if rows:
+                name = str(rows[0].get("name") or rows[0].get("NAME") or code)
+                return True, name
+        except MssqlError as e:
+            logger.debug("logo user lookup skipped: %s", e)
+            continue
+        except Exception as e:  # noqa: BLE001
+            logger.debug("logo user lookup failed: %s", e)
+            continue
+    return False, ""
+
+
+async def _try_mssql_user_login(
+    mssql: MssqlClient,
+    *,
+    username: str,
+    password: str,
+    host: str,
+    database: str,
+    port: int,
+    driver: str,
+    encrypt: bool,
+    trust: bool,
+) -> bool:
+    """SQL Server login ile kimlik doğrula (Logo Windows/SQL kullanıcıları)."""
+    try:
+        await mssql.test_connection(
+            host=host,
+            database=database,
+            port=port,
+            user=username,
+            password=password,
+            driver=driver,
+            encrypt=encrypt,
+            trust_server_certificate=trust,
+        )
+        return True
+    except Exception as e:  # noqa: BLE001
+        logger.debug("mssql user login failed for %s: %s", username, type(e).__name__)
+        return False
+
+
 @router.get("/status")
 async def auth_status(
     identity: dict = Depends(require_auth),
@@ -40,12 +154,140 @@ async def auth_status(
         "auth_required": settings.auth_required,
         "api_key_configured": bool(settings.api_key),
         "jwt_configured": bool(settings.jwt_secret),
+        "tenant_code": getattr(settings, "tenant_code", "") or "",
+        "tenant_name": getattr(settings, "tenant_name", "") or "",
         "identity": {
             "authenticated": identity.get("authenticated"),
             "method": identity.get("method"),
             "sub": identity.get("sub"),
+            "firm_code": identity.get("firm_code"),
         },
     }
+
+
+async def _authenticate_against_conn(
+    *,
+    mssql: MssqlClient,
+    settings: Settings,
+    conn: Any,
+    username: str,
+    password: str,
+) -> tuple[Optional[str], str]:
+    """
+    Bir FirmConnection üzerinde kimlik doğrula.
+    Dönüş: (auth_method | None, display_name).
+    """
+    display_name = username
+
+    if (
+        conn.logo_username
+        and username.lower() == conn.logo_username.strip().lower()
+        and password == (conn.logo_password or "")
+    ):
+        return "connection_logo", display_name
+
+    if (
+        settings.logo_rest_username
+        and username.lower() == settings.logo_rest_username.strip().lower()
+        and password == (settings.logo_rest_password or "")
+    ):
+        return "env_logo_rest", display_name
+
+    if (
+        settings.logo_object_username
+        and username.lower() == settings.logo_object_username.strip().lower()
+        and password == (settings.logo_object_password or "")
+    ):
+        return "env_logo_object", display_name
+
+    if conn.mssql_ready and await _try_mssql_user_login(
+        mssql,
+        username=username,
+        password=password,
+        host=conn.mssql_host,
+        database=conn.mssql_database,
+        port=conn.mssql_port or 1433,
+        driver=conn.mssql_driver or settings.mssql_driver,
+        encrypt=bool(conn.mssql_encrypt),
+        trust=bool(conn.mssql_trust_server_certificate),
+    ):
+        return "mssql_sql_login", display_name
+
+    if (
+        conn.mssql_user
+        and username.lower() == conn.mssql_user.strip().lower()
+        and password == (conn.mssql_password or "")
+    ):
+        return "mssql_service_account", display_name
+
+    return None, display_name
+
+
+async def _enrich_display_name(
+    mssql: MssqlClient,
+    conn: Any,
+    username: str,
+    display_name: str,
+) -> str:
+    if not conn.mssql_ready:
+        return display_name
+    exists, name = await _user_exists_in_logo(
+        mssql,
+        username,
+        host=conn.mssql_host,
+        database=conn.mssql_database,
+        port=conn.mssql_port,
+        user=conn.mssql_user,
+        password=conn.mssql_password,
+        driver=conn.mssql_driver,
+        encrypt=conn.mssql_encrypt,
+        trust_server_certificate=conn.mssql_trust_server_certificate,
+    )
+    if exists and name:
+        return name
+    return display_name
+
+
+async def _pg_user_firm_access(settings: Settings, username: str) -> list[dict[str, Any]]:
+    """Merkez DB: logo_usercode → user_firm_access satırları (multi-API)."""
+    url = (getattr(settings, "pg_url", None) or "").strip()
+    if not url:
+        return []
+    try:
+        import asyncpg  # type: ignore
+    except ImportError:
+        return []
+    try:
+        conn = await asyncpg.connect(url)
+        try:
+            rows = await conn.fetch(
+                """
+                SELECT
+                  ufa.firm_code,
+                  COALESCE(NULLIF(trim(ufa.branch_label), ''), t.name, ufa.firm_code) AS name,
+                  COALESCE(NULLIF(trim(ufa.api_base_url), ''),
+                           NULLIF(trim(lc.api_base_url), ''), '') AS api_base_url,
+                  COALESCE(ufa.firm_no, t.logo_firm_no, '001') AS firm_no,
+                  COALESCE(ufa.period, t.default_period, '01') AS period,
+                  ufa.connection_id::text AS connection_id,
+                  ufa.is_default,
+                  t.id::text AS tenant_id
+                FROM users u
+                JOIN user_firm_access ufa ON ufa.user_id = u.id AND ufa.is_active = true
+                JOIN tenants t ON t.id = ufa.tenant_id
+                LEFT JOIN logo_connections lc ON lc.id = ufa.connection_id
+                WHERE u.is_active = true
+                  AND lower(COALESCE(u.logo_usercode, '')) = lower($1)
+                ORDER BY ufa.is_default DESC, ufa.firm_code ASC
+                """,
+                username.strip(),
+            )
+            return [dict(r) for r in rows]
+        finally:
+            await conn.close()
+    except Exception as e:  # noqa: BLE001
+        logger.debug("user_firm_access lookup skipped: %s", type(e).__name__)
+        return []
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -85,10 +327,228 @@ async def login(
             "sub": username,
             "iat": int(time.time()),
             "exp": int(time.time()) + 86400,
+            "firm_code": getattr(settings, "tenant_code", "") or "DEFAULT",
         },
         secret,
     )
     return TokenResponse(access_token=token)
+
+
+@router.post("/logo-identify")
+async def logo_identify(
+    body: LogoIdentifyRequest,
+    settings: Settings = Depends(get_settings),
+    store: ConnectionStore = Depends(get_connection_store),
+    mssql: MssqlClient = Depends(get_mssql_client),
+):
+    """
+    Adım 1 (RetailEX checkLoginPassword benzeri): firma kodu YOK.
+    Kullanıcı + şifre → erişilebilir firma/şube listesi (multi-API url dahil).
+    JWT vermez; firma seçimi sonrası /logo-login.
+    """
+    username = (body.username or "").strip()
+    password = body.password or ""
+    if not username or not password:
+        raise HTTPException(status_code=400, detail="username ve password gerekli")
+
+    firms: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    display_name = username
+
+    # 1) Merkez ACL (user_firm_access) — şifre ayrıca connection probe ile doğrulanır
+    acl_rows = await _pg_user_firm_access(settings, username)
+
+    # 2) Yerel / PG bağlantıları üzerinde kimlik dene
+    connections = await store.list_connections(include_inactive=False)
+    matched_any = False
+    for conn in connections:
+        if not conn.mssql_ready and not conn.logo_username:
+            continue
+        method, _ = await _authenticate_against_conn(
+            mssql=mssql,
+            settings=settings,
+            conn=conn,
+            username=username,
+            password=password,
+        )
+        if not method:
+            continue
+        matched_any = True
+        display_name = await _enrich_display_name(mssql, conn, username, display_name)
+        code = _norm_code(conn.tenant_code)
+        key = f"{code}|{(conn.api_base_url or '').lower()}"
+        if code and key not in seen:
+            seen.add(key)
+            firms.append(
+                {
+                    "firm_code": code,
+                    "name": conn.name or code,
+                    "api_base_url": conn.api_base_url or "",
+                    "firm_no": conn.firm_no or settings.default_firm_no,
+                    "period": conn.period or settings.default_period,
+                    "connection_id": conn.id if conn.id != "env-fallback" else None,
+                    "is_default": bool(conn.is_default),
+                    "source": "connection",
+                }
+            )
+
+    # ACL satırlarını birleştir (uzak şube API URL'leri)
+    if acl_rows:
+        # ACL varsa: şifre en az bir connection'da tuttuysa veya tek env login
+        env_ok = False
+        if (
+            settings.logo_rest_username
+            and username.lower() == settings.logo_rest_username.strip().lower()
+            and password == (settings.logo_rest_password or "")
+        ):
+            env_ok = True
+        if not matched_any and not env_ok and firms:
+            pass
+        if matched_any or env_ok or firms:
+            for row in acl_rows:
+                code = _norm_code(str(row.get("firm_code") or ""))
+                api = str(row.get("api_base_url") or "").strip().rstrip("/")
+                key = f"{code}|{api.lower()}"
+                if not code or key in seen:
+                    continue
+                seen.add(key)
+                firms.append(
+                    {
+                        "firm_code": code,
+                        "name": str(row.get("name") or code),
+                        "api_base_url": api,
+                        "firm_no": str(row.get("firm_no") or "001"),
+                        "period": str(row.get("period") or "01"),
+                        "connection_id": row.get("connection_id"),
+                        "is_default": bool(row.get("is_default")),
+                        "source": "user_firm_access",
+                    }
+                )
+            if env_ok and not matched_any:
+                matched_any = True
+
+    if not firms:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+
+    firms.sort(key=lambda f: (not f.get("is_default"), str(f.get("name") or "")))
+    return {
+        "ok": True,
+        "user": {"username": username, "name": display_name},
+        "firms": firms,
+        "count": len(firms),
+    }
+
+
+@router.post("/logo-login")
+async def logo_login(
+    body: LogoLoginRequest,
+    settings: Settings = Depends(get_settings),
+    store: ConnectionStore = Depends(get_connection_store),
+    mssql: MssqlClient = Depends(get_mssql_client),
+):
+    """
+    Adım 2: seçilen firma kodu + Logo kullanıcı / şifre → JWT.
+
+    Doğrulama sırası:
+    1) Tenant bağlantısı (firm_connections / env)
+    2) Bağlantıdaki kayıtlı logo_username/password eşleşmesi
+    3) MSSQL SQL login (verilen user/pass ile tenant DB)
+    4) Servis MSSQL ile L_USERS varlık kontrolü + servis hesabı şifresi (yalnızca aynı kullanıcı)
+    """
+    if not settings.jwt_secret and not settings.api_key:
+        raise HTTPException(
+            status_code=503,
+            detail="JWT_SECRET veya API_KEY gerekli",
+        )
+
+    firm_code = _norm_code(body.firm_code)
+    username = (body.username or "").strip()
+    password = body.password or ""
+    if len(firm_code) < 2:
+        raise HTTPException(status_code=400, detail="firm_code gerekli (min 2)")
+    if not username or not password:
+        raise HTTPException(status_code=400, detail="username ve password gerekli")
+
+    # Env tenant kısıtı: kurulumda tek firma varsa kod eşleşmeli
+    env_code = _norm_code(getattr(settings, "tenant_code", "") or "")
+    if env_code and firm_code != env_code:
+        conn_probe = await store.resolve(
+            tenant_code=firm_code,
+            allow_env_fallback=False,
+        )
+        if not conn_probe:
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid firm code or credentials",
+            )
+
+    conn = await store.resolve(
+        tenant_code=firm_code,
+        firm_no=body.firm_no,
+        period=body.period,
+        allow_env_fallback=settings.allow_env_connection_fallback,
+    )
+    if not conn or not conn.mssql_ready:
+        raise HTTPException(
+            status_code=401,
+            detail="Firma baglantisi bulunamadi — once Setup ile merkez DB kaydedin",
+        )
+
+    firm_no = body.firm_no or conn.firm_no or settings.default_firm_no
+    period = body.period or conn.period or settings.default_period
+
+    auth_method, display_name = await _authenticate_against_conn(
+        mssql=mssql,
+        settings=settings,
+        conn=conn,
+        username=username,
+        password=password,
+    )
+    if not auth_method:
+        raise HTTPException(status_code=401, detail="Invalid firm code or credentials")
+
+    if auth_method != "connection_logo":
+        display_name = await _enrich_display_name(mssql, conn, username, display_name)
+
+    secret = settings.jwt_secret or settings.api_key
+    token = _issue_hs256(
+        {
+            "sub": username,
+            "name": display_name,
+            "role": "exfin_user",
+            "firm_code": firm_code,
+            "firm_no": str(firm_no).zfill(3) if str(firm_no).isdigit() else str(firm_no),
+            "period": str(period).zfill(2) if str(period).isdigit() else str(period),
+            "tenant_id": conn.tenant_id,
+            "auth_method": auth_method,
+            "api_base_url": getattr(conn, "api_base_url", "") or "",
+            "iat": int(time.time()),
+            "exp": int(time.time()) + 86400,
+        },
+        secret,
+    )
+
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "auth_method": auth_method,
+        "user": {
+            "username": username,
+            "name": display_name,
+            "sub": username,
+            "role": "exfin_user",
+            "firm_code": firm_code,
+            "firm_no": str(firm_no),
+        },
+        "tenant": {
+            "code": firm_code,
+            "name": conn.name or getattr(settings, "tenant_name", "") or firm_code,
+            "logo_firm_no": str(firm_no),
+            "default_period": str(period),
+            "connection_id": conn.id if conn.id != "env-fallback" else None,
+            "api_base_url": getattr(conn, "api_base_url", "") or "",
+        },
+    }
 
 
 @router.get("/me")

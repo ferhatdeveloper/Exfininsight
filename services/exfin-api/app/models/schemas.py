@@ -178,6 +178,10 @@ class ExecuteResponse(BaseModel):
     status: str = "ok"
     data: list[Any] = Field(default_factory=list)
     row_count: int = 0
+    total_count: Optional[int] = None
+    truncated: bool = False
+    has_more: bool = False
+    complete: bool = True
     source: str = "mssql"
     firm_no: Optional[str] = None
     period: Optional[str] = None
@@ -224,6 +228,37 @@ class NlToSqlRequest(BaseModel):
     language: str = "tr"
     module: Optional[str] = None
     firm_no: Optional[str] = None
+    save_to_pool: bool = False
+    pool_name: Optional[str] = None
+    pool_code: Optional[str] = None
+    pool_category: str = "nl_saved"
+
+
+class PoolSaveRequest(BaseModel):
+    """NL→SQL veya elle SQL’i ortak query pool’a kaydet."""
+
+    sql_template: str
+    name: str
+    code: Optional[str] = None
+    id: Optional[str] = None
+    category: str = "nl_saved"
+    subcategory: Optional[str] = "nl_to_sql"
+    description_tr: Optional[str] = None
+    parameters: Optional[list[str]] = None
+
+
+class QueryAggregateRequest(BaseModel):
+    """Grid’den bağımsız SQL özet — COUNT + SUM(cols) tüm veri."""
+
+    firm_no: Optional[str] = None
+    period: Optional[str] = None
+    date_from: Optional[str] = None
+    date_to: Optional[str] = None
+    BaslangicTarihi: Optional[str] = None
+    BitisTarihi: Optional[str] = None
+    params: Optional[dict[str, Any]] = None
+    sum_columns: list[str] = Field(default_factory=list)
+    force_refresh: bool = False
 
 
 class CatalogRunRequest(BaseModel):
@@ -237,6 +272,9 @@ class CatalogRunRequest(BaseModel):
     BitisTarihi: Optional[str] = None
     params: Optional[dict[str, Any]] = None
     force_refresh: bool = False
+    """Sayfalama — chunked fetch (offset + limit)."""
+    offset: int = 0
+    limit: Optional[int] = None
 
 
 class CatalogRunResponse(BaseModel):
@@ -246,6 +284,13 @@ class CatalogRunResponse(BaseModel):
     name: str = ""
     data: list[Any] = Field(default_factory=list)
     row_count: int = 0
+    """SQL COUNT OVER veya birleşik toplam; yoksa row_count."""
+    total_count: Optional[int] = None
+    truncated: bool = False
+    has_more: bool = False
+    complete: bool = True
+    offset: int = 0
+    limit: Optional[int] = None
     source: str = "mssql"
     firm_no: Optional[str] = None
     period: Optional[str] = None

@@ -52,6 +52,13 @@ public static class UiTheme
         textBox.BorderStyle = BorderStyle.FixedSingle;
     }
 
+    public static void StyleListBox(ListBox listBox)
+    {
+        listBox.BackColor = InputBg;
+        listBox.ForeColor = Text;
+        listBox.BorderStyle = BorderStyle.FixedSingle;
+    }
+
     public static void StyleCheckBox(CheckBox checkBox)
     {
         checkBox.ForeColor = Text;

@@ -14,7 +14,7 @@ export type DataSource = {
   id: string;
   name: string;
   type: 'mssql' | 'postgresql' | 'api';
-  erpType: 'LOGO' | 'NEBIM' | 'CUSTOM';
+  erpType: 'LOGO' | 'CUSTOM';
   location: string;
   isActive: boolean;
   companyNo?: string;
@@ -43,19 +43,6 @@ export function DataSourceModal({ isOpen, onClose }: DataSourceModalProps) {
     },
     {
       id: '2',
-      name: 'NEBIM İstanbul',
-      type: 'postgresql',
-      erpType: 'NEBIM',
-      location: 'İstanbul Şube',
-      isActive: true,
-      companyNo: '002',
-      periodNo: '01',
-      host: '10.0.2.100',
-      port: '5432',
-      database: 'NEBIM_V5',
-    },
-    {
-      id: '3',
       name: 'API Gateway',
       type: 'api',
       erpType: 'CUSTOM',

@@ -127,7 +127,6 @@ nl_to_sql:
   # SQL Dialects
   sql_dialects:
     LOGO: mssql  # Microsoft SQL Server
-    NEBIM: mssql
   
   # Safety features
   safety:
@@ -384,10 +383,6 @@ fine_tuning:
     nl_to_sql_logo:
       base_model: gpt-3.5-turbo
       fine_tuned_model_id: ${LOGO_FINETUNED_MODEL}
-      
-    nl_to_sql_nebim:
-      base_model: gpt-3.5-turbo
-      fine_tuned_model_id: ${NEBIM_FINETUNED_MODEL}
 
 # ============================================================================
 # Experimental Features
@@ -441,8 +436,3 @@ compliance:
     at_rest: true
     in_transit: true
     algorithm: AES-256
-
-print("✅ AI Configuration Loaded")
-print(f"🤖 Provider: {ai['provider']}")
-print(f"🌐 Languages: {', '.join(nl_to_sql['languages'])}")
-print(f"💰 Monthly Budget: ${cost_management['budget']['monthly_limit']}")

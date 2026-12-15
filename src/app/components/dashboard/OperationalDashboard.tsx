@@ -41,6 +41,7 @@ import {
   type OperationalWidgetDef,
 } from '@/data/operational-dashboard-preset';
 import { getPreparedPanelPreset } from '@/data/prepared-panel-presets';
+import { useI18n } from '@/i18n';
 
 interface OperationalDashboardProps {
   onBack?: () => void;
@@ -140,10 +141,13 @@ function kpiValue(def: OperationalWidgetDef, rows: Record<string, unknown>[], ro
 }
 
 export function OperationalDashboard({ onBack, presetId, preset: presetProp }: OperationalDashboardProps) {
+  const { language, catalog } = useI18n();
   const preset =
     presetProp ||
     (presetId ? getPreparedPanelPreset(presetId) : undefined) ||
     operationalDashboardPreset;
+  const presetTitle = catalog.panelName(language, preset.id, preset.name);
+  const presetDesc = catalog.panelDescription(language, preset.id, preset.description);
   const { firmNo, periodCode, company, period, dateFrom, dateTo } = useFirmPeriod();
   const [states, setStates] = useState<Record<string, WidgetState>>({});
   const [loadingAll, setLoadingAll] = useState(true);
@@ -282,7 +286,7 @@ export function OperationalDashboard({ onBack, presetId, preset: presetProp }: O
             ) : null}
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-2xl font-bold text-slate-900">{preset.name}</h1>
+                <h1 className="text-2xl font-bold text-slate-900">{presetTitle}</h1>
                 <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">
                   Canlı API
                 </Badge>
@@ -291,7 +295,7 @@ export function OperationalDashboard({ onBack, presetId, preset: presetProp }: O
                   {firmNo}/{periodCode}
                 </Badge>
               </div>
-              <p className="text-sm text-slate-500 mt-1 max-w-2xl">{preset.description}</p>
+              <p className="text-sm text-slate-500 mt-1 max-w-2xl">{presetDesc}</p>
               <p className="text-xs text-slate-400 mt-1">
                 {company?.name || 'Şirket'} · {period?.name || periodCode}. Grafana zorunlu değil —
                 Insight içi panel. Opsiyonel:{' '}
@@ -321,14 +325,16 @@ export function OperationalDashboard({ onBack, presetId, preset: presetProp }: O
               size="sm"
               onClick={() => void loadAll()}
               disabled={loadingAll}
-              className="gap-2"
+              className="h-8 w-8 md:w-auto md:gap-2 p-0 md:px-3"
+              aria-label="Yenile"
+              title="Yenile"
             >
               {loadingAll ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 <RefreshCw className="w-4 h-4" />
               )}
-              Yenile
+              <span className="hidden md:inline">Yenile</span>
             </Button>
           </div>
         </div>
@@ -353,7 +359,9 @@ export function OperationalDashboard({ onBack, presetId, preset: presetProp }: O
                   </div>
                 )}
                 <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
-                  <CardTitle className="text-sm font-medium text-slate-600">{w.title}</CardTitle>
+                  <CardTitle className="text-sm font-medium text-slate-600">
+                    {catalog.widgetTitle(language, w.id, w.title)}
+                  </CardTitle>
                   <Icon className="w-4 h-4 text-slate-400" />
                 </CardHeader>
                 <CardContent>
@@ -395,7 +403,9 @@ export function OperationalDashboard({ onBack, presetId, preset: presetProp }: O
             return (
               <Card key={w.id} className="corp-surface rounded-sm shadow-none">
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base">{w.title}</CardTitle>
+                  <CardTitle className="text-base">
+                    {catalog.widgetTitle(language, w.id, w.title)}
+                  </CardTitle>
                   <CardDescription>{w.description}</CardDescription>
                 </CardHeader>
                 <CardContent className="h-64">
@@ -474,7 +484,9 @@ export function OperationalDashboard({ onBack, presetId, preset: presetProp }: O
                 <CardHeader className="pb-2">
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <CardTitle className="text-base">{w.title}</CardTitle>
+                      <CardTitle className="text-base">
+                        {catalog.widgetTitle(language, w.id, w.title)}
+                      </CardTitle>
                       <CardDescription>
                         {w.description}
                         {!st.error && st.rowCount > 0 ? ` · ${st.rowCount} satır` : ''}

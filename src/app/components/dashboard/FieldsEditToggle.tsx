@@ -5,6 +5,7 @@
 
 import { Lock, Unlock } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/i18n';
 
 type Props = {
   active: boolean;
@@ -20,24 +21,29 @@ export function FieldsEditToggle({
   className,
   compact = true,
 }: Props) {
-  const openLabel = compact ? 'Açık' : 'Düzenleme açık';
-  const closedLabel = compact ? 'Kapalı' : 'Kilitli';
+  const { tf } = useI18n();
+  const openLabel = compact
+    ? tf('sheets.fieldsEdit.open', 'Açık')
+    : tf('sheets.fieldsEdit.openLong', 'Düzenleme açık');
+  const closedLabel = compact
+    ? tf('sheets.fieldsEdit.closed', 'Kapalı')
+    : tf('sheets.fieldsEdit.closedLong', 'Kilitli');
 
   return (
     <div
       className={cn('inline-flex items-center gap-2', className)}
       role="group"
-      aria-label="Alan düzenleme"
+      aria-label={tf('sheets.fieldsEdit.aria', 'Alan düzenleme')}
     >
       <span className="hidden md:inline text-[11px] font-medium text-slate-500 whitespace-nowrap">
-        Düzenleme
+        {tf('sheets.fieldsEdit.label', 'Düzenleme')}
       </span>
       <div className="inline-flex h-8 items-center rounded-sm border border-slate-200 bg-slate-100/90 p-0.5">
         <button
           type="button"
           onClick={() => onChange(true)}
           aria-pressed={active}
-          title="Alanları düzenle (boyut, ölçü, kolon)"
+          title={tf('sheets.fieldsEdit.titleOpen', 'Alanları düzenle (boyut, ölçü, kolon)')}
           className={cn(
             'inline-flex h-7 items-center justify-center gap-1 sm:gap-1.5 rounded-[2px] px-2 sm:px-2.5 text-[11px] font-medium transition-colors',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/40',
@@ -53,7 +59,7 @@ export function FieldsEditToggle({
           type="button"
           onClick={() => onChange(false)}
           aria-pressed={!active}
-          title="Alanları kilitle (yalnızca görüntüle)"
+          title={tf('sheets.fieldsEdit.titleClosed', 'Alanları kilitle (yalnızca görüntüle)')}
           className={cn(
             'inline-flex h-7 items-center justify-center gap-1 sm:gap-1.5 rounded-[2px] px-2 sm:px-2.5 text-[11px] font-medium transition-colors',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/40',

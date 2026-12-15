@@ -52,6 +52,8 @@ class FirmConnection:
     logo_username: str = ""
     logo_password: str = ""
     logo_token: str = ""
+    # Multi-API: şube EXFIN API tabanı (boş = bu süreç / yerel)
+    api_base_url: str = ""
     is_active: bool = True
     is_default: bool = False
     last_test_at: Optional[str] = None
@@ -163,6 +165,7 @@ class ConnectionStore:
                 or row.get("api_key_encrypted")
                 or row.get("logo_token")
             ),
+            api_base_url=str(row.get("api_base_url") or "").strip().rstrip("/"),
             is_active=bool(row.get("is_active", True)),
             is_default=bool(row.get("is_default", False)),
             last_test_at=str(row["last_test_at"]) if row.get("last_test_at") else None,
@@ -284,6 +287,14 @@ class ConnectionStore:
                 or existing.get("logo_rest_base_url")
                 or ""
             ),
+            "api_base_url": str(
+                body.get("api_base_url")
+                if body.get("api_base_url") is not None
+                else existing.get("api_base_url")
+                or ""
+            )
+            .strip()
+            .rstrip("/"),
             "logo_username": str(
                 body.get("logo_username")
                 if body.get("logo_username") is not None
@@ -419,7 +430,7 @@ class ConnectionStore:
             row = await conn.fetchrow(
                 """
                 INSERT INTO logo_connections (
-                  id, tenant_id, tenant_code, name, rest_base_url,
+                  id, tenant_id, tenant_code, name, rest_base_url, api_base_url,
                   firm_no, period,
                   mssql_host, mssql_port, mssql_database, mssql_user,
                   mssql_password_encrypted, mssql_driver, mssql_encrypt,
@@ -428,20 +439,21 @@ class ConnectionStore:
                   username, password_encrypted, api_key_encrypted,
                   is_active, is_default, updated_at
                 ) VALUES (
-                  $1::uuid, $2::uuid, $3, $4, $5,
-                  $6, $7,
-                  $8, $9, $10, $11,
-                  $12, $13, $14,
-                  $15, $16::jsonb,
-                  $17, $18, $19,
-                  $20, $21, $22,
-                  $23, $24, NOW()
+                  $1::uuid, $2::uuid, $3, $4, $5, $6,
+                  $7, $8,
+                  $9, $10, $11, $12,
+                  $13, $14, $15,
+                  $16, $17::jsonb,
+                  $18, $19, $20,
+                  $21, $22, $23,
+                  $24, $25, NOW()
                 )
                 ON CONFLICT (id) DO UPDATE SET
                   tenant_id = COALESCE(EXCLUDED.tenant_id, logo_connections.tenant_id),
                   tenant_code = EXCLUDED.tenant_code,
                   name = EXCLUDED.name,
                   rest_base_url = EXCLUDED.rest_base_url,
+                  api_base_url = EXCLUDED.api_base_url,
                   firm_no = EXCLUDED.firm_no,
                   period = EXCLUDED.period,
                   mssql_host = EXCLUDED.mssql_host,
@@ -479,6 +491,7 @@ class ConnectionStore:
                 stored["tenant_code"],
                 stored["name"],
                 stored.get("rest_base_url") or "",
+                stored.get("api_base_url") or "",
                 stored["firm_no"],
                 stored["period"],
                 stored.get("mssql_host") or None,

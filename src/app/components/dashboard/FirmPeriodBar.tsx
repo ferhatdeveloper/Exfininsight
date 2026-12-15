@@ -4,6 +4,7 @@ import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
 import { CompanySelector } from '@/app/components/view-builder/CompanySelector';
 import { useFirmPeriod } from '@/contexts/FirmPeriodContext';
+import { useI18n } from '@/i18n';
 
 interface FirmPeriodBarProps {
   sticky?: boolean;
@@ -38,6 +39,7 @@ export function FirmPeriodBar({
   trailing,
   className = '',
 }: FirmPeriodBarProps) {
+  const { tf } = useI18n();
   const {
     dateFrom,
     dateTo,
@@ -66,12 +68,14 @@ export function FirmPeriodBar({
       <Button
         variant="outline"
         size="sm"
-        className="h-8 gap-1.5 shrink-0 rounded-sm"
+        className="h-8 w-8 md:w-auto md:gap-1.5 shrink-0 rounded-sm p-0 md:px-3"
         onClick={handleRefresh}
         disabled={loading || refreshing}
+        aria-label={tf('sheets.refresh', 'Yenile')}
+        title={tf('sheets.refresh', 'Yenile')}
       >
         <RefreshCw className={`w-3.5 h-3.5 ${loading || refreshing ? 'animate-spin' : ''}`} />
-        Yenile
+        <span className="hidden md:inline">{tf('sheets.refresh', 'Yenile')}</span>
       </Button>
     ) : null;
 
@@ -113,7 +117,7 @@ export function FirmPeriodBar({
             {!leading && (
               <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 shrink-0">
                 <CalendarRange className="w-3.5 h-3.5 text-slate-500" />
-                Tarih
+                {tf('sheets.date', 'Tarih')}
               </span>
             )}
             {leading && (
@@ -127,7 +131,7 @@ export function FirmPeriodBar({
               <Input
                 id="exfin-date-from"
                 type="date"
-                aria-label="Başlangıç tarihi"
+                aria-label={tf('sheets.dateFrom', 'Başlangıç tarihi')}
                 value={dateFrom}
                 onChange={(e) => setDateFrom(e.target.value)}
                 className="h-8 w-[128px] sm:w-[138px] border-0 bg-transparent rounded-none shadow-none focus-visible:ring-0 focus-visible:ring-offset-0 text-sm px-2"
@@ -138,7 +142,7 @@ export function FirmPeriodBar({
               <Input
                 id="exfin-date-to"
                 type="date"
-                aria-label="Bitiş tarihi"
+                aria-label={tf('sheets.dateTo', 'Bitiş tarihi')}
                 value={dateTo}
                 min={dateFrom}
                 onChange={(e) => setDateTo(e.target.value)}

@@ -50,7 +50,7 @@
 - ✅ Supabase config
 - ✅ GitHub API config
 - ✅ Messaging providers (WhatsApp, Telegram, Email, SMS)
-- ✅ Database connections (LOGO, NEBIM)
+- ✅ Database connections (LOGO)
 - ✅ AI services (OpenAI, Anthropic)
 - ✅ Security keys
 - ✅ Feature flags
@@ -220,7 +220,7 @@ cp .env.example .env
 
 # 5. Database connections:
 ⬜ LOGO_DB_* credentials
-⬜ NEBIM_DB_* credentials
+⬜ LOGO_DB_* credentials
 ```
 
 ### **Third-Party Setup:**
@@ -292,7 +292,7 @@ cp .env.example .env
 ## 🚀 Sonraki Adımlar (SPRINT 3)
 
 ### **Kritik:**
-1. **GitHub API Integration** - Real LOGO/NEBIM data
+1. **GitHub API Integration** - Real LOGO data
 2. **AI NL-to-SQL** - OpenAI/Anthropic integration
 3. **Report Viewer** - Execute & display results
 4. **Dashboard Real-time** - Auto-refresh
@@ -364,7 +364,7 @@ cp .env.example .env
 ✅ User can schedule messages
 ✅ Responsive on all devices
 
-❌ Real LOGO/NEBIM data (NEXT)
+❌ Real LOGO data (NEXT)
 ❌ AI query generation (NEXT)
 
 ---

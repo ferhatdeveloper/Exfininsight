@@ -145,7 +145,6 @@ export function ChartEditorPanel({ chart, onClose, onUpdate }: ChartEditorPanelP
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="LOGO ERP">LOGO ERP</SelectItem>
-                  <SelectItem value="NEBIM V3">NEBIM V3</SelectItem>
                   <SelectItem value="PostgreSQL">PostgreSQL</SelectItem>
                   <SelectItem value="MSSQL">Microsoft SQL Server</SelectItem>
                 </SelectContent>

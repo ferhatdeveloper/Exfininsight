@@ -3,7 +3,7 @@
  * Repository: https://github.com/ferhatdeveloper/api_servis
  * 
  * This service handles integration with the customer's on-premise API service
- * for LOGO ERP and NEBIM V3 data operations.
+ * for LOGO ERP data operations.
  * 
  * NOTE: The API service will be installed on customer's server, not GitHub.
  * The VITE_CUSTOMER_API_URL should point to customer's server.
@@ -172,36 +172,6 @@ export async function fetchLogoTableSchema(
 }
 
 /**
- * Fetch NEBIM table schema
- */
-export async function fetchNebimTableSchema(
-  tableName: string
-): Promise<CustomerApiResponse<{ columns: any[] }>> {
-  try {
-    console.log('[GitHub API] Fetching NEBIM schema:', tableName);
-    
-    await new Promise(resolve => setTimeout(resolve, 500));
-    
-    return {
-      success: true,
-      data: {
-        columns: [
-          { name: 'Id', type: 'int', nullable: false },
-          { name: 'Date', type: 'datetime', nullable: false },
-          { name: 'StoreName', type: 'varchar', nullable: true },
-          { name: 'Amount', type: 'decimal', nullable: true }
-        ]
-      }
-    };
-  } catch (error: any) {
-    return {
-      success: false,
-      error: error.message
-    };
-  }
-}
-
-/**
  * Generate mock query results for development
  */
 function generateMockQueryResult(query: string): QueryResult {
@@ -279,7 +249,7 @@ export async function fetchDatabases(
     
     return {
       success: true,
-      data: ['LOGO_001_2025', 'LOGO_001_2024', 'NEBIM_V3_PROD', 'NEBIM_V3_TEST']
+      data: ['LOGO_001_2025', 'LOGO_001_2024']
     };
   } catch (error: any) {
     return {
@@ -301,13 +271,9 @@ export async function fetchTables(
     
     await new Promise(resolve => setTimeout(resolve, 700));
     
-    const tables = database.includes('LOGO') 
-      ? ['LG_CLCARD', 'LG_CLFLINE', 'LG_ITEMS', 'LG_STLINE', 'LG_INVOICE', 'LG_BNCARD']
-      : ['cdrsalemaster', 'cdrsaledetail', 'cdrproduct', 'cdrinventory', 'cdrstore'];
-    
     return {
       success: true,
-      data: tables
+      data: ['LG_CLCARD', 'LG_CLFLINE', 'LG_ITEMS', 'LG_STLINE', 'LG_INVOICE', 'LG_BNCARD']
     };
   } catch (error: any) {
     return {
@@ -321,7 +287,6 @@ export const GitHubApiService = {
   testDatabaseConnection,
   executeQuery,
   fetchLogoTableSchema,
-  fetchNebimTableSchema,
   fetchDatabases,
   fetchTables
 };

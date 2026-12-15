@@ -98,8 +98,8 @@
 │           └── ConnectionManager.tsx
 │
 └── /data
-    ├── logo-reports.ts (160+ raporlar)
-    ├── nebim-reports.ts (30+ raporlar)
+    ├── logo-reports.ts (LOGO raporlarılar)
+    ├── logo-reports (LOGO raporları)
     ├── dashboard-templates.ts
     └── demo-data-loader.ts
 ```
@@ -165,7 +165,7 @@
 | ReportBrowserAdvanced | ReportViewer | Import + Conditional render | ✅ |
 | ReportBrowserAdvanced | DashboardManager | `onNavigateToViewBuilder` callback | ✅ |
 | ReportBrowserAdvanced | LOGO_REPORTS | Data import | ✅ |
-| ReportBrowserAdvanced | NEBIM_REPORTS | Data import | ✅ |
+| ReportBrowserAdvanced | LOGO_REPORTS | Data import | ✅ |
 
 ---
 

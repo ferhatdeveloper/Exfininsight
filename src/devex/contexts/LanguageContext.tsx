@@ -1,145 +1,26 @@
 /**
- * RetailEX LanguageContext uyumlu shim — DevExDataGrid `tm()` anahtarları.
- * Tam i18n paketi taşınmaz; TR varsayılan sözlük.
+ * DevEx LanguageContext — grid `tm()` + `exfin-language` ile ana I18nProvider senkron.
  */
-import React, { createContext, useContext, useMemo, type ReactNode } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import {
+  GRID_TM_BY_LANG,
+  GRID_TM_STORAGE_KEY,
+  isGridTmLanguage,
+  readStoredGridLanguage,
+  resolveGridTmLanguage,
+  tmLookup,
+  type GridTmLanguage,
+} from '../i18n/grid-tm';
 
-const GRID_TM: Record<string, string> = {
-  localeCode: 'tr-TR',
-  columns: 'Kolonlar',
-  columnVisibilityTitle: 'Kolon görünürlüğü',
-  columnVisibilityHint: 'Görmek istediğiniz kolonları seçin',
-  columnVisibilitySavedNote: 'Tercih bu cihazda saklanır',
-  columnsVisibleCount: 'görünür',
-  hideAllColumns: 'Tümünü gizle',
-  showAllColumns: 'Tümünü göster',
-  noMatchingColumns: 'Eşleşen kolon yok',
-  searchColumns: 'Kolon ara…',
-  search: 'Ara',
-  apply: 'Uygula',
-  clear: 'Temizle',
-  filterType: 'Filtre tipi',
-  value: 'Değer',
-  dateFrom: 'Başlangıç',
-  dateTo: 'Bitiş',
-  first: 'İlk',
-  last: 'Son',
-  previous: 'Önceki',
-  next: 'Sonraki',
-  page: 'Sayfa',
-  of: '/',
-  show: 'Göster',
-  records: 'kayıt',
-  total: 'Toplam',
-  noDataFound: 'Veri bulunamadı',
-  exportExcel: 'Excel',
-  print: 'Yazdır',
-  filterRefresh: 'Yenile',
-  dragAndDropToReorder: 'Sürükleyerek sıralayın',
-  catalogSelectAll: 'Tümünü seç',
-  gridSelectAllTitle: 'Tümünü seç',
-  gridResizeColumn: 'Kolon genişliğini ayarla',
-  gridBoolYes: 'Evet',
-  gridBoolNo: 'Hayır',
-  gridFilterEmpty: '(Boş)',
-  gridFilterDateFilter: 'Tarih filtresi',
-  gridFilterDatePresets: 'Hazır aralıklar',
-  gridFilterDateRangeHint: 'Tarih aralığını seçin veya hazır aralık kullanın',
-  gridFilterIncludeTime: 'Saat dahil',
-  gridFilterNumberFilter: 'Sayı filtresi',
-  gridFilterTextFilter: 'Metin filtresi',
-  gridFilterValueList: 'Değer listesi',
-  gridGroupByThisColumn: 'Bu kolona göre grupla',
-  gridGroupClear: 'Gruplamayı kaldır',
-  gridClearGrouping: 'Gruplamayı kaldır',
-  gridGroupColumnMenuTitle: 'Gruplama',
-  gridGroupSubtotal: 'Grup alt toplam',
-  extractGroupSubtotal: 'Alt toplam',
-  gridPivotChartOpen: 'Grup grafiği',
-  gridPivotChartShort: 'Grafik',
-  activeFiltersBarTitle: 'Aktif filtreler',
-  activeFiltersSelectedCount: '{count} seçili',
-  removeFilter: 'Filtreyi kaldır',
-  reportColumnFiltersClearAll: 'Filtreleri temizle',
-  reportColumnFiltersOpEquals: 'Eşittir',
-  reportColumnFiltersOpNotEquals: 'Eşit değil',
-  reportColumnFiltersOpContains: 'İçerir',
-  reportColumnFiltersOpDoesNotContain: 'İçermez',
-  reportColumnFiltersOpStartsWith: 'İle başlar',
-  reportColumnFiltersOpEndsWith: 'İle biter',
-  reportColumnFiltersOpBefore: 'Önce',
-  reportColumnFiltersOpAfter: 'Sonra',
-  reportColumnFiltersOpBetween: 'Arasında',
-  reportColumnFiltersOpGt: 'Büyüktür',
-  reportColumnFiltersOpGte: 'Büyük eşit',
-  reportColumnFiltersOpLt: 'Küçüktür',
-  reportColumnFiltersOpLte: 'Küçük eşit',
-  reportColumnFiltersOpMultiSelect: 'Çoklu seçim',
-  reportColumnFiltersOpEmpty: 'Boş',
-  reportDatePresetToday: 'Bugün',
-  reportDatePresetWeek: 'Bu hafta',
-  reportDatePresetMonth: 'Bu ay',
-  reportDatePresetLastMonth: 'Geçen ay',
-  bCallBoardToday: 'Bugün',
-  bCallBoardWeek: 'Bu hafta',
-  bCallBoardMonth: 'Bu ay',
-
-  close: 'Kapat',
-  back: 'Geri dön',
-  delete: 'Sil',
-  gridPivotChartTitle: 'Grup özet grafiği',
-  gridPivotGroups: 'Gruplar',
-  gridPivotSummary: 'Grup özeti',
-  gridPivotTotalRecords: 'Toplam kayıt',
-  gridPivotTopGroup: 'En büyük grup',
-  gridPivotMetrics: 'Metrikler',
-  gridPivotNoData: 'Grafik için veri yok',
-  gridPivotRowCount: 'Satır sayısı',
-  gridPivotMetricEmpty: 'Seçili metrikte değer yok. Başka bir metrik seçin.',
-  gridPivotMetricsMax: 'En fazla {count} metrik',
-  gridPivotMetricsCompareHint: 'Karşılaştırma için metrik seçin',
-  gridPivotMetricsPieHint: 'Pasta/halka: tek metrik',
-  gridPivotDashEmpty: 'Kayıtlı özet yok',
-  gridPivotDashList: 'Kayıtlı özetler',
-  gridPivotDashLoaded: 'Özet yüklendi',
-  gridPivotDashSaveBtn: 'Özet kaydet',
-  gridPivotDashSaved: 'Özet kaydedildi',
-  gridPivotDashSavedBadge: 'Kayıtlı',
-  gridPivotDashTitle: 'Grup dashboard',
-  gridPivotDashTitlePh: 'Dashboard adı',
-  gridPivotDashUpdate: 'Güncelle',
-  gridPivotDashPin: 'Panele pinle',
-  gridPivotDashPinHint: 'Canlı panele pinle',
-  gridPivotDashPinned: 'Canlı panele eklendi',
-  gridPivotAgg: 'Ölçü',
-  gridPivotTab: 'Pivot',
-  gridChartBarTab: 'Sütun',
-  gridChartHBarTab: 'Yatay',
-  gridChartStackedTab: 'Yığın',
-  gridChartLineTab: 'Çizgi',
-  gridChartAreaTab: 'Alan',
-  gridChartComboTab: 'Kombo',
-  gridChartPieTab: 'Pasta',
-  gridChartDonutTab: 'Halka',
-  gridChartPieOther: 'Diğer',
-  gridChartPieTopN: 'İlk {shown} dilim + Diğer ({hidden} grup)',
-  gridChartPieLegend: 'Dilimler',
-  gridPivotAggSum: 'Toplam',
-  gridPivotAggAvg: 'Ortalama',
-  gridPivotAggCount: 'Adet',
-  gridChartExportPng: 'PNG indir',
-  gridChartExportSvg: 'SVG indir',
-  gridChartExportPngOk: 'PNG indirildi',
-  gridChartExportSvgOk: 'SVG indirildi',
-  gridChartExportFail: 'Grafik dışa aktarılamadı',
-  gridChartExportNeedChart: 'Önce bir grafik tipi seçin',
-  gridPivotGrafanaFail: 'Grafana gönderilemedi',
-  gridPivotGrafanaHint: 'Opsiyonel Grafana (zorunlu değil)',
-  gridPivotGrafanaNeedConfig: 'Grafana yapılandırılmamış',
-  gridPivotGrafanaOk: 'Grafana’ya gönderildi',
-  gridPivotGrafanaReadyRetry: 'Yeniden dene',
-  gridPivotGrafanaSend: 'Grafana’ya gönder',
-};
+export type { GridTmLanguage as DevExLanguage };
 
 interface LanguageContextType {
   language: string;
@@ -151,29 +32,88 @@ interface LanguageContextType {
 
 const LanguageContext = createContext<LanguageContextType | undefined>(undefined);
 
+function writeStoredLanguage(lang: GridTmLanguage): void {
+  try {
+    localStorage.setItem(GRID_TM_STORAGE_KEY, lang);
+  } catch {
+    /* ignore quota / private mode */
+  }
+}
+
 export function LanguageProvider({ children }: { children: ReactNode }) {
+  const [language, setLanguageState] = useState<GridTmLanguage>(() => readStoredGridLanguage('tr'));
+
+  const setLanguage = useCallback((lang: string) => {
+    if (!isGridTmLanguage(lang)) return;
+    setLanguageState(lang);
+    writeStoredLanguage(lang);
+  }, []);
+
+  // Mount: localStorage ile hizala (I18nProvider aynı key’i kullanır)
+  useEffect(() => {
+    const stored = readStoredGridLanguage(language);
+    if (stored !== language) setLanguageState(stored);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only on mount
+  }, []);
+
+  // Cross-tab: I18nProvider / başka sekme `exfin-language` yazınca
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== GRID_TM_STORAGE_KEY || e.newValue == null) return;
+      const next = resolveGridTmLanguage(e.newValue);
+      setLanguageState((prev) => (prev === next ? prev : next));
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  // Aynı sekme: I18nProvider `document.documentElement.lang` + localStorage günceller;
+  // storage event aynı sekmede tetiklenmez → lang attr + focus/visibility ile hizala
+  useEffect(() => {
+    const syncFromSources = () => {
+      // I18nProvider setLanguage → localStorage + document.lang; storage event aynı sekmede yok
+      const next = readStoredGridLanguage();
+      setLanguageState((prev) => (prev === next ? prev : next));
+    };
+    const mo = new MutationObserver(syncFromSources);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+    window.addEventListener('focus', syncFromSources);
+    document.addEventListener('visibilitychange', syncFromSources);
+    return () => {
+      mo.disconnect();
+      window.removeEventListener('focus', syncFromSources);
+      document.removeEventListener('visibilitychange', syncFromSources);
+    };
+  }, []);
+
   const value = useMemo<LanguageContextType>(
     () => ({
-      language: 'tr',
-      setLanguage: () => undefined,
+      language,
+      setLanguage,
       t: {},
-      translations: { tr: {} },
-      tm: (key: string) => GRID_TM[key] ?? key,
+      translations: Object.fromEntries(
+        (Object.keys(GRID_TM_BY_LANG) as GridTmLanguage[]).map((code) => [code, {}]),
+      ),
+      tm: (key: string) => tmLookup(language, key),
     }),
-    [],
+    [language, setLanguage],
   );
+
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 }
 
 export function useLanguage() {
   const ctx = useContext(LanguageContext);
   if (!ctx) {
+    const lang = readStoredGridLanguage('tr');
     return {
-      language: 'tr',
+      language: lang,
       setLanguage: () => undefined,
       t: {},
-      translations: { tr: {} },
-      tm: (key: string) => GRID_TM[key] ?? key,
+      translations: Object.fromEntries(
+        (Object.keys(GRID_TM_BY_LANG) as GridTmLanguage[]).map((code) => [code, {}]),
+      ),
+      tm: (key: string) => tmLookup(lang, key),
     } satisfies LanguageContextType;
   }
   return ctx;

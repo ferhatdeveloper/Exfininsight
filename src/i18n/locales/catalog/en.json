@@ -1,0 +1,1113 @@
+{
+  "reports": {
+    "logo-001": {
+      "name": "Accounts Receivable List",
+      "description": "List of all customer/vendor accounts"
+    },
+    "logo-002": {
+      "name": "Account Balances",
+      "description": "Debit/credit balances by account"
+    },
+    "logo-003": {
+      "name": "Account Transactions",
+      "description": "Detailed account movement lines"
+    },
+    "logo-004": {
+      "name": "Receivables Aging Report",
+      "description": "Due-date based receivables aging analysis"
+    },
+    "logo-005": {
+      "name": "Account Risk Analysis",
+      "description": "Credit risk limits (DBSLIMIT1) and utilization rates"
+    },
+    "logo-006": {
+      "name": "Inventory Items List",
+      "description": "List of all inventory items"
+    },
+    "logo-007": {
+      "name": "Warehouse Stock Quantities",
+      "description": "Stock quantities by warehouse"
+    },
+    "logo-008": {
+      "name": "Stock In/Out Movements",
+      "description": "Detailed inventory receipts and issues"
+    },
+    "logo-009": {
+      "name": "Critical Stock Levels",
+      "description": "Items below minimum stock level"
+    },
+    "logo-010": {
+      "name": "Inventory Turnover",
+      "description": "Inventory turnover rate analysis"
+    },
+    "logo-011": {
+      "name": "Sales Invoices",
+      "description": "List of sales invoices"
+    },
+    "logo-012": {
+      "name": "Sales Invoice Details",
+      "description": "Sales invoice line details"
+    },
+    "logo-013": {
+      "name": "Sales by Account",
+      "description": "Sales analysis by customer account"
+    },
+    "logo-014": {
+      "name": "Sales by Product",
+      "description": "Sales analysis by product"
+    },
+    "logo-015": {
+      "name": "Monthly Sales Trend",
+      "description": "Monthly sales trend analysis"
+    },
+    "logo-016": {
+      "name": "Purchase Invoices",
+      "description": "List of purchase invoices"
+    },
+    "logo-017": {
+      "name": "Purchases by Supplier",
+      "description": "Purchase analysis by supplier"
+    },
+    "logo-018": {
+      "name": "Cash Movements",
+      "description": "Cash in and out transactions"
+    },
+    "logo-019": {
+      "name": "Bank Movements",
+      "description": "Bank account transactions"
+    },
+    "logo-020": {
+      "name": "Cash/Bank Balances",
+      "description": "Cash and bank account balances"
+    },
+    "logo-021": {
+      "name": "Production Orders",
+      "description": "List of production orders"
+    },
+    "logo-051": {
+      "name": "Top Selling Items",
+      "description": "EncokSatilanStok — period sales qty/amount ranking"
+    },
+    "logo-052": {
+      "name": "Top Purchased Items",
+      "description": "EncokAlinanStok — period purchase qty/amount ranking"
+    },
+    "logo-053": {
+      "name": "Top Sales Accounts",
+      "description": "EncokSatisYapilanCari — sales totals by account"
+    },
+    "logo-054": {
+      "name": "Top Purchase Accounts",
+      "description": "EncokAlimYapilanCari — purchase totals by supplier"
+    },
+    "logo-055": {
+      "name": "Inactive Accounts",
+      "description": "HareketGormeyenCariler — active accounts with no CLFLINE in date range"
+    },
+    "logo-056": {
+      "name": "Inactive Inventory Items",
+      "description": "HareketGormeyenStoklar — active items with no STLINE in date range"
+    },
+    "logo-057": {
+      "name": "Service Invoice List",
+      "description": "HizmetFaturaListesi — invoices with LINETYPE=4 service lines"
+    },
+    "logo-058": {
+      "name": "Account Statement with Stock",
+      "description": "StokluCariExtre — account movements + linked stock line (if any)"
+    },
+    "logo-059": {
+      "name": "General Analysis (Monthly Buy/Sell)",
+      "description": "GenelAnaliz — monthly purchase/sales/return net totals (XML tags)"
+    },
+    "logo-060": {
+      "name": "Collection List",
+      "description": "CLFLINE collections — account · salesperson · location · IQD/USD"
+    },
+    "logo-061": {
+      "name": "Salesperson Daily Sales Report",
+      "description": "SaticiGunlukRapor — daily invoice summary by salesperson"
+    },
+    "logo-062": {
+      "name": "Voucher Cost Summary",
+      "description": "FisMaliyet — stock voucher/line cost (PRICE*AMOUNT) summary; not a full cost engine"
+    },
+    "logo-063": {
+      "name": "Monthly Sales Lines by Account",
+      "description": "Sales/return lines by account, item, salesperson and month"
+    },
+    "logo-064": {
+      "name": "Monthly Sales and Profit Lines",
+      "description": "Net amount, cost and profit on sales/return lines"
+    },
+    "logo-065": {
+      "name": "Received Service Invoice Detail",
+      "description": "Received service invoice lines — account, project, GL, warehouse"
+    },
+    "logo-066": {
+      "name": "Warehouse Stock Qty and Value",
+      "description": "On-hand qty, average and total value by warehouse"
+    },
+    "logo-067": {
+      "name": "Sales Movements by Account",
+      "description": "Sales summary by account + item + warehouse + salesperson"
+    },
+    "logo-068": {
+      "name": "Inter-Warehouse Transfer Movements",
+      "description": "Warehouse transfer vouchers — from/to warehouse and quantity"
+    },
+    "logo-069": {
+      "name": "Salesperson Collection Status",
+      "description": "Last invoice, last collection and total debt by salesperson"
+    },
+    "logo-070": {
+      "name": "Account Status Summary",
+      "description": "Last movement, last sales invoice, last collection and period balance"
+    },
+    "logo-071": {
+      "name": "AR vs GL Balance Comparison",
+      "description": "Compares account debit/credit with linked GL account balance"
+    },
+    "logo-072": {
+      "name": "Executive Period KPI Summary",
+      "description": "Sales, returns, net revenue, estimated profit and open AR — one-row summary"
+    },
+    "logo-073": {
+      "name": "Executive Monthly Sales & Profit",
+      "description": "Net revenue, returns and estimated profit by month"
+    },
+    "logo-074": {
+      "name": "Executive Top Account Sales",
+      "description": "Top 50 accounts by net revenue"
+    },
+    "logo-075": {
+      "name": "Executive Inventory Group Sales",
+      "description": "Net revenue and profit by inventory group"
+    },
+    "logo-076": {
+      "name": "Executive Salesperson Performance",
+      "description": "Net revenue, returns and invoice count by salesperson"
+    },
+    "logo-077": {
+      "name": "Executive Open Receivables Summary",
+      "description": "Accounts with positive balance — highest receivables"
+    },
+    "logo-078": {
+      "name": "Executive Warehouse Stock Value",
+      "description": "On-hand quantity and stock value by warehouse"
+    },
+    "logo-079": {
+      "name": "Trial Balance (Account Balances)",
+      "description": "Debit/credit and balance by account code (EMFLINE DEBIT/CREDIT)"
+    },
+    "logo-080": {
+      "name": "Balance Sheet Summary (Account Class)",
+      "description": "Class 1–5 accounts — assets / liabilities summary"
+    },
+    "logo-081": {
+      "name": "Income Statement Summary",
+      "description": "Class 6–7 income/expense account summary"
+    },
+    "logo-082": {
+      "name": "GL Account Balances",
+      "description": "Chart of accounts + period debit/credit/balance"
+    },
+    "logo-083": {
+      "name": "Period Comparison (Monthly Sales)",
+      "description": "Net revenue by month — period comparison"
+    },
+    "logo-084": {
+      "name": "Cash Balances",
+      "description": "Balance by cash card using SIGN/AMOUNT"
+    },
+    "logo-085": {
+      "name": "Check/Note Due Aging",
+      "description": "Portfolio checks/notes — due-date buckets"
+    },
+    "logo-086": {
+      "name": "Bank Balances (SIGN/AMOUNT)",
+      "description": "Bank account balances — BNFLINE SIGN/AMOUNT schema"
+    },
+    "logo-087": {
+      "name": "Debt Aging (Mind AGING)",
+      "description": "Mind AGING REPORT — Customer/Branch/Salesman + TODAY…31-45 day buckets (IQD)"
+    },
+    "logo-088": {
+      "name": "INVENTORY REPORT (Mind)",
+      "description": "Mind INVENTORY — LOCATION × ton, warehouse summary, product pivot (SPECODE2/3/5); TON≈ONHAND/1000"
+    },
+    "logo-089": {
+      "name": "Regional Sales (Product × Region)",
+      "description": "Net revenue by product and region — Center / Duhok / Zakho"
+    },
+    "logo-090": {
+      "name": "Sales Rep Performance (Outlet / Product / Profit)",
+      "description": "Sales rep — distinct outlets, distinct products, gross profit"
+    },
+    "logo-091": {
+      "name": "Sales Rep Product Sales",
+      "description": "Product × sales rep × region net revenue"
+    },
+    "logo-092": {
+      "name": "Bank Status (Branch / Currency)",
+      "description": "Bank account balances — branch, account type, currency"
+    },
+    "logo-093": {
+      "name": "Bank Transaction Listing",
+      "description": "Bank transaction lines — date, type, account, amount"
+    },
+    "logo-094": {
+      "name": "AR/AP by Region",
+      "description": "Account debit/credit, region, last collection"
+    },
+    "logo-095": {
+      "name": "Cash Statement (with Salesperson)",
+      "description": "Cash movements — auth code, collection/payment"
+    },
+    "logo-096": {
+      "name": "Sales Detail Profitability",
+      "description": "Product × account × warehouse × sales rep — cost, profit, margin"
+    },
+    "logo-097": {
+      "name": "Stock Value and Monthly Sales",
+      "description": "Warehouse stock value + Jan–Dec sales quantities"
+    },
+    "logo-098": {
+      "name": "Monthly Sales by Customer",
+      "description": "Account monthly sales pivot + debit balance"
+    },
+    "logo-099": {
+      "name": "Sales Rep Target Analysis",
+      "description": "Actual amount/qty; achievement % when target SPECODE is numeric"
+    },
+    "logo-100": {
+      "name": "Cash Analysis (Overall Status)",
+      "description": "Qlik Cash Analysis — cash/movement/year-month; Debit · Credit · Balance"
+    },
+    "logo-101": {
+      "name": "Cash Status Between Two Dates",
+      "description": "Opening / period / closing balance — cash cards"
+    },
+    "logo-102": {
+      "name": "VAT Summary (Sales / Purchase / Return)",
+      "description": "Period sales and purchase VAT base / amount — declaration prep"
+    },
+    "logo-103": {
+      "name": "VAT Account Balances (191 / 391)",
+      "description": "Input / output VAT accounts — period debit/credit/balance"
+    },
+    "logo-104": {
+      "name": "Credit Limit Overrun",
+      "description": "Accounts with DBSLIMIT1 — balance, remaining limit, overrun amount"
+    },
+    "logo-105": {
+      "name": "Cash Position (Cash + Bank)",
+      "description": "Cash and bank balances in one list — cash position summary"
+    },
+    "logo-106": {
+      "name": "Inventory Cost Summary (Group)",
+      "description": "On-hand qty, average value and stock value by inventory group"
+    },
+    "logo-107": {
+      "name": "Subsidiary Ledger Summary (Active Accounts)",
+      "description": "Most active GL accounts in period — period-end control"
+    },
+    "logo-108": {
+      "name": "Period Profitability KPI",
+      "description": "Net revenue, COGS, gross profit and margin — one-row KPI"
+    },
+    "logo-109": {
+      "name": "Collection Report (Mind)",
+      "description": "Mind COLLECTION REPORT — customer / sales rep+location / daily; IQD+USD"
+    },
+    "logo-114": {
+      "name": "Due Plan (Receivable Buckets)",
+      "description": "Open due lines — account, due date, remaining, bucket; debit-balance accounts"
+    },
+    "logo-115": {
+      "name": "Bank Reconciliation Summary",
+      "description": "Debit/credit/net and voucher count by bank account for date range"
+    },
+    "logo-116": {
+      "name": "Sales Return Analysis",
+      "description": "Sales returns TRCODE 2/3 — account, item, sales rep, month; qty/amount"
+    },
+    "logo-117": {
+      "name": "Payment List",
+      "description": "Account payments TRCODE 2/21 — account, amount, date, currency"
+    },
+    "logo-110": {
+      "name": "Check/Note Portfolio Detail",
+      "description": "Portfolio check/note line list — account, days to due, status (more detail than logo-085)"
+    },
+    "logo-111": {
+      "name": "Multi-Currency Account Statement",
+      "description": "CLFLINE + CLCARD FX statement — SIGN/AMOUNT, rate, TRNET, CURCODE"
+    },
+    "logo-112": {
+      "name": "Open Order Status",
+      "description": "Open order lines — qty, shipped, remaining; STATUS open and remaining > 0"
+    },
+    "logo-113": {
+      "name": "Order Shipment / Invoice Link",
+      "description": "Order → delivery note / invoice summary lines (ORFLINE→STLINE→STFICHE/INVOICE)"
+    },
+    "logo-118": {
+      "name": "Serial / Lot Stock Tracking",
+      "description": "Serial/lot movements — STLINE.SPECODE best-effort if SLTRANS missing"
+    },
+    "logo-119": {
+      "name": "Consignment / Custody Stock",
+      "description": "Consignment/custody vouchers (TRCODE 12/13) — account, item, qty, amount"
+    },
+    "logo-120": {
+      "name": "Sales Discount Variance",
+      "description": "Sales (7/8) — list PRICE vs LINENET, DISTDISC, discount %"
+    },
+    "logo-121": {
+      "name": "Count and Warehouse Transfer Variance",
+      "description": "Warehouse transfer (25) + count (50/51); warehouse names L_CAPIWHOUSE"
+    },
+    "logo-122": {
+      "name": "Subsidiary Ledger Detail (Account Movements)",
+      "description": "EMFLINE+EMUHACC subsidiary lines — account, date, voucher, DEBIT/CREDIT, LINEEXP, AR"
+    },
+    "logo-123": {
+      "name": "Cost Center / Project Summary",
+      "description": "Net amount and cost summary by cost center + project (GROUP BY)"
+    },
+    "logo-124": {
+      "name": "Period Closing Control",
+      "description": "Trial balance debit=credit · AR vs 120/320 · cash+bank — no VAT"
+    },
+    "logo-125": {
+      "name": "Production Scrap / WIP",
+      "description": "Production order plan/actual qty and scrap (PLN-ACT)"
+    },
+    "logo-126": {
+      "name": "Fixed Assets / 25x Account Summary",
+      "description": "No DEMIRBAS/FAREG — EMUHACC 25x account balance summary"
+    },
+    "logo-127": {
+      "name": "VAT Line Detail",
+      "description": "Invoice/stock line VAT base and amount — account · item · rate"
+    },
+    "logo-128": {
+      "name": "VAT Monthly Trend",
+      "description": "Month × transaction group × VAT rate — base and VAT amount"
+    },
+    "logo-129": {
+      "name": "VAT Declaration Control",
+      "description": "STLINE VAT vs EMFLINE 191/391 — period control lines"
+    },
+    "__ozellestirilmis__": {
+      "name": "Custom reports",
+      "description": "Custom reports added from field SQL"
+    },
+    "__yonetici__": {
+      "name": "Executive reports",
+      "description": "KPI, monthly trend, top account/item, salesperson, receivables, stock value"
+    },
+    "__analiz__": {
+      "name": "Analysis reports",
+      "description": "Top sellers, inactive account/item, collections, general analysis (12 queries)"
+    },
+    "__muhasebe_std__": {
+      "name": "Standard accounting reports",
+      "description": "Trial balance, balance sheet, P&L, account balance, period comparison, cash/checks"
+    },
+    "yonetici": {
+      "name": "Executive"
+    },
+    "cari": {
+      "name": "Accounts Receivable"
+    },
+    "stok": {
+      "name": "Inventory"
+    },
+    "satis": {
+      "name": "Sales"
+    },
+    "alim": {
+      "name": "Purchasing"
+    },
+    "kasa": {
+      "name": "Cash/Bank"
+    },
+    "muhasebe": {
+      "name": "Accounting"
+    },
+    "uretim": {
+      "name": "Production"
+    },
+    "finans": {
+      "name": "Finance"
+    },
+    "plasiyer": {
+      "name": "Sales Rep"
+    },
+    "siparis": {
+      "name": "Orders"
+    },
+    "logo-130": {
+      "name": "Command center pulse",
+      "description": "Net sales · margin · AR · stock · active accounts in one row"
+    },
+    "logo-131": {
+      "name": "Daily sales pulse",
+      "description": "Day-by-day net sales and invoice trend"
+    },
+    "logo-132": {
+      "name": "Customer Pareto 80/20",
+      "description": "Cumulative revenue share — core vs long tail"
+    },
+    "logo-133": {
+      "name": "Receivables risk radar",
+      "description": "Aging buckets with risk score"
+    },
+    "logo-134": {
+      "name": "Product margin matrix",
+      "description": "Stars · niche · volume traps · loss makers"
+    },
+    "logo-135": {
+      "name": "Sales league table",
+      "description": "Rep revenue · profit · outlets · avg invoice"
+    },
+    "logo-136": {
+      "name": "Dead stock capital trap",
+      "description": "High on-hand value with no period sales"
+    },
+    "logo-137": {
+      "name": "Collection velocity vs sales",
+      "description": "Monthly sales vs collections cash gap"
+    },
+    "logo-138": {
+      "name": "Weekday power days",
+      "description": "Which weekday drives revenue"
+    },
+    "logo-139": {
+      "name": "Brand battlefield",
+      "description": "Brand revenue · margin · share"
+    },
+    "logo-140": {
+      "name": "Half-period war room",
+      "description": "First half vs second half"
+    },
+    "logo-141": {
+      "name": "City power map",
+      "description": "City revenue density"
+    },
+    "logo-142": {
+      "name": "Invoice size buckets",
+      "description": "Micro→Jumbo invoice buckets"
+    },
+    "logo-143": {
+      "name": "Silent customer churn",
+      "description": "Silent accounts fire list"
+    },
+    "logo-144": {
+      "name": "Monthly growth engine",
+      "description": "Month-over-month growth %"
+    },
+    "logo-145": {
+      "name": "Company health score",
+      "description": "0–100 composite health score"
+    }
+  },
+  "reportCategories": {
+    "cari_hesap": "Accounts Receivable",
+    "finans": "Finance",
+    "kasa_banka": "Cash/Bank",
+    "malzeme_yonetimi": "Materials Management",
+    "muhasebe": "Accounting",
+    "plasiyer": "Sales Rep",
+    "satin_alma": "Purchasing",
+    "satis": "Sales",
+    "siparis": "Orders",
+    "stok_yonetimi": "Inventory",
+    "yonetici": "Executive",
+    "uretim": "Production"
+  },
+  "logoCategories": {
+    "yonetici": "Executive",
+    "cari": "Accounts Receivable",
+    "stok": "Inventory",
+    "satis": "Sales",
+    "alim": "Purchasing",
+    "kasa": "Cash/Bank",
+    "muhasebe": "Accounting",
+    "uretim": "Production",
+    "finans": "Finance",
+    "plasiyer": "Sales Rep",
+    "siparis": "Orders"
+  },
+  "reportGroups": {},
+  "panels": {
+    "preset-yonetici-ozet": {
+      "name": "Executive overview",
+      "description": "KPI · sales · cash · risk — management summary (live API)"
+    },
+    "preset-donem-ozet": {
+      "name": "Period panel",
+      "description": "Trial balance · balance sheet · P&L · VAT — period end (live API)"
+    },
+    "preset-cari-risk": {
+      "name": "AR risk / aging",
+      "description": "Limit overrun · open AR · debit/credit (live API)"
+    },
+    "preset-nakit": {
+      "name": "Cash (cash + bank)",
+      "description": "Cash position · cash · bank balances (live API)"
+    },
+    "preset-stok-maliyet": {
+      "name": "Inventory & cost",
+      "description": "Stock value · cost group · profitability (live API)"
+    },
+    "preset-plasiyer": {
+      "name": "Sales rep / field performance",
+      "description": "Sales rep revenue · target · region (live API)"
+    },
+    "preset-tahsilat": {
+      "name": "COLLECTION REPORT",
+      "description": "Collections IQD/USD · customer · sales rep (live API, soft refresh)"
+    }
+  },
+  "widgets": {
+    "kpi-net-ciro": "Net revenue",
+    "kpi-brut-kar": "Gross profit",
+    "kpi-acik-alacak": "Open AR (rows)",
+    "kpi-risk": "Accounts with risk limit",
+    "chart-aylik": "Monthly sales",
+    "chart-nakit": "Cash position",
+    "table-top-cari": "Top accounts",
+    "chart-bilanco": "Balance sheet summary",
+    "chart-gelir": "Income / expense groups",
+    "chart-kdv": "VAT summary",
+    "table-mizan": "Trial balance (sample)",
+    "table-kdv-hesap": "VAT accounts",
+    "table-muavin": "Subsidiary ledger summary",
+    "kpi-risk-count": "With risk limit",
+    "kpi-acik": "Open AR",
+    "chart-risk": "Risk balances",
+    "table-risk": "Credit limit overrun",
+    "table-alacak": "Open AR",
+    "kpi-nakit-satir": "Cash items",
+    "kpi-kasa": "Cash cards",
+    "kpi-banka": "Bank accounts",
+    "table-nakit": "Cash list",
+    "table-cek": "Check/note due",
+    "kpi-karlilik": "Net revenue",
+    "kpi-maliyet": "COGS",
+    "kpi-stok-grup": "Inventory groups",
+    "chart-stok-deger": "Stock value (group)",
+    "chart-ambar": "Warehouse stock value",
+    "table-maliyet": "Inventory cost",
+    "kpi-plasiyer": "Sales rep count",
+    "chart-pl-ciro": "Sales rep net revenue",
+    "chart-pl-kar": "Sales rep gross profit",
+    "table-hedef": "Target analysis",
+    "table-bolge": "Regional sales",
+    "kpi-tahsilat-satir": "Collection rows",
+    "kpi-iqd": "IQD total",
+    "kpi-usd": "USD total",
+    "chart-lokasyon": "Location collections (IQD)",
+    "table-tahsilat": "Collection lines"
+  },
+  "templates": {
+    "template-executive-overview": {
+      "name": "Executive Overview Dashboard",
+      "description": "Combined view of sales, inventory and financial indicators"
+    },
+    "template-sales-performance": {
+      "name": "Sales Performance Dashboard",
+      "description": "Detailed sales analysis and performance metrics"
+    },
+    "template-inventory-control": {
+      "name": "Inventory Control Dashboard",
+      "description": "Stock levels, movements and critical stock alerts"
+    },
+    "template-financial-overview": {
+      "name": "Financial Status Dashboard",
+      "description": "AR, cash flow and financial health indicators"
+    }
+  },
+  "templateCharts": {
+    "exec-sales-kpi": "Total Sales",
+    "exec-profit-kpi": "Net Profit",
+    "exec-inventory-kpi": "Inventory Value",
+    "exec-receivables-kpi": "Receivables",
+    "exec-monthly-trend": "Monthly Sales Trend",
+    "exec-category-sales": "Category Sales",
+    "sales-daily": "Daily Sales Performance",
+    "sales-rep": "Sales Rep Performance",
+    "sales-channel": "Sales Channel Mix",
+    "sales-target-kpi": "Target Achievement",
+    "inv-levels": "Warehouse Stock Levels",
+    "inv-movement": "Stock Movement Trend",
+    "inv-critical": "Critical Stock Items",
+    "inv-turnover": "Inventory Turnover",
+    "inv-category": "Inventory Category Mix",
+    "fin-receivables": "Total Receivables",
+    "fin-payables": "Total Payables",
+    "fin-cashflow": "Cash Flow",
+    "fin-aging": "Receivables Aging"
+  },
+  "mindApps": {
+    "app-yonetici-ozet": {
+      "name": "Executive overview",
+      "description": "KPI · sales · cash · risk — management summary (live API)"
+    },
+    "app-donem-ozet": {
+      "name": "Period panel",
+      "description": "Trial balance · balance sheet · P&L · VAT — period end (live API)"
+    },
+    "app-cari-risk": {
+      "name": "AR risk / aging",
+      "description": "Risk breach · open receivables · AP/AR (live API)"
+    },
+    "app-nakit": {
+      "name": "Cash (cashbox + bank)",
+      "description": "Cash position · cashbox · bank balances (live API)"
+    },
+    "app-stok-maliyet": {
+      "name": "Inventory & cost",
+      "description": "Stock value · cost group · profitability (live API)"
+    },
+    "app-plasiyer": {
+      "name": "Sales rep / field performance",
+      "description": "Rep revenue · target · region (live API)"
+    },
+    "app-uretim": {
+      "name": "Production",
+      "description": "Orders · scrap / WIP"
+    },
+    "app-tahsilat-raporu": {
+      "name": "COLLECTION REPORT",
+      "description": "Collections IQD/USD · customer · sales rep (live API, soft refresh)"
+    },
+    "app-siparis": {
+      "name": "Orders",
+      "description": "Open orders · shipment · invoice link"
+    }
+  },
+  "mindSheets": {
+    "app-yonetici-ozet": {
+      "name": "Executive overview"
+    },
+    "sheet-yon-kpi": {
+      "name": "Executive KPI",
+      "subtitle": "Revenue · profit · AR · accounts"
+    },
+    "sheet-karlilik-kpi": {
+      "name": "Period profitability KPI",
+      "subtitle": "Net revenue / cost / gross profit"
+    },
+    "sheet-aylik-satis": {
+      "name": "Monthly sales trend",
+      "subtitle": "Net revenue by month"
+    },
+    "sheet-donem-karsilastir": {
+      "name": "Period comparison",
+      "subtitle": "Monthly sales / invoices"
+    },
+    "sheet-top-cari": {
+      "name": "Top account sales",
+      "subtitle": "Highest revenue accounts"
+    },
+    "sheet-acik-alacak": {
+      "name": "Open AR",
+      "subtitle": "Accounts with debit balance"
+    },
+    "sheet-nakit-ozet": {
+      "name": "Cash position",
+      "subtitle": "Cash + bank"
+    },
+    "sheet-risk-ozet": {
+      "name": "Credit limit overrun",
+      "subtitle": "Limit / overrun"
+    },
+    "app-donem-ozet": {
+      "name": "Period panel"
+    },
+    "sheet-finans-ozet": {
+      "name": "Summary",
+      "subtitle": "KPI · trial balance"
+    },
+    "sheet-mizan": {
+      "name": "Trial balance",
+      "subtitle": "Account balances"
+    },
+    "sheet-bilanco": {
+      "name": "Balance sheet",
+      "subtitle": "Class 1–5 summary"
+    },
+    "sheet-gelir": {
+      "name": "Income statement",
+      "subtitle": "Class 6–7 income/expense"
+    },
+    "sheet-hesap-bakiye": {
+      "name": "Account balances",
+      "subtitle": "Chart of accounts + period"
+    },
+    "sheet-kdv-ozet": {
+      "name": "VAT summary",
+      "subtitle": "Sales / purchase / return base"
+    },
+    "sheet-kdv-hesap": {
+      "name": "VAT accounts (191/391)",
+      "subtitle": "Input / output VAT"
+    },
+    "sheet-kdv-satir": {
+      "name": "VAT line detail",
+      "subtitle": "Account · item · base"
+    },
+    "sheet-kdv-aylik": {
+      "name": "VAT monthly trend",
+      "subtitle": "Month × rate × transaction"
+    },
+    "sheet-kdv-kontrol": {
+      "name": "VAT declaration control",
+      "subtitle": "STLINE vs 191/391"
+    },
+    "sheet-muavin": {
+      "name": "Subsidiary ledger summary",
+      "subtitle": "Active accounts"
+    },
+    "sheet-muavin-detay": {
+      "name": "Subsidiary ledger detail",
+      "subtitle": "Account movement lines"
+    },
+    "sheet-masraf-merkezi": {
+      "name": "Cost center / project",
+      "subtitle": "Net amount · cost summary"
+    },
+    "sheet-donem-kapanis": {
+      "name": "Period closing control",
+      "subtitle": "Trial balance · AR 120/320 · cash"
+    },
+    "sheet-sabit-kiymet": {
+      "name": "Fixed assets (25x)",
+      "subtitle": "EMUHACC 25x balance summary"
+    },
+    "sheet-cek-vade": {
+      "name": "Check/note due"
+    },
+    "sheet-likidite": {
+      "name": "Liquidity ratios",
+      "subtitle": "Balance sheet derived"
+    },
+    "sheet-karlilik-oran": {
+      "name": "Profitability ratios",
+      "subtitle": "Income statement derived"
+    },
+    "app-cari-risk": {
+      "name": "AR risk / aging"
+    },
+    "sheet-aging-report": {
+      "name": "AGING REPORT",
+      "subtitle": "Day buckets · Branch · Salesman"
+    },
+    "sheet-risk-asim": {
+      "name": "Credit limit overrun",
+      "subtitle": "Limit · remaining · overrun"
+    },
+    "sheet-risk-analiz": {
+      "name": "Account risk analysis",
+      "subtitle": "RISKLIMIT utilization"
+    },
+    "sheet-yaslandirma": {
+      "name": "Receivables aging",
+      "subtitle": "0-30 / 31-60 / 61-90 / 90+"
+    },
+    "sheet-borc-alacak": {
+      "name": "AR/AP by region",
+      "subtitle": "Balance · last collection"
+    },
+    "sheet-cari-bakiye": {
+      "name": "Account balances",
+      "subtitle": "Full account balance list"
+    },
+    "sheet-vade-plani": {
+      "name": "Due plan",
+      "subtitle": "Buckets · remaining amount"
+    },
+    "sheet-dovizli-cari-ekstre": {
+      "name": "Multi-currency account statement",
+      "subtitle": "CLFLINE · rate · CURCODE"
+    },
+    "app-nakit": {
+      "name": "Cash (cash + bank)"
+    },
+    "sheet-nakit-pozisyon": {
+      "name": "Cash position",
+      "subtitle": "Cash + bank consolidated"
+    },
+    "sheet-kasa-ozet": {
+      "name": "Cash summary",
+      "subtitle": "KPI + cash cards"
+    },
+    "sheet-kasa-analiz": {
+      "name": "Cash overall status",
+      "subtitle": "Debit · Credit · Balance"
+    },
+    "sheet-kasa-zaman": {
+      "name": "Cash time analysis",
+      "subtitle": "Monthly / quarterly / weekly"
+    },
+    "sheet-kasa-iki-tarih": {
+      "name": "Cash between two dates",
+      "subtitle": "Opening / period / closing"
+    },
+    "sheet-kasa-bakiye": {
+      "name": "Cash balances"
+    },
+    "sheet-kasa-ekstre": {
+      "name": "Cash statement"
+    },
+    "sheet-banka-bakiye": {
+      "name": "Bank balances"
+    },
+    "sheet-banka-durum": {
+      "name": "Bank status"
+    },
+    "sheet-banka-hareket": {
+      "name": "Bank movements"
+    },
+    "sheet-banka-mutabakat": {
+      "name": "Bank reconciliation",
+      "subtitle": "Debit · credit · net · vouchers"
+    },
+    "sheet-cek-portfoy-detay": {
+      "name": "Check/note portfolio detail",
+      "subtitle": "Line · account · days to due"
+    },
+    "app-stok-maliyet": {
+      "name": "Inventory & cost"
+    },
+    "sheet-inv": {
+      "name": "Inventory report",
+      "subtitle": "LOCATION × ton · warehouse · product"
+    },
+    "sheet-stok-maliyet": {
+      "name": "Inventory cost summary",
+      "subtitle": "Stock value by group"
+    },
+    "sheet-stok-deger": {
+      "name": "Warehouse stock value",
+      "subtitle": "Value by warehouse"
+    },
+    "sheet-stok-aylik": {
+      "name": "Stock value monthly",
+      "subtitle": "Stock value + sales qty"
+    },
+    "sheet-satis-karlilik": {
+      "name": "Sales detail profitability",
+      "subtitle": "Cost · profit · margin"
+    },
+    "sheet-stok-grup": {
+      "name": "Inventory group sales",
+      "subtitle": "Group net revenue"
+    },
+    "sheet-seri-lot": {
+      "name": "Serial / lot stock",
+      "subtitle": "Lot/serial · qty · warehouse"
+    },
+    "sheet-konsinye": {
+      "name": "Consignment / custody",
+      "subtitle": "TRCODE 12/13 · account · item"
+    },
+    "sheet-iskonto-sapma": {
+      "name": "Discount variance",
+      "subtitle": "List price vs net · DISTDISC"
+    },
+    "sheet-sayim-transfer": {
+      "name": "Count / transfer variance",
+      "subtitle": "TRCODE 25 · 50/51 · warehouse"
+    },
+    "app-plasiyer": {
+      "name": "Sales rep / field performance"
+    },
+    "sheet-pl-performans": {
+      "name": "Sales rep performance",
+      "subtitle": "Outlet · product · gross profit"
+    },
+    "sheet-pl-hedef": {
+      "name": "Sales rep target analysis",
+      "subtitle": "Actual / target achievement %"
+    },
+    "sheet-pl-urun": {
+      "name": "Sales rep product sales",
+      "subtitle": "Product × sales rep × region"
+    },
+    "sheet-satis-elemani": {
+      "name": "Salesperson summary",
+      "subtitle": "Executive sales rep revenue"
+    },
+    "sheet-bolgesel": {
+      "name": "Regional sales",
+      "subtitle": "Product × region net revenue"
+    },
+    "sheet-musteri-aylik": {
+      "name": "Customer monthly sales"
+    },
+    "sheet-iade-analiz": {
+      "name": "Sales return analysis",
+      "subtitle": "Account · item · sales rep · month"
+    },
+    "app-uretim": {
+      "name": "Production"
+    },
+    "sheet-uretim-fire": {
+      "name": "Production scrap / WIP",
+      "subtitle": "Plan · actual · scrap"
+    },
+    "sheet-uretim-emir": {
+      "name": "Production orders",
+      "subtitle": "Order list"
+    },
+    "app-tahsilat-raporu": {
+      "name": "COLLECTION REPORT"
+    },
+    "sheet-tahsilat-raporu": {
+      "name": "COLLECTION REPORT",
+      "subtitle": "Customer · sales rep · daily · filters"
+    },
+    "sheet-tahsilat-liste": {
+      "name": "Collection list",
+      "subtitle": "CLFLINE line list"
+    },
+    "sheet-odeme-listesi": {
+      "name": "Payment list",
+      "subtitle": "Cash payment · outgoing transfer"
+    },
+    "app-siparis": {
+      "name": "Orders"
+    },
+    "sheet-acik-siparis": {
+      "name": "Open order status",
+      "subtitle": "Remaining > 0 · STATUS open"
+    },
+    "sheet-siparis-sevk-fatura": {
+      "name": "Order shipment / invoice",
+      "subtitle": "ORFLINE → delivery note / invoice"
+    }
+  },
+  "fields": {
+    "PLASIYER": "Sales rep",
+    "PLASIYER_KODU": "Sales rep code",
+    "SATIS_ELEMANI": "Salesperson",
+    "SATIS_ELEMANI_KODU": "Salesperson code",
+    "STOK_KODU": "Item code",
+    "STOK_ADI": "Item name",
+    "MALZEME_ADI": "Material",
+    "CARI_KODU": "Account code",
+    "CARI_ADI": "Account name",
+    "BOLGE": "Region",
+    "MARKA": "Brand",
+    "AMBAR_ADI": "Warehouse",
+    "NET_CIRO": "Net revenue",
+    "NET_MIKTAR": "Net quantity",
+    "BRUT_KAR": "Gross profit",
+    "FARKLI_NOKTA": "Distinct outlets",
+    "FARKLI_URUN": "Distinct items",
+    "TUTAR_HEDEFI": "Amount target",
+    "GERCEK_MIKTAR": "Actual qty",
+    "GERCEK_TUTAR": "Actual amount",
+    "GERCEK_INDIRIM": "Actual discount",
+    "GERCEK_MASRAF": "Actual expense",
+    "BASARI_ORANI": "Success rate",
+    "KASA_ADI": "Cashbox name",
+    "KASA_KODU": "Cashbox code",
+    "HAREKET_TURU": "Movement type",
+    "ISLEM_TURU": "Transaction type",
+    "BORC": "Debit",
+    "ALACAK": "Credit",
+    "BAKIYE": "Balance",
+    "HESAP_KODU": "Account code",
+    "HESAP_ADI": "Account name",
+    "SATIR_SAYISI": "Row count",
+    "TARIH": "Date",
+    "YIL": "Year",
+    "AY": "Month",
+    "AY_ADI": "Month",
+    "AY_YIL": "Month / year",
+    "CEYREK": "Quarter",
+    "CEYREK_ETIKET": "Quarter",
+    "HAFTA": "Week",
+    "DOVIZ": "Currency",
+    "DONEM_BASI_BAKIYE": "Opening balance",
+    "DONEM_ICI_BORC": "Period debit",
+    "DONEM_ICI_ALACAK": "Period credit",
+    "DONEM_ICI_BAKIYE": "Period balance",
+    "DONEM_SONU_BAKIYE": "Closing balance",
+    "TOPLAM_SATIS": "Total sales",
+    "KAR": "Profit",
+    "KAR_ORANI": "Profit margin",
+    "CIKIS_MIKTARI": "Issue qty",
+    "CIKIS_MALIYETI": "Issue cost",
+    "CIKIS_MAL_TUTARI": "Issue amount",
+    "BIRIM_FIYAT": "Unit price",
+    "ACIKLAMA": "Description",
+    "CARI": "Account",
+    "BRANCH": "Branch",
+    "SALESMAN": "Sales rep",
+    "CUSTOMER": "Customer",
+    "CUSTOMER_CODE": "Customer code",
+    "CREDIT_LIMIT": "Credit limit",
+    "TOTAL_BALANCE": "Total balance",
+    "TOPLAM_BORC": "Total debit",
+    "TOPLAM_ALACAK": "Total credit",
+    "SON_HAREKET_TARIH": "Last movement date",
+    "SON_HAREKET_TARIHI": "Last movement date",
+    "NET_ETKI": "Net effect",
+    "COUNT": "Count",
+    "KAR_MARJI": "Profit margin",
+    "SATIS_FATURA": "Sales invoices",
+    "AKTIF_CARI": "Active accounts",
+    "ACIK_ALACAK": "Open receivables",
+    "BORCLU_CARI": "Debtor accounts",
+    "STOK_DEGERI": "Stock value",
+    "STOK_KALEM": "Stock SKUs",
+    "GUN": "Day",
+    "FATURA": "Invoices",
+    "SIRA": "Rank",
+    "PAY": "Share",
+    "KUMULE_PAY": "Cumulative share",
+    "SEGMENT": "Segment",
+    "CARI_ADET": "Account count",
+    "GUN_GECIKME": "Days overdue",
+    "RISK_KOVA": "Risk bucket",
+    "RISK_SKOR": "Risk score",
+    "MATRIS": "Matrix",
+    "ORT_FATURA": "Avg invoice",
+    "ELDEKI_MIKTAR": "On hand qty",
+    "DURUM": "Status",
+    "NET_SATIS": "Net sales",
+    "TAHSILAT": "Collections",
+    "NAKIT_ACIGI": "Cash gap",
+    "TAHSILAT_ORANI": "Collection ratio",
+    "HAFTA_GUNU": "Weekday",
+    "HAFTA_GUN_NO": "Hafta Gun No",
+    "CIRO_PAYI": "Revenue share",
+    "URUN_ADET": "Urun Adet",
+    "DONEM_YARI": "Period half",
+    "SEHIR": "City",
+    "NOKTA": "Nokta",
+    "CIRO_PER_NOKTA": "Ciro Per Nokta",
+    "KOVA": "Bucket",
+    "FATURA_ADET": "Fatura Adet",
+    "TOPLAM_CIRO": "Toplam Ciro",
+    "ORT_TUTAR": "Ort Tutar",
+    "MIN_TUTAR": "Min Tutar",
+    "MAX_TUTAR": "Max Tutar",
+    "ILK_YARI_CIRO": "Ilk Yari Ciro",
+    "ONCEKI_AY_CIRO": "Onceki Ay Ciro",
+    "BUYUME_ORANI": "Growth rate",
+    "SAGLIK_SKORU": "Health score",
+    "SKOR_KAR": "Skor Kar",
+    "SKOR_TAHSILAT": "Skor Tahsilat",
+    "SKOR_YOGUNLUK": "Skor Yogunluk",
+    "SKOR_RISK": "Skor Risk",
+    "SEVIYE": "Level"
+  }
+}

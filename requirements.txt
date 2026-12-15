@@ -16,7 +16,7 @@ alembic==1.12.1
 # Database Drivers
 # ==============================================================================
 
-# Microsoft SQL Server (LOGO & NEBIM)
+# Microsoft SQL Server (LOGO)
 pyodbc==5.0.1
 pymssql==2.2.11
 

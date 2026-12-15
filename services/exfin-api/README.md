@@ -97,6 +97,25 @@ Cross-tenant yayın yok: kanal `TENANT` / `TENANT:firm_no`; başka tenant’ın 
 
 Frontend: `src/lib/realtime-client.ts`
 
+## RabbitMQ (opsiyonel — ağır rapor job)
+
+Realtime kararı **değişmez**: canlı olaylar SSE; önbellek Redis/TTL. RabbitMQ yalnızca uzun süren rapor işlerini kuyruğa almak için.
+
+| Env | Örnek | Not |
+|-----|--------|-----|
+| `RABBITMQ_URL` | `amqp://guest:guest@127.0.0.1:5672/` | Boş = kapalı (API ayağa kalkar) |
+| `RABBITMQ_REPORT_QUEUE` | `exfin.report.jobs` | Durable kuyruk adı |
+
+**Kurulum (API ile aynı ağ):**
+
+1. Broker’ı API’nin erişebildiği host’ta açın (ör. `docker-compose.yml` içindeki yorumlu `rabbitmq` servisini açın, veya LAN’da RabbitMQ).
+2. `services/exfin-api/.env` → `RABBITMQ_URL=amqp://user:pass@<broker-host>:5672/`
+3. API’yi yeniden başlatın; `GET /api/v1/health` → `rabbitmq.enabled`.
+4. Worker (ayrı süreç): `python scripts/rabbit_worker.py`
+5. Enqueue: `POST /api/v1/jobs/reports` `{ "query_id": "logo-001", "tenant_code": "ACME" }`
+
+Yoksa: sync `/queries/.../run` aynen çalışır; job endpoint `queued: false` döner.
+
 ## Port ayarı
 
 Varsayılan **8000**; tamamen yapılandırılabilir:

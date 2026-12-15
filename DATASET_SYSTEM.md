@@ -2,7 +2,7 @@
 
 ## 🎯 Datasets Nedir?
 
-**Dataset**, veri kaynakları (LOGO ERP, NEBIM V3, vs.) ile görselleştirmeler (chart'lar) arasında bir **soyutlama katmanı**dır. Apache Superset'in en önemli özelliklerinden biridir.
+**Dataset**, veri kaynakları (LOGO ERP vb.) ile görselleştirmeler (chart'lar) arasında bir **soyutlama katmanı**dır. Apache Superset'in en önemli özelliklerinden biridir.
 
 ### Analoji ile Anlatım:
 
@@ -451,7 +451,7 @@ dashboard.charts.push(chart);
 
 ✅ İyi:
   - logo_sales_invoice
-  - nebim_inventory_daily
+  - logo_inventory_daily
   - customer_analytics_1year
 ```
 
@@ -617,7 +617,7 @@ const salesDashboard = {
 />
 ```
 
-### 2. Logo/NEBIM Hazır Dataset'ler
+### 2. LOGO Hazır Dataset'ler
 
 ```typescript
 const LOGO_PREBUILT_DATASETS = [
@@ -633,7 +633,7 @@ const LOGO_PREBUILT_DATASETS = [
     table: 'LG_ITEMS',
     metrics: ['stock_value', 'item_count', 'avg_unit_price']
   }
-  // ... 190+ rapor için dataset'ler
+  // ... LOGO raporları için dataset'ler
 ];
 ```
 

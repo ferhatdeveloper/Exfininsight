@@ -45,6 +45,7 @@ import { ReportGridLayout } from './ReportGridLayout';
 import { ReportChartPanel } from './ReportChartPanel';
 import { useFirmPeriodOptional } from '@/contexts/FirmPeriodContext';
 import type { ReportGridItem } from '@/lib/report-grid-layout';
+import { useI18n } from '@/i18n';
 
 const CHART_COLORS = ['#1e3a8a', '#06b6d4', '#10b981', '#f59e0b', '#0f766e', '#b45309'];
 
@@ -87,11 +88,21 @@ function chartTypeIcon(type: ChartConfig['type']) {
 }
 
 export function DashboardBuilder({ dashboard, onSave, onBack }: Props = {}) {
+  const { language, catalog } = useI18n();
   const firmPeriod = useFirmPeriodOptional();
   const firmNo = firmPeriod?.firmNo || '002';
   const periodCode = firmPeriod?.periodCode || '01';
 
   const [name, setName] = useState(dashboard?.name || 'New Dashboard');
+  const chartTitle = useCallback(
+    (chart: ChartConfig) =>
+      catalog.widgetTitle(
+        language,
+        chart.id,
+        catalog.templateChartTitle(language, chart.id, chart.title),
+      ),
+    [catalog, language],
+  );
   const [charts, setCharts] = useState<ChartConfig[]>(() => dashboard?.charts || []);
   const [layouts, setLayouts] = useState<LayoutItem[]>(
     () =>
@@ -341,7 +352,7 @@ export function DashboardBuilder({ dashboard, onSave, onBack }: Props = {}) {
 
   const panels = charts.map((chart) => ({
     id: chart.id,
-    title: chart.title,
+    title: chartTitle(chart),
     subtitle: chart.apiQueryId
       ? `${chart.apiQueryId} · ${chart.type}`
       : chart.type,

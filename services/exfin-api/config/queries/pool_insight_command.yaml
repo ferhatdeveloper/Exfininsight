@@ -1,0 +1,883 @@
+# Insight Command Center — yönetici WOW paket (logo-130…137)
+# Çalıştırma: yalnızca MSSQL. Logo Object yok.
+queries:
+  - id: logo-130
+    code: L_CMD_PULSE
+    name: Komuta merkezi nabız
+    category: Yönetici
+    subcategory: Command
+    table_name: LG_STLINE
+    description_tr: Tek satırda net ciro · brüt kâr · açık alacak · stok değeri · aktif cari — boardroom KPI
+    attribution: EXFIN Insight Command Center
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        ISNULL(S.NET_CIRO, 0) AS NET_CIRO,
+        ISNULL(S.BRUT_KAR, 0) AS BRUT_KAR,
+        CASE WHEN ISNULL(S.NET_CIRO, 0) = 0 THEN 0
+             ELSE ISNULL(S.BRUT_KAR, 0) / NULLIF(S.NET_CIRO, 0) END AS KAR_MARJI,
+        ISNULL(S.SATIS_FATURA, 0) AS SATIS_FATURA,
+        ISNULL(S.AKTIF_CARI, 0) AS AKTIF_CARI,
+        ISNULL(A.ACIK_ALACAK, 0) AS ACIK_ALACAK,
+        ISNULL(A.BORCLU_CARI, 0) AS BORCLU_CARI,
+        ISNULL(K.STOK_DEGERI, 0) AS STOK_DEGERI,
+        ISNULL(K.STOK_KALEM, 0) AS STOK_KALEM
+      FROM (
+        SELECT
+          SUM(CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+            ELSE 0 END) AS NET_CIRO,
+          SUM(CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0
+              THEN (ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.OUTCOST, 0))
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0
+              THEN -((ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.RETCOST, 0)))
+            ELSE 0 END) AS BRUT_KAR,
+          COUNT(DISTINCT CASE WHEN ST.TRCODE IN (7, 8) THEN SF.LOGICALREF END) AS SATIS_FATURA,
+          COUNT(DISTINCT CASE WHEN ST.TRCODE IN (7, 8) THEN ST.CLIENTREF END) AS AKTIF_CARI
+        FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+        LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+        WHERE ST.LINETYPE = 0 AND ISNULL(ST.CANCELLED, 0) = 0
+          AND ST.TRCODE IN (2, 3, 7, 8)
+          AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ) S
+      CROSS JOIN (
+        SELECT
+          SUM(CASE WHEN SIGN = 0 THEN AMOUNT ELSE -AMOUNT END) AS ACIK_ALACAK,
+          COUNT(DISTINCT CASE WHEN SIGN = 0 THEN CLIENTREF END) AS BORCLU_CARI
+        FROM LG_{FirmNo}_{Period}_CLFLINE WITH (NOLOCK)
+        WHERE ISNULL(CANCELLED, 0) = 0
+          AND DATE_ <= @BitisTarihi
+      ) A
+      CROSS JOIN (
+        SELECT
+          SUM(CASE WHEN ONHAND > 0 THEN ONHAND * ISNULL(AVGVALUE, 0) ELSE 0 END) AS STOK_DEGERI,
+          COUNT(*) AS STOK_KALEM
+        FROM LV_{FirmNo}_{Period}_STINVTOT WITH (NOLOCK)
+        WHERE ISNULL(ONHAND, 0) <> 0
+      ) K
+
+  - id: logo-131
+    code: L_CMD_DAILY_PULSE
+    name: Günlük satış nabzı
+    category: Yönetici
+    subcategory: Command
+    table_name: LG_STLINE
+    description_tr: Gün gün net ciro · fatura · aktif cari — canlı trend şeridi
+    attribution: EXFIN Insight Command Center
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        CAST(SF.DATE_ AS date) AS GUN,
+        ISNULL(SUM(CASE
+          WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+          WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+          ELSE 0 END), 0) AS NET_CIRO,
+        ISNULL(SUM(CASE
+          WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0
+            THEN (ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.OUTCOST, 0))
+          WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0
+            THEN -((ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.RETCOST, 0)))
+          ELSE 0 END), 0) AS BRUT_KAR,
+        COUNT(DISTINCT CASE WHEN ST.TRCODE IN (7, 8) THEN SF.LOGICALREF END) AS FATURA,
+        COUNT(DISTINCT CASE WHEN ST.TRCODE IN (7, 8) THEN ST.CLIENTREF END) AS AKTIF_CARI
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+      WHERE ST.LINETYPE = 0 AND ISNULL(ST.CANCELLED, 0) = 0
+        AND ST.TRCODE IN (2, 3, 7, 8)
+        AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY CAST(SF.DATE_ AS date)
+      ORDER BY GUN
+
+  - id: logo-132
+    code: L_CMD_PARETO
+    name: Cari Pareto 80/20
+    category: Yönetici
+    subcategory: Command
+    table_name: LG_STLINE
+    description_tr: Ciroya göre kümülatif pay — hangi % müşteri toplamın %80’ini taşıyor
+    attribution: EXFIN Insight Command Center
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      WITH base AS (
+        SELECT
+          C.CODE AS CARI_KODU,
+          C.DEFINITION_ AS CARI_ADI,
+          ISNULL(SUM(CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+            ELSE 0 END), 0) AS NET_CIRO
+        FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+        LEFT JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON ST.CLIENTREF = C.LOGICALREF
+        LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+        WHERE ST.LINETYPE = 0 AND ISNULL(ST.CANCELLED, 0) = 0
+          AND ST.TRCODE IN (2, 3, 7, 8)
+          AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        GROUP BY C.CODE, C.DEFINITION_
+        HAVING ISNULL(SUM(CASE
+          WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+          WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+          ELSE 0 END), 0) <> 0
+      ),
+      ranked AS (
+        SELECT
+          *,
+          SUM(NET_CIRO) OVER () AS TOPLAM_CIRO,
+          SUM(NET_CIRO) OVER (ORDER BY NET_CIRO DESC
+            ROWS UNBOUNDED PRECEDING) AS KUMULE_CIRO,
+          ROW_NUMBER() OVER (ORDER BY NET_CIRO DESC) AS SIRA,
+          COUNT(*) OVER () AS CARI_ADET
+        FROM base
+      )
+      SELECT TOP 200
+        SIRA,
+        CARI_KODU,
+        CARI_ADI,
+        NET_CIRO,
+        CASE WHEN TOPLAM_CIRO = 0 THEN 0 ELSE NET_CIRO / TOPLAM_CIRO END AS PAY,
+        CASE WHEN TOPLAM_CIRO = 0 THEN 0 ELSE KUMULE_CIRO / TOPLAM_CIRO END AS KUMULE_PAY,
+        CASE
+          WHEN TOPLAM_CIRO = 0 THEN N''
+          WHEN KUMULE_CIRO / TOPLAM_CIRO <= 0.80 THEN N'Çekirdek %80'
+          ELSE N'Uzun kuyruk'
+        END AS SEGMENT,
+        CARI_ADET
+      FROM ranked
+      ORDER BY SIRA
+
+  - id: logo-133
+    code: L_CMD_RISK_RADAR
+    name: Alacak risk radarı
+    category: Yönetici
+    subcategory: Command
+    table_name: LG_CLFLINE
+    description_tr: Açık bakiye yaşlandırma kovaları + risk skoru — tahsilat ateş hattı
+    attribution: EXFIN Insight Command Center
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      WITH mov AS (
+        SELECT
+          C.CODE AS CARI_KODU,
+          C.DEFINITION_ AS CARI_ADI,
+          SUM(CASE WHEN CL.SIGN = 0 THEN CL.AMOUNT ELSE -CL.AMOUNT END) AS BAKIYE,
+          MAX(CL.DATE_) AS SON_HAREKET,
+          DATEDIFF(DAY, MAX(CL.DATE_), @BitisTarihi) AS GUN_GECIKME
+        FROM LG_{FirmNo}_{Period}_CLFLINE CL WITH (NOLOCK)
+        INNER JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON CL.CLIENTREF = C.LOGICALREF
+        WHERE ISNULL(CL.CANCELLED, 0) = 0
+          AND CL.DATE_ <= @BitisTarihi
+        GROUP BY C.CODE, C.DEFINITION_
+        HAVING SUM(CASE WHEN CL.SIGN = 0 THEN CL.AMOUNT ELSE -CL.AMOUNT END) > 0.5
+      )
+      SELECT TOP 300
+        CARI_KODU,
+        CARI_ADI,
+        BAKIYE,
+        SON_HAREKET,
+        GUN_GECIKME,
+        CASE
+          WHEN GUN_GECIKME <= 0 THEN N'0 · Güncel'
+          WHEN GUN_GECIKME BETWEEN 1 AND 30 THEN N'1 · 1-30 gün'
+          WHEN GUN_GECIKME BETWEEN 31 AND 60 THEN N'2 · 31-60 gün'
+          WHEN GUN_GECIKME BETWEEN 61 AND 90 THEN N'3 · 61-90 gün'
+          ELSE N'4 · 90+ kritik'
+        END AS RISK_KOVA,
+        CASE
+          WHEN GUN_GECIKME <= 0 THEN 10
+          WHEN GUN_GECIKME <= 30 THEN 35
+          WHEN GUN_GECIKME <= 60 THEN 55
+          WHEN GUN_GECIKME <= 90 THEN 75
+          ELSE 95
+        END AS RISK_SKOR
+      FROM mov
+      ORDER BY RISK_SKOR DESC, BAKIYE DESC
+
+  - id: logo-134
+    code: L_CMD_MARGIN_MATRIX
+    name: Ürün kâr matrisi
+    category: Yönetici
+    subcategory: Command
+    table_name: LG_STLINE
+    description_tr: Yüksek ciro × yüksek marj yıldızları vs kâr tuzağı ürünler
+    attribution: EXFIN Insight Command Center
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      WITH p AS (
+        SELECT
+          I.CODE AS STOK_KODU,
+          I.NAME AS STOK_ADI,
+          ISNULL(M.CODE, N'') AS MARKA,
+          ISNULL(SUM(CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+            ELSE 0 END), 0) AS NET_CIRO,
+          ISNULL(SUM(CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0
+              THEN (ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.OUTCOST, 0))
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0
+              THEN -((ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.RETCOST, 0)))
+            ELSE 0 END), 0) AS BRUT_KAR,
+          ISNULL(SUM(CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.AMOUNT
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.AMOUNT
+            ELSE 0 END), 0) AS NET_MIKTAR
+        FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+        LEFT JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON ST.STOCKREF = I.LOGICALREF
+        LEFT JOIN LG_{FirmNo}_MARK M WITH (NOLOCK) ON I.MARKREF = M.LOGICALREF
+        LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+        WHERE ST.LINETYPE = 0 AND ISNULL(ST.CANCELLED, 0) = 0
+          AND ST.TRCODE IN (2, 3, 7, 8)
+          AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        GROUP BY I.CODE, I.NAME, M.CODE
+        HAVING ISNULL(SUM(CASE
+          WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+          WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+          ELSE 0 END), 0) <> 0
+      )
+      SELECT TOP 250
+        STOK_KODU,
+        STOK_ADI,
+        MARKA,
+        NET_CIRO,
+        BRUT_KAR,
+        CASE WHEN NET_CIRO = 0 THEN 0 ELSE BRUT_KAR / NET_CIRO END AS KAR_MARJI,
+        NET_MIKTAR,
+        CASE
+          WHEN NET_CIRO >= (SELECT AVG(NET_CIRO) FROM p WHERE NET_CIRO > 0)
+               AND (CASE WHEN NET_CIRO = 0 THEN 0 ELSE BRUT_KAR / NET_CIRO END) >= 0.15
+            THEN N'★ Yıldız'
+          WHEN NET_CIRO >= (SELECT AVG(NET_CIRO) FROM p WHERE NET_CIRO > 0)
+               AND (CASE WHEN NET_CIRO = 0 THEN 0 ELSE BRUT_KAR / NET_CIRO END) < 0.08
+            THEN N'⚠ Hacim tuzağı'
+          WHEN (CASE WHEN NET_CIRO = 0 THEN 0 ELSE BRUT_KAR / NET_CIRO END) < 0
+            THEN N'✖ Zarar'
+          WHEN (CASE WHEN NET_CIRO = 0 THEN 0 ELSE BRUT_KAR / NET_CIRO END) >= 0.20
+            THEN N'◆ Niş kâr'
+          ELSE N'· Standart'
+        END AS MATRIS
+      FROM p
+      ORDER BY BRUT_KAR DESC
+
+  - id: logo-135
+    code: L_CMD_SALES_LEAGUE
+    name: Satış ligi tablosu
+    category: Yönetici
+    subcategory: Command
+    table_name: LG_STLINE
+    description_tr: Plasiyer / satış elemanı ligi — ciro · kâr · nokta · fatura
+    attribution: EXFIN Insight Command Center
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 100
+        ISNULL(SL.CODE, N'(atanmamış)') AS PLASIYER_KODU,
+        ISNULL(SL.DEFINITION_, N'(atanmamış)') AS PLASIYER,
+        ISNULL(SUM(CASE
+          WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+          WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+          ELSE 0 END), 0) AS NET_CIRO,
+        ISNULL(SUM(CASE
+          WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0
+            THEN (ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.OUTCOST, 0))
+          WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0
+            THEN -((ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.RETCOST, 0)))
+          ELSE 0 END), 0) AS BRUT_KAR,
+        COUNT(DISTINCT CASE WHEN ST.TRCODE IN (7, 8) THEN ST.CLIENTREF END) AS FARKLI_NOKTA,
+        COUNT(DISTINCT CASE WHEN ST.TRCODE IN (7, 8) THEN SF.LOGICALREF END) AS FATURA,
+        COUNT(DISTINCT CASE WHEN ST.TRCODE IN (7, 8) THEN ST.STOCKREF END) AS FARKLI_URUN,
+        CASE
+          WHEN COUNT(DISTINCT CASE WHEN ST.TRCODE IN (7, 8) THEN SF.LOGICALREF END) = 0 THEN 0
+          ELSE ISNULL(SUM(CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+            ELSE 0 END), 0)
+            / NULLIF(COUNT(DISTINCT CASE WHEN ST.TRCODE IN (7, 8) THEN SF.LOGICALREF END), 0)
+        END AS ORT_FATURA
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON ST.CLIENTREF = C.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_SLSMAN SL WITH (NOLOCK)
+        ON ISNULL(SF.SALESMANREF, C.SALESMANREF) = SL.LOGICALREF
+      WHERE ST.LINETYPE = 0 AND ISNULL(ST.CANCELLED, 0) = 0
+        AND ST.TRCODE IN (2, 3, 7, 8)
+        AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY SL.CODE, SL.DEFINITION_
+      ORDER BY NET_CIRO DESC
+
+  - id: logo-136
+    code: L_CMD_DEAD_STOCK
+    name: Ölü stok sermaye tuzağı
+    category: Yönetici
+    subcategory: Command
+    table_name: LV_STINVTOT
+    description_tr: Eldeki stok değeri yüksek ama dönemde satış yok — bağlı sermaye
+    attribution: EXFIN Insight Command Center
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      WITH sold AS (
+        SELECT DISTINCT ST.STOCKREF
+        FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+        LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+        WHERE ST.LINETYPE = 0 AND ISNULL(ST.CANCELLED, 0) = 0
+          AND ST.TRCODE IN (7, 8)
+          AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ),
+      inv AS (
+        SELECT
+          T.STOCKREF,
+          SUM(ISNULL(T.ONHAND, 0)) AS ONHAND,
+          SUM(CASE WHEN T.ONHAND > 0 THEN T.ONHAND * ISNULL(T.AVGVALUE, 0) ELSE 0 END) AS STOK_DEGERI
+        FROM LV_{FirmNo}_{Period}_STINVTOT T WITH (NOLOCK)
+        WHERE ISNULL(T.ONHAND, 0) > 0
+        GROUP BY T.STOCKREF
+      )
+      SELECT TOP 200
+        I.CODE AS STOK_KODU,
+        I.NAME AS STOK_ADI,
+        ISNULL(M.CODE, N'') AS MARKA,
+        V.ONHAND AS ELDEKI_MIKTAR,
+        V.STOK_DEGERI,
+        N'Ölü / hareketsiz' AS DURUM
+      FROM inv V
+      INNER JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON V.STOCKREF = I.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_MARK M WITH (NOLOCK) ON I.MARKREF = M.LOGICALREF
+      WHERE NOT EXISTS (SELECT 1 FROM sold S WHERE S.STOCKREF = V.STOCKREF)
+        AND V.STOK_DEGERI > 0
+      ORDER BY V.STOK_DEGERI DESC
+
+  - id: logo-137
+    code: L_CMD_CASH_VELOCITY
+    name: Tahsilat hızı vs satış
+    category: Yönetici
+    subcategory: Command
+    table_name: LG_CLFLINE
+    description_tr: Aylık net satış vs tahsilat (alacak kapanışı) — nakit dönüşüm sinyali
+    attribution: EXFIN Insight Command Center
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      WITH sales AS (
+        SELECT
+          YEAR(SF.DATE_) AS YIL,
+          MONTH(SF.DATE_) AS AY,
+          ISNULL(SUM(CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+            ELSE 0 END), 0) AS NET_SATIS
+        FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+        INNER JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+        WHERE ST.LINETYPE = 0 AND ISNULL(ST.CANCELLED, 0) = 0
+          AND ST.TRCODE IN (2, 3, 7, 8)
+          AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        GROUP BY YEAR(SF.DATE_), MONTH(SF.DATE_)
+      ),
+      cash AS (
+        SELECT
+          YEAR(CL.DATE_) AS YIL,
+          MONTH(CL.DATE_) AS AY,
+          ISNULL(SUM(CASE WHEN CL.SIGN = 1 THEN CL.AMOUNT ELSE 0 END), 0) AS TAHSILAT
+        FROM LG_{FirmNo}_{Period}_CLFLINE CL WITH (NOLOCK)
+        WHERE ISNULL(CL.CANCELLED, 0) = 0
+          AND CL.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+          AND CL.TRCODE IN (1, 70, 71, 72, 73, 74)
+        GROUP BY YEAR(CL.DATE_), MONTH(CL.DATE_)
+      )
+      SELECT
+        ISNULL(S.YIL, C.YIL) AS YIL,
+        ISNULL(S.AY, C.AY) AS AY,
+        RIGHT(N'0' + CAST(ISNULL(S.AY, C.AY) AS nvarchar(2)), 2)
+          + N'/' + CAST(ISNULL(S.YIL, C.YIL) AS nvarchar(4)) AS AY_YIL,
+        ISNULL(S.NET_SATIS, 0) AS NET_SATIS,
+        ISNULL(C.TAHSILAT, 0) AS TAHSILAT,
+        ISNULL(C.TAHSILAT, 0) - ISNULL(S.NET_SATIS, 0) AS NAKIT_ACIGI,
+        CASE WHEN ISNULL(S.NET_SATIS, 0) = 0 THEN NULL
+             ELSE ISNULL(C.TAHSILAT, 0) / NULLIF(S.NET_SATIS, 0) END AS TAHSILAT_ORANI
+      FROM sales S
+      FULL OUTER JOIN cash C ON S.YIL = C.YIL AND S.AY = C.AY
+      ORDER BY YIL, AY
+
+  - id: logo-138
+    code: L_CMD_WEEKDAY
+    name: Haftanın güç günleri
+    category: Yönetici
+    subcategory: Command
+    table_name: LG_STLINE
+    description_tr: Haftanın hangi günü ciro patlıyor — operasyon ve saha planı
+    attribution: EXFIN Insight Command Center
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        DATEPART(WEEKDAY, SF.DATE_) AS HAFTA_GUN_NO,
+        CASE DATEPART(WEEKDAY, SF.DATE_)
+          WHEN 1 THEN N'Pazar'
+          WHEN 2 THEN N'Pazartesi'
+          WHEN 3 THEN N'Salı'
+          WHEN 4 THEN N'Çarşamba'
+          WHEN 5 THEN N'Perşembe'
+          WHEN 6 THEN N'Cuma'
+          WHEN 7 THEN N'Cumartesi'
+        END AS HAFTA_GUNU,
+        ISNULL(SUM(CASE
+          WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+          WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+          ELSE 0 END), 0) AS NET_CIRO,
+        COUNT(DISTINCT CASE WHEN ST.TRCODE IN (7, 8) THEN SF.LOGICALREF END) AS FATURA,
+        COUNT(DISTINCT CASE WHEN ST.TRCODE IN (7, 8) THEN ST.CLIENTREF END) AS AKTIF_CARI,
+        CASE
+          WHEN COUNT(DISTINCT CASE WHEN ST.TRCODE IN (7, 8) THEN SF.LOGICALREF END) = 0 THEN 0
+          ELSE ISNULL(SUM(CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+            ELSE 0 END), 0)
+            / NULLIF(COUNT(DISTINCT CASE WHEN ST.TRCODE IN (7, 8) THEN SF.LOGICALREF END), 0)
+        END AS ORT_FATURA
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+      WHERE ST.LINETYPE = 0 AND ISNULL(ST.CANCELLED, 0) = 0
+        AND ST.TRCODE IN (2, 3, 7, 8)
+        AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY DATEPART(WEEKDAY, SF.DATE_)
+      ORDER BY HAFTA_GUN_NO
+
+  - id: logo-139
+    code: L_CMD_BRAND_WAR
+    name: Marka savaş alanı
+    category: Yönetici
+    subcategory: Command
+    table_name: LG_STLINE
+    description_tr: Marka bazlı ciro · kâr · pay — portfolio savaş haritası
+    attribution: EXFIN Insight Command Center
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      WITH b AS (
+        SELECT
+          ISNULL(NULLIF(LTRIM(RTRIM(M.CODE)), N''), N'(marksız)') AS MARKA,
+          ISNULL(SUM(CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+            ELSE 0 END), 0) AS NET_CIRO,
+          ISNULL(SUM(CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0
+              THEN (ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.OUTCOST, 0))
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0
+              THEN -((ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.RETCOST, 0)))
+            ELSE 0 END), 0) AS BRUT_KAR,
+          COUNT(DISTINCT ST.STOCKREF) AS URUN_ADET,
+          COUNT(DISTINCT ST.CLIENTREF) AS CARI_ADET
+        FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+        LEFT JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON ST.STOCKREF = I.LOGICALREF
+        LEFT JOIN LG_{FirmNo}_MARK M WITH (NOLOCK) ON I.MARKREF = M.LOGICALREF
+        LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+        WHERE ST.LINETYPE = 0 AND ISNULL(ST.CANCELLED, 0) = 0
+          AND ST.TRCODE IN (2, 3, 7, 8)
+          AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(M.CODE)), N''), N'(marksız)')
+      )
+      SELECT TOP 80
+        MARKA,
+        NET_CIRO,
+        BRUT_KAR,
+        CASE WHEN NET_CIRO = 0 THEN 0 ELSE BRUT_KAR / NET_CIRO END AS KAR_MARJI,
+        CASE WHEN SUM(NET_CIRO) OVER () = 0 THEN 0
+             ELSE NET_CIRO / NULLIF(SUM(NET_CIRO) OVER (), 0) END AS CIRO_PAYI,
+        URUN_ADET,
+        CARI_ADET,
+        ROW_NUMBER() OVER (ORDER BY NET_CIRO DESC) AS SIRA
+      FROM b
+      WHERE NET_CIRO <> 0
+      ORDER BY NET_CIRO DESC
+
+  - id: logo-140
+    code: L_CMD_HALF_WAR
+    name: Dönem yarı savaş odası
+    category: Yönetici
+    subcategory: Command
+    table_name: LG_STLINE
+    description_tr: Seçili aralığın 1. yarısı vs 2. yarısı — ivme / yavaşlama sinyali
+    attribution: EXFIN Insight Command Center
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      WITH bounds AS (
+        SELECT
+          @BaslangicTarihi AS D1,
+          @BitisTarihi AS D2,
+          DATEADD(DAY, DATEDIFF(DAY, @BaslangicTarihi, @BitisTarihi) / 2, @BaslangicTarihi) AS MID
+      ),
+      s AS (
+        SELECT
+          CASE WHEN SF.DATE_ <= B.MID THEN N'1 · İlk yarı' ELSE N'2 · İkinci yarı' END AS DONEM_YARI,
+          ISNULL(SUM(CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+            ELSE 0 END), 0) AS NET_CIRO,
+          ISNULL(SUM(CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0
+              THEN (ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.OUTCOST, 0))
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0
+              THEN -((ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.RETCOST, 0)))
+            ELSE 0 END), 0) AS BRUT_KAR,
+          COUNT(DISTINCT CASE WHEN ST.TRCODE IN (7, 8) THEN SF.LOGICALREF END) AS FATURA,
+          COUNT(DISTINCT CASE WHEN ST.TRCODE IN (7, 8) THEN ST.CLIENTREF END) AS AKTIF_CARI
+        FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+        INNER JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+        CROSS JOIN bounds B
+        WHERE ST.LINETYPE = 0 AND ISNULL(ST.CANCELLED, 0) = 0
+          AND ST.TRCODE IN (2, 3, 7, 8)
+          AND SF.DATE_ BETWEEN B.D1 AND B.D2
+        GROUP BY CASE WHEN SF.DATE_ <= B.MID THEN N'1 · İlk yarı' ELSE N'2 · İkinci yarı' END
+      )
+      SELECT
+        DONEM_YARI,
+        NET_CIRO,
+        BRUT_KAR,
+        CASE WHEN NET_CIRO = 0 THEN 0 ELSE BRUT_KAR / NET_CIRO END AS KAR_MARJI,
+        FATURA,
+        AKTIF_CARI,
+        CASE WHEN FATURA = 0 THEN 0 ELSE NET_CIRO / NULLIF(FATURA, 0) END AS ORT_FATURA
+      FROM s
+      ORDER BY DONEM_YARI
+
+  - id: logo-141
+    code: L_CMD_CITY_POWER
+    name: Şehir güç haritası
+    category: Yönetici
+    subcategory: Command
+    table_name: LG_STLINE
+    description_tr: Şehir / bölge ciro · kâr · nokta yoğunluğu — coğrafi güç
+    attribution: EXFIN Insight Command Center
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT TOP 100
+        ISNULL(NULLIF(LTRIM(RTRIM(C.CITY)), N''), N'(şehir yok)') AS SEHIR,
+        ISNULL(SUM(CASE
+          WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+          WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+          ELSE 0 END), 0) AS NET_CIRO,
+        ISNULL(SUM(CASE
+          WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0
+            THEN (ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.OUTCOST, 0))
+          WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0
+            THEN -((ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.RETCOST, 0)))
+          ELSE 0 END), 0) AS BRUT_KAR,
+        COUNT(DISTINCT ST.CLIENTREF) AS NOKTA,
+        COUNT(DISTINCT CASE WHEN ST.TRCODE IN (7, 8) THEN SF.LOGICALREF END) AS FATURA,
+        CASE WHEN COUNT(DISTINCT ST.CLIENTREF) = 0 THEN 0
+             ELSE ISNULL(SUM(CASE
+               WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+               WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+               ELSE 0 END), 0) / NULLIF(COUNT(DISTINCT ST.CLIENTREF), 0)
+        END AS CIRO_PER_NOKTA
+      FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON ST.CLIENTREF = C.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+      WHERE ST.LINETYPE = 0 AND ISNULL(ST.CANCELLED, 0) = 0
+        AND ST.TRCODE IN (2, 3, 7, 8)
+        AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY ISNULL(NULLIF(LTRIM(RTRIM(C.CITY)), N''), N'(şehir yok)')
+      HAVING ISNULL(SUM(CASE
+        WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+        WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+        ELSE 0 END), 0) <> 0
+      ORDER BY NET_CIRO DESC
+
+  - id: logo-142
+    code: L_CMD_INVOICE_BUCKETS
+    name: Fatura büyüklük dağılımı
+    category: Yönetici
+    subcategory: Command
+    table_name: LG_STFICHE
+    description_tr: Küçük / orta / büyük / jumbo fatura kovaları — sepet analizi
+    attribution: EXFIN Insight Command Center
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      WITH inv AS (
+        SELECT
+          SF.LOGICALREF,
+          ISNULL(SUM(CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+            ELSE 0 END), 0) AS FATURA_TUTAR
+        FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+        INNER JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+        WHERE ST.LINETYPE = 0 AND ISNULL(ST.CANCELLED, 0) = 0
+          AND ST.TRCODE IN (7, 8)
+          AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        GROUP BY SF.LOGICALREF
+        HAVING ISNULL(SUM(CASE
+          WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+          ELSE 0 END), 0) > 0
+      )
+      SELECT
+        CASE
+          WHEN FATURA_TUTAR < 100000 THEN N'1 · Mikro'
+          WHEN FATURA_TUTAR < 500000 THEN N'2 · Küçük'
+          WHEN FATURA_TUTAR < 2000000 THEN N'3 · Orta'
+          WHEN FATURA_TUTAR < 10000000 THEN N'4 · Büyük'
+          ELSE N'5 · Jumbo'
+        END AS KOVA,
+        COUNT(*) AS FATURA_ADET,
+        SUM(FATURA_TUTAR) AS TOPLAM_CIRO,
+        AVG(FATURA_TUTAR) AS ORT_TUTAR,
+        MIN(FATURA_TUTAR) AS MIN_TUTAR,
+        MAX(FATURA_TUTAR) AS MAX_TUTAR
+      FROM inv
+      GROUP BY CASE
+          WHEN FATURA_TUTAR < 100000 THEN N'1 · Mikro'
+          WHEN FATURA_TUTAR < 500000 THEN N'2 · Küçük'
+          WHEN FATURA_TUTAR < 2000000 THEN N'3 · Orta'
+          WHEN FATURA_TUTAR < 10000000 THEN N'4 · Büyük'
+          ELSE N'5 · Jumbo'
+        END
+      ORDER BY KOVA
+
+  - id: logo-143
+    code: L_CMD_SILENT_CHURN
+    name: Sessiz müşteri kaybı
+    category: Yönetici
+    subcategory: Command
+    table_name: LG_STLINE
+    description_tr: İlk yarıda alıp ikinci yarıda suskun kalan cariler — churn ateş listesi
+    attribution: EXFIN Insight Command Center
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      WITH bounds AS (
+        SELECT DATEADD(DAY, DATEDIFF(DAY, @BaslangicTarihi, @BitisTarihi) / 2, @BaslangicTarihi) AS MID
+      ),
+      early AS (
+        SELECT
+          ST.CLIENTREF,
+          SUM(CASE WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH ELSE 0 END) AS CIRO1
+        FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+        INNER JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+        CROSS JOIN bounds B
+        WHERE ST.LINETYPE = 0 AND ISNULL(ST.CANCELLED, 0) = 0
+          AND ST.TRCODE IN (7, 8)
+          AND SF.DATE_ BETWEEN @BaslangicTarihi AND B.MID
+        GROUP BY ST.CLIENTREF
+        HAVING SUM(CASE WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH ELSE 0 END) > 0
+      ),
+      late AS (
+        SELECT DISTINCT ST.CLIENTREF
+        FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+        INNER JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+        CROSS JOIN bounds B
+        WHERE ST.LINETYPE = 0 AND ISNULL(ST.CANCELLED, 0) = 0
+          AND ST.TRCODE IN (7, 8)
+          AND SF.DATE_ > B.MID AND SF.DATE_ <= @BitisTarihi
+      )
+      SELECT TOP 200
+        C.CODE AS CARI_KODU,
+        C.DEFINITION_ AS CARI_ADI,
+        ISNULL(C.CITY, N'') AS SEHIR,
+        E.CIRO1 AS ILK_YARI_CIRO,
+        N'Sessiz / churn riski' AS DURUM
+      FROM early E
+      INNER JOIN LG_{FirmNo}_CLCARD C WITH (NOLOCK) ON E.CLIENTREF = C.LOGICALREF
+      WHERE NOT EXISTS (SELECT 1 FROM late L WHERE L.CLIENTREF = E.CLIENTREF)
+      ORDER BY E.CIRO1 DESC
+
+  - id: logo-144
+    code: L_CMD_MOM_GROWTH
+    name: Aylık ivme motoru
+    category: Yönetici
+    subcategory: Command
+    table_name: LG_STLINE
+    description_tr: Ay ay ciro · önceki aya göre büyüme % — ivme panosu
+    attribution: EXFIN Insight Command Center
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      WITH m AS (
+        SELECT
+          YEAR(SF.DATE_) AS YIL,
+          MONTH(SF.DATE_) AS AY,
+          ISNULL(SUM(CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+            ELSE 0 END), 0) AS NET_CIRO,
+          ISNULL(SUM(CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0
+              THEN (ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.OUTCOST, 0))
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0
+              THEN -((ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.RETCOST, 0)))
+            ELSE 0 END), 0) AS BRUT_KAR,
+          COUNT(DISTINCT CASE WHEN ST.TRCODE IN (7, 8) THEN ST.CLIENTREF END) AS AKTIF_CARI
+        FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+        INNER JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+        WHERE ST.LINETYPE = 0 AND ISNULL(ST.CANCELLED, 0) = 0
+          AND ST.TRCODE IN (2, 3, 7, 8)
+          AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+        GROUP BY YEAR(SF.DATE_), MONTH(SF.DATE_)
+      )
+      SELECT
+        YIL,
+        AY,
+        RIGHT(N'0' + CAST(AY AS nvarchar(2)), 2) + N'/' + CAST(YIL AS nvarchar(4)) AS AY_YIL,
+        NET_CIRO,
+        BRUT_KAR,
+        AKTIF_CARI,
+        LAG(NET_CIRO) OVER (ORDER BY YIL, AY) AS ONCEKI_AY_CIRO,
+        CASE
+          WHEN LAG(NET_CIRO) OVER (ORDER BY YIL, AY) IS NULL OR LAG(NET_CIRO) OVER (ORDER BY YIL, AY) = 0
+            THEN NULL
+          ELSE (NET_CIRO - LAG(NET_CIRO) OVER (ORDER BY YIL, AY))
+               / NULLIF(LAG(NET_CIRO) OVER (ORDER BY YIL, AY), 0)
+        END AS BUYUME_ORANI
+      FROM m
+      ORDER BY YIL, AY
+
+  - id: logo-145
+    code: L_CMD_HEALTH_SCORE
+    name: Firma sağlık skoru
+    category: Yönetici
+    subcategory: Command
+    table_name: LG_STLINE
+    description_tr: 0–100 bileşik skor — kârlılık · tahsilat · yoğunluk · risk (tek satır wow)
+    attribution: EXFIN Insight Command Center
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        ISNULL(S.NET_CIRO, 0) AS NET_CIRO,
+        ISNULL(S.KAR_MARJI, 0) AS KAR_MARJI,
+        ISNULL(A.ACIK_ALACAK, 0) AS ACIK_ALACAK,
+        ISNULL(C.TAHSILAT, 0) AS TAHSILAT,
+        ISNULL(S.AKTIF_CARI, 0) AS AKTIF_CARI,
+        ISNULL(S.FATURA, 0) AS FATURA,
+        -- Skor bileşenleri (0-25 her biri)
+        CASE
+          WHEN ISNULL(S.KAR_MARJI, 0) >= 0.25 THEN 25
+          WHEN ISNULL(S.KAR_MARJI, 0) >= 0.15 THEN 20
+          WHEN ISNULL(S.KAR_MARJI, 0) >= 0.08 THEN 14
+          WHEN ISNULL(S.KAR_MARJI, 0) >= 0 THEN 8
+          ELSE 2
+        END AS SKOR_KAR,
+        CASE
+          WHEN ISNULL(S.NET_CIRO, 0) = 0 THEN 5
+          WHEN ISNULL(C.TAHSILAT, 0) / NULLIF(S.NET_CIRO, 0) >= 0.9 THEN 25
+          WHEN ISNULL(C.TAHSILAT, 0) / NULLIF(S.NET_CIRO, 0) >= 0.7 THEN 18
+          WHEN ISNULL(C.TAHSILAT, 0) / NULLIF(S.NET_CIRO, 0) >= 0.5 THEN 12
+          ELSE 6
+        END AS SKOR_TAHSILAT,
+        CASE
+          WHEN ISNULL(S.AKTIF_CARI, 0) >= 80 THEN 25
+          WHEN ISNULL(S.AKTIF_CARI, 0) >= 40 THEN 18
+          WHEN ISNULL(S.AKTIF_CARI, 0) >= 15 THEN 12
+          ELSE 6
+        END AS SKOR_YOGUNLUK,
+        CASE
+          WHEN ISNULL(S.NET_CIRO, 0) = 0 THEN 5
+          WHEN ISNULL(A.ACIK_ALACAK, 0) / NULLIF(S.NET_CIRO, 0) <= 0.3 THEN 25
+          WHEN ISNULL(A.ACIK_ALACAK, 0) / NULLIF(S.NET_CIRO, 0) <= 0.6 THEN 16
+          WHEN ISNULL(A.ACIK_ALACAK, 0) / NULLIF(S.NET_CIRO, 0) <= 1.0 THEN 10
+          ELSE 4
+        END AS SKOR_RISK,
+        (
+          CASE WHEN ISNULL(S.KAR_MARJI, 0) >= 0.25 THEN 25
+               WHEN ISNULL(S.KAR_MARJI, 0) >= 0.15 THEN 20
+               WHEN ISNULL(S.KAR_MARJI, 0) >= 0.08 THEN 14
+               WHEN ISNULL(S.KAR_MARJI, 0) >= 0 THEN 8 ELSE 2 END
+        + CASE WHEN ISNULL(S.NET_CIRO, 0) = 0 THEN 5
+               WHEN ISNULL(C.TAHSILAT, 0) / NULLIF(S.NET_CIRO, 0) >= 0.9 THEN 25
+               WHEN ISNULL(C.TAHSILAT, 0) / NULLIF(S.NET_CIRO, 0) >= 0.7 THEN 18
+               WHEN ISNULL(C.TAHSILAT, 0) / NULLIF(S.NET_CIRO, 0) >= 0.5 THEN 12 ELSE 6 END
+        + CASE WHEN ISNULL(S.AKTIF_CARI, 0) >= 80 THEN 25
+               WHEN ISNULL(S.AKTIF_CARI, 0) >= 40 THEN 18
+               WHEN ISNULL(S.AKTIF_CARI, 0) >= 15 THEN 12 ELSE 6 END
+        + CASE WHEN ISNULL(S.NET_CIRO, 0) = 0 THEN 5
+               WHEN ISNULL(A.ACIK_ALACAK, 0) / NULLIF(S.NET_CIRO, 0) <= 0.3 THEN 25
+               WHEN ISNULL(A.ACIK_ALACAK, 0) / NULLIF(S.NET_CIRO, 0) <= 0.6 THEN 16
+               WHEN ISNULL(A.ACIK_ALACAK, 0) / NULLIF(S.NET_CIRO, 0) <= 1.0 THEN 10 ELSE 4 END
+        ) AS SAGLIK_SKORU,
+        CASE
+          WHEN (
+            CASE WHEN ISNULL(S.KAR_MARJI, 0) >= 0.25 THEN 25
+                 WHEN ISNULL(S.KAR_MARJI, 0) >= 0.15 THEN 20
+                 WHEN ISNULL(S.KAR_MARJI, 0) >= 0.08 THEN 14
+                 WHEN ISNULL(S.KAR_MARJI, 0) >= 0 THEN 8 ELSE 2 END
+          + CASE WHEN ISNULL(S.NET_CIRO, 0) = 0 THEN 5
+                 WHEN ISNULL(C.TAHSILAT, 0) / NULLIF(S.NET_CIRO, 0) >= 0.9 THEN 25
+                 WHEN ISNULL(C.TAHSILAT, 0) / NULLIF(S.NET_CIRO, 0) >= 0.7 THEN 18
+                 WHEN ISNULL(C.TAHSILAT, 0) / NULLIF(S.NET_CIRO, 0) >= 0.5 THEN 12 ELSE 6 END
+          + CASE WHEN ISNULL(S.AKTIF_CARI, 0) >= 80 THEN 25
+                 WHEN ISNULL(S.AKTIF_CARI, 0) >= 40 THEN 18
+                 WHEN ISNULL(S.AKTIF_CARI, 0) >= 15 THEN 12 ELSE 6 END
+          + CASE WHEN ISNULL(S.NET_CIRO, 0) = 0 THEN 5
+                 WHEN ISNULL(A.ACIK_ALACAK, 0) / NULLIF(S.NET_CIRO, 0) <= 0.3 THEN 25
+                 WHEN ISNULL(A.ACIK_ALACAK, 0) / NULLIF(S.NET_CIRO, 0) <= 0.6 THEN 16
+                 WHEN ISNULL(A.ACIK_ALACAK, 0) / NULLIF(S.NET_CIRO, 0) <= 1.0 THEN 10 ELSE 4 END
+          ) >= 80 THEN N'◆ Elite'
+          WHEN (
+            CASE WHEN ISNULL(S.KAR_MARJI, 0) >= 0.25 THEN 25
+                 WHEN ISNULL(S.KAR_MARJI, 0) >= 0.15 THEN 20
+                 WHEN ISNULL(S.KAR_MARJI, 0) >= 0.08 THEN 14
+                 WHEN ISNULL(S.KAR_MARJI, 0) >= 0 THEN 8 ELSE 2 END
+          + CASE WHEN ISNULL(S.NET_CIRO, 0) = 0 THEN 5
+                 WHEN ISNULL(C.TAHSILAT, 0) / NULLIF(S.NET_CIRO, 0) >= 0.9 THEN 25
+                 WHEN ISNULL(C.TAHSILAT, 0) / NULLIF(S.NET_CIRO, 0) >= 0.7 THEN 18
+                 WHEN ISNULL(C.TAHSILAT, 0) / NULLIF(S.NET_CIRO, 0) >= 0.5 THEN 12 ELSE 6 END
+          + CASE WHEN ISNULL(S.AKTIF_CARI, 0) >= 80 THEN 25
+                 WHEN ISNULL(S.AKTIF_CARI, 0) >= 40 THEN 18
+                 WHEN ISNULL(S.AKTIF_CARI, 0) >= 15 THEN 12 ELSE 6 END
+          + CASE WHEN ISNULL(S.NET_CIRO, 0) = 0 THEN 5
+                 WHEN ISNULL(A.ACIK_ALACAK, 0) / NULLIF(S.NET_CIRO, 0) <= 0.3 THEN 25
+                 WHEN ISNULL(A.ACIK_ALACAK, 0) / NULLIF(S.NET_CIRO, 0) <= 0.6 THEN 16
+                 WHEN ISNULL(A.ACIK_ALACAK, 0) / NULLIF(S.NET_CIRO, 0) <= 1.0 THEN 10 ELSE 4 END
+          ) >= 60 THEN N'★ Sağlıklı'
+          WHEN (
+            CASE WHEN ISNULL(S.KAR_MARJI, 0) >= 0.25 THEN 25
+                 WHEN ISNULL(S.KAR_MARJI, 0) >= 0.15 THEN 20
+                 WHEN ISNULL(S.KAR_MARJI, 0) >= 0.08 THEN 14
+                 WHEN ISNULL(S.KAR_MARJI, 0) >= 0 THEN 8 ELSE 2 END
+          + CASE WHEN ISNULL(S.NET_CIRO, 0) = 0 THEN 5
+                 WHEN ISNULL(C.TAHSILAT, 0) / NULLIF(S.NET_CIRO, 0) >= 0.9 THEN 25
+                 WHEN ISNULL(C.TAHSILAT, 0) / NULLIF(S.NET_CIRO, 0) >= 0.7 THEN 18
+                 WHEN ISNULL(C.TAHSILAT, 0) / NULLIF(S.NET_CIRO, 0) >= 0.5 THEN 12 ELSE 6 END
+          + CASE WHEN ISNULL(S.AKTIF_CARI, 0) >= 80 THEN 25
+                 WHEN ISNULL(S.AKTIF_CARI, 0) >= 40 THEN 18
+                 WHEN ISNULL(S.AKTIF_CARI, 0) >= 15 THEN 12 ELSE 6 END
+          + CASE WHEN ISNULL(S.NET_CIRO, 0) = 0 THEN 5
+                 WHEN ISNULL(A.ACIK_ALACAK, 0) / NULLIF(S.NET_CIRO, 0) <= 0.3 THEN 25
+                 WHEN ISNULL(A.ACIK_ALACAK, 0) / NULLIF(S.NET_CIRO, 0) <= 0.6 THEN 16
+                 WHEN ISNULL(A.ACIK_ALACAK, 0) / NULLIF(S.NET_CIRO, 0) <= 1.0 THEN 10 ELSE 4 END
+          ) >= 40 THEN N'· Dikkat'
+          ELSE N'⚠ Kritik'
+        END AS SEVIYE
+      FROM (
+        SELECT
+          SUM(CASE
+            WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+            WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+            ELSE 0 END) AS NET_CIRO,
+          CASE WHEN SUM(CASE
+              WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+              WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+              ELSE 0 END) = 0 THEN 0
+            ELSE SUM(CASE
+              WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0
+                THEN (ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.OUTCOST, 0))
+              WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0
+                THEN -((ST.VATMATRAH + ISNULL(ST.DISTEXP, 0)) - (ST.AMOUNT * ISNULL(ST.RETCOST, 0)))
+              ELSE 0 END)
+              / NULLIF(SUM(CASE
+                WHEN ST.TRCODE IN (7, 8) AND ST.LINETYPE = 0 THEN ST.VATMATRAH
+                WHEN ST.TRCODE IN (2, 3) AND ST.LINETYPE = 0 THEN -ST.VATMATRAH
+                ELSE 0 END), 0)
+          END AS KAR_MARJI,
+          COUNT(DISTINCT CASE WHEN ST.TRCODE IN (7, 8) THEN ST.CLIENTREF END) AS AKTIF_CARI,
+          COUNT(DISTINCT CASE WHEN ST.TRCODE IN (7, 8) THEN SF.LOGICALREF END) AS FATURA
+        FROM LG_{FirmNo}_{Period}_STLINE ST WITH (NOLOCK)
+        LEFT JOIN LG_{FirmNo}_{Period}_STFICHE SF WITH (NOLOCK) ON ST.STFICHEREF = SF.LOGICALREF
+        WHERE ST.LINETYPE = 0 AND ISNULL(ST.CANCELLED, 0) = 0
+          AND ST.TRCODE IN (2, 3, 7, 8)
+          AND SF.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ) S
+      CROSS JOIN (
+        SELECT SUM(CASE WHEN SIGN = 0 THEN AMOUNT ELSE -AMOUNT END) AS ACIK_ALACAK
+        FROM LG_{FirmNo}_{Period}_CLFLINE WITH (NOLOCK)
+        WHERE ISNULL(CANCELLED, 0) = 0 AND DATE_ <= @BitisTarihi
+      ) A
+      CROSS JOIN (
+        SELECT ISNULL(SUM(CASE WHEN SIGN = 1 THEN AMOUNT ELSE 0 END), 0) AS TAHSILAT
+        FROM LG_{FirmNo}_{Period}_CLFLINE WITH (NOLOCK)
+        WHERE ISNULL(CANCELLED, 0) = 0
+          AND DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+          AND TRCODE IN (1, 70, 71, 72, 73, 74)
+      ) C

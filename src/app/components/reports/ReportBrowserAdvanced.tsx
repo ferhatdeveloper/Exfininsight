@@ -5,7 +5,9 @@ import {
   type LOGOReport,
 } from '@/data/logo-reports';
 import { buildErpDashboardGroups, mergeLogoReports } from '@/lib/erp-dashboard-groups';
-import { NEBIM_REPORTS, NEBIM_CATEGORIES } from '@/data/nebim-reports';
+import { filterReportsByPermissions, getCachedReportPermissions } from '@/lib/report-permissions';
+import { useTenantCountry } from '@/hooks/useTenantCountry';
+import { useI18n } from '@/i18n';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Input } from '@/app/components/ui/input';
 import { Button } from '@/app/components/ui/button';
@@ -115,10 +117,11 @@ export function ReportBrowserAdvanced({
   initialGroupKey,
   onInitialGroupConsumed,
 }: ReportBrowserProps) {
+  const { language, catalog } = useI18n();
+  const { country } = useTenantCountry();
   const [searchQuery, setSearchQuery] = useState('');
   /** null = kategori kartları; dolu = gruba drill-down */
   const [activeGroupKey, setActiveGroupKey] = useState<string | null>(null);
-  const [selectedNebimCategory, setSelectedNebimCategory] = useState<string | null>(null);
   const [selectedReport, setSelectedReport] = useState<any | null>(null);
   const [selectedReports, setSelectedReports] = useState<Set<string>>(new Set());
   const [selectionMode, setSelectionMode] = useState(false);
@@ -180,21 +183,38 @@ export function ReportBrowserAdvanced({
     };
   }, []);
 
-  const logoReports = useMemo(() => mergeLogoReports(poolReports), [poolReports]);
+  const logoReports = useMemo(() => {
+    const allowed = filterReportsByPermissions(poolReports, getCachedReportPermissions());
+    return mergeLogoReports(allowed);
+  }, [poolReports, country]);
 
   const filteredLogoReports = useMemo(() => {
     const q = debouncedSearch.toLowerCase().trim();
     if (!q) return logoReports;
-    return logoReports.filter(
-      (report) =>
-        report.name.toLowerCase().includes(q) ||
-        report.description.toLowerCase().includes(q) ||
-        report.category.toLowerCase().includes(q) ||
+    return logoReports.filter((report) => {
+      const nameTr = report.name.toLowerCase();
+      const nameI18n = catalog.reportName(language, report.id, report.name).toLowerCase();
+      const descTr = (report.description || '').toLowerCase();
+      const descI18n = catalog
+        .reportDescription(language, report.id, report.description || '')
+        .toLowerCase();
+      const catTr = (report.category || '').toLowerCase();
+      const catI18n = catalog
+        .reportCategoryName(language, report.category, report.category)
+        .toLowerCase();
+      return (
+        nameTr.includes(q) ||
+        nameI18n.includes(q) ||
+        descTr.includes(q) ||
+        descI18n.includes(q) ||
+        catTr.includes(q) ||
+        catI18n.includes(q) ||
         report.table?.toLowerCase().includes(q) ||
         report.code?.toLowerCase().includes(q) ||
-        report.id?.toLowerCase().includes(q),
-    );
-  }, [debouncedSearch, logoReports]);
+        report.id?.toLowerCase().includes(q)
+      );
+    });
+  }, [debouncedSearch, logoReports, language, catalog]);
 
   const reportGroups = useMemo((): ReportGroup[] => {
     return buildErpDashboardGroups(filteredLogoReports).map((g) => ({
@@ -236,16 +256,6 @@ export function ReportBrowserAdvanced({
     setActiveGroupKey(initialGroupKey);
     onInitialGroupConsumed?.();
   }, [initialGroupKey, onInitialGroupConsumed]);
-
-  const filteredNebimReports = useMemo(() => {
-    return NEBIM_REPORTS.filter(report =>
-      report.name.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
-      report.description.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
-      report.category.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
-      report.table?.toLowerCase().includes(debouncedSearch.toLowerCase()) ||
-      report.code?.toLowerCase().includes(debouncedSearch.toLowerCase())
-    );
-  }, [debouncedSearch]);
 
   if (showAiBuilder) {
     return (
@@ -412,7 +422,7 @@ export function ReportBrowserAdvanced({
           {debouncedSearch && (
             <div className="mt-3 flex items-center justify-between text-sm">
               <div className="text-slate-600">
-                <span className="font-medium">{filteredLogoReports.length + filteredNebimReports.length}</span> rapor bulundu
+                <span className="font-medium">{filteredLogoReports.length}</span> rapor bulundu
               </div>
               <div className="text-slate-400">
                 Arama: "<span className="font-medium text-slate-600">{debouncedSearch}</span>"
@@ -471,13 +481,10 @@ export function ReportBrowserAdvanced({
 
         {/* Tabs */}
         <Tabs defaultValue="logo" className="w-full">
-          <TabsList className="grid w-full grid-cols-3">
+          <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="logo">
               LOGO ERP ({filteredLogoReports.length}
               {poolLoading ? '' : poolCount > 0 ? ` · API ${poolCount}` : ''})
-            </TabsTrigger>
-            <TabsTrigger value="nebim">
-              NEBIM V3 ({filteredNebimReports.length})
             </TabsTrigger>
             <TabsTrigger value="ai">
               AI Raporlar ({aiReports.length})
@@ -521,11 +528,17 @@ export function ReportBrowserAdvanced({
                           />
                         );
                       })()}
-                      {activeGroup.name}
+                      {catalog.erpGroupName(language, activeGroup.key, activeGroup.name)}
                     </p>
                     <p className="text-[11px] text-slate-500">
                       {activeGroup.reports.length} rapor
-                      {activeGroup.description ? ` · ${activeGroup.description}` : ''}
+                      {activeGroup.description
+                        ? ` · ${catalog.erpGroupDescription(
+                            language,
+                            activeGroup.key,
+                            activeGroup.description,
+                          )}`
+                        : ''}
                     </p>
                   </div>
                   {selectionMode && activeGroup.reports.length > 0 && (
@@ -579,13 +592,23 @@ export function ReportBrowserAdvanced({
                               </Badge>
                             )}
                             <Badge variant="outline" className="text-xs">
-                              {report.category}
+                              {catalog.reportCategoryName(
+                                language,
+                                report.category,
+                                report.category,
+                              )}
                             </Badge>
                           </div>
                         </div>
-                        <CardTitle className="text-base mt-2">{report.name}</CardTitle>
+                        <CardTitle className="text-base mt-2">
+                          {catalog.reportName(language, report.id, report.name)}
+                        </CardTitle>
                         <CardDescription className="text-xs line-clamp-2">
-                          {report.description}
+                          {catalog.reportDescription(
+                            language,
+                            report.id,
+                            report.description,
+                          )}
                         </CardDescription>
                       </CardHeader>
                       <CardContent>
@@ -654,12 +677,22 @@ export function ReportBrowserAdvanced({
                             <FileText className="h-5 w-5 text-blue-600" />
                           )}
                           <Badge variant="outline" className="text-xs">
-                            {report.category}
+                            {catalog.reportCategoryName(
+                              language,
+                              report.category,
+                              report.category,
+                            )}
                           </Badge>
                         </div>
-                        <CardTitle className="text-base mt-2">{report.name}</CardTitle>
+                        <CardTitle className="text-base mt-2">
+                          {catalog.reportName(language, report.id, report.name)}
+                        </CardTitle>
                         <CardDescription className="text-xs line-clamp-2">
-                          {report.description}
+                          {catalog.reportDescription(
+                            language,
+                            report.id,
+                            report.description,
+                          )}
                         </CardDescription>
                       </CardHeader>
                       <CardContent>
@@ -726,19 +759,24 @@ export function ReportBrowserAdvanced({
                             </Badge>
                           </div>
                           <CardTitle className="text-base mt-3 flex items-center gap-1.5 font-semibold text-slate-900">
-                            {group.name}
+                            {catalog.erpGroupName(language, group.key, group.name)}
                             <ChevronRight className="w-4 h-4 text-slate-400" />
                           </CardTitle>
                           <CardDescription className="text-xs line-clamp-2 text-slate-500">
-                            {group.isExecutive
-                              ? 'KPI · aylık trend · top cari/stok · alacak · stok değeri'
-                              : group.isAccounting
-                                ? 'Mizan · bilanço · gelir tablosu · hesap bakiyesi'
-                                : group.isAnaliz
-                                  ? 'En çok satılan · hareketsiz · tahsilat · genel analiz'
-                                  : group.isCustom
-                                    ? 'Saha SQL’den eklenen özel raporlar'
-                                    : group.description || `${group.reports.length} ERP sorgusu`}
+                            {catalog.erpGroupDescription(
+                              language,
+                              group.key,
+                              group.isExecutive
+                                ? 'KPI · aylık trend · top cari/stok · alacak · stok değeri'
+                                : group.isAccounting
+                                  ? 'Mizan · bilanço · gelir tablosu · hesap bakiyesi'
+                                  : group.isAnaliz
+                                    ? 'En çok satılan · hareketsiz · tahsilat · genel analiz'
+                                    : group.isCustom
+                                      ? 'Saha SQL’den eklenen özel raporlar'
+                                      : group.description ||
+                                        `${group.reports.length} ERP sorgusu`,
+                            )}
                           </CardDescription>
                         </CardHeader>
                       </Card>
@@ -746,113 +784,6 @@ export function ReportBrowserAdvanced({
                   })}
                 </div>
               </>
-            )}
-          </TabsContent>
-
-          {/* NEBIM Reports */}
-          <TabsContent value="nebim" className="space-y-4">
-            {/* Categories */}
-            <div className="flex gap-2 flex-wrap items-center">
-              <Button
-                variant={selectedNebimCategory === null ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setSelectedNebimCategory(null)}
-              >
-                Tümü
-              </Button>
-              {NEBIM_CATEGORIES.map(cat => (
-                <Button
-                  key={cat.id}
-                  variant={selectedNebimCategory === cat.id ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => setSelectedNebimCategory(cat.id)}
-                >
-                  {cat.name} ({cat.reportCount})
-                </Button>
-              ))}
-
-              {selectionMode && filteredNebimReports.length > 0 && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleSelectAll(filteredNebimReports)}
-                  className="ml-auto"
-                >
-                  <CheckSquare className="w-4 h-4 mr-2" />
-                  Tümünü Seç ({filteredNebimReports.length})
-                </Button>
-              )}
-            </div>
-
-            {/* Reports Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredNebimReports
-                .filter(report => !selectedNebimCategory || report.category.toLowerCase().includes(selectedNebimCategory))
-                .map(report => (
-                  <Card 
-                    key={report.id}
-                    className={`hover:shadow-md transition-all cursor-pointer ${
-                      selectedReports.has(report.id) ? 'ring-2 ring-green-500 bg-green-50' : ''
-                    }`}
-                  >
-                    <CardHeader>
-                      <div className="flex items-start justify-between">
-                        <div className="flex items-center gap-2">
-                          {selectionMode && (
-                            <Checkbox
-                              checked={selectedReports.has(report.id)}
-                              onCheckedChange={() => handleToggleReport(report.id)}
-                              onClick={(e) => e.stopPropagation()}
-                            />
-                          )}
-                          <FileText className="h-5 w-5 text-green-600" />
-                        </div>
-                        <Badge variant="outline" className="text-xs">
-                          {report.category}
-                        </Badge>
-                      </div>
-                      <CardTitle className="text-base mt-2">{report.name}</CardTitle>
-                      <CardDescription className="text-xs">
-                        {report.description}
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between text-xs text-muted-foreground">
-                          <span>Tablo: {report.table}</span>
-                          <span>{report.code}</span>
-                        </div>
-                        {!selectionMode && (
-                          <Button
-                            onClick={() => {
-                              if (onSelectReport) {
-                                onSelectReport(report);
-                              } else {
-                                setSelectedReport(report);
-                              }
-                            }}
-                            className="w-full"
-                            size="sm"
-                          >
-                            <Play className="mr-2 h-3 w-3" />
-                            Raporu Çalıştır
-                          </Button>
-                        )}
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
-            </div>
-
-            {/* No results */}
-            {filteredNebimReports.length === 0 && debouncedSearch && (
-              <Card className="p-12 text-center">
-                <Search className="w-12 h-12 mx-auto text-slate-300 mb-4" />
-                <h3 className="text-lg font-semibold mb-2">Rapor bulunamadı</h3>
-                <p className="text-sm text-slate-500">
-                  "{debouncedSearch}" için sonuç yok. Farklı bir arama yapın.
-                </p>
-              </Card>
             )}
           </TabsContent>
 

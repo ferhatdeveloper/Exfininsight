@@ -6,6 +6,7 @@
  */
 
 import { LOGO_REPORTS, type LOGOReport } from '@/data/logo-reports';
+import { filterKdvReportsForCountry, isKdvRelatedReport } from '@/lib/tenant-country';
 import type { ErpDashboardGroup } from '@/lib/erp-dashboard-groups';
 
 export type MindHubStreamId = 'work' | 'published' | 'logo' | 'marjan' | 'monitoring';
@@ -126,7 +127,7 @@ export const MIND_HUB_APPS: MindHubApp[] = [
     id: 'app-donem-ozet',
     name: 'Dönem paneli',
     streams: ['work', 'logo', 'marjan'],
-    description: 'Mizan · bilanço · gelir · KDV · muavin · kapanış',
+    description: 'Mizan · bilanço · gelir · muavin · kapanış',
     accent: 'finance',
     priority: 2,
     sheets: [
@@ -605,10 +606,25 @@ export const MIND_HUB_APPS: MindHubApp[] = [
   },
 ];
 
+/** Ülke kapısına göre sheet’leri süzülmüş app kopyası */
+export function visibleMindApp(app: MindHubApp): MindHubApp {
+  return {
+    ...app,
+    sheets: filterKdvReportsForCountry(
+      app.sheets.filter((s) => !isKdvRelatedReport({ id: s.id, name: s.name, queryId: s.queryId, subtitle: s.subtitle })),
+    ),
+  };
+}
+
+export function visibleMindHubApps(apps: MindHubApp[] = MIND_HUB_APPS): MindHubApp[] {
+  return apps
+    .map(visibleMindApp)
+    .filter((a) => a.sheets.length > 0)
+    .sort((a, b) => (a.priority ?? 99) - (b.priority ?? 99) || a.name.localeCompare(b.name, 'tr'));
+}
+
 export function mindAppsForStream(stream: MindHubStreamId): MindHubApp[] {
-  return MIND_HUB_APPS.filter((a) => a.streams.includes(stream)).sort(
-    (a, b) => (a.priority ?? 99) - (b.priority ?? 99) || a.name.localeCompare(b.name, 'tr'),
-  );
+  return visibleMindHubApps(MIND_HUB_APPS.filter((a) => a.streams.includes(stream)));
 }
 
 /** Hazır app → canlı OperationalDashboard preset id */
@@ -638,7 +654,8 @@ export function livePresetForApp(appId: string): string | undefined {
 
 export function findMindApp(appId: string): MindHubApp | undefined {
   const resolved = resolveMindAppId(appId);
-  return MIND_HUB_APPS.find((a) => a.id === resolved);
+  const raw = MIND_HUB_APPS.find((a) => a.id === resolved);
+  return raw ? visibleMindApp(raw) : undefined;
 }
 
 export function findMindSheet(
@@ -649,6 +666,9 @@ export function findMindSheet(
   if (!app) return undefined;
   const sheet = app.sheets.find((s) => s.id === sheetId);
   if (!sheet) return undefined;
+  if (isKdvRelatedReport({ id: sheet.id, name: sheet.name, queryId: sheet.queryId, subtitle: sheet.subtitle })) {
+    return undefined;
+  }
   return { app, sheet };
 }
 
@@ -729,10 +749,9 @@ export function resolveInsightSheetKind(
   return null;
 }
 
-/** App → ERP dashboard grubu (sheetKind korunur) */
+/** App → ERP dashboard grubu (sheetKind korunur; KDV ülke kapısı) */
 export function buildPreparedDashboardGroups(): ErpDashboardGroup[] {
-  return [...MIND_HUB_APPS]
-    .sort((a, b) => (a.priority ?? 99) - (b.priority ?? 99) || a.name.localeCompare(b.name, 'tr'))
+  return visibleMindHubApps()
     .map((app) => {
       const reports: LOGOReport[] = app.sheets
         .filter((s) => Boolean(s.queryId))

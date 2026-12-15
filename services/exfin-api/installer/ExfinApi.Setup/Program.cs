@@ -24,7 +24,14 @@ static class Program
             return;
         }
 
-        Application.Run(new MainForm());
+        var forceSetup = args.Any(a =>
+            string.Equals(a, "--setup", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(a, "/setup", StringComparison.OrdinalIgnoreCase));
+
+        if (!forceSetup && FirmRegistry.IsSetupCompleted())
+            Application.Run(new LoginForm());
+        else
+            Application.Run(new MainForm(forceSetup: forceSetup));
     }
 
     private static bool IsElevated()

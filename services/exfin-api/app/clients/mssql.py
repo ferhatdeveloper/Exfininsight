@@ -7,9 +7,10 @@ import logging
 import re
 from typing import Any, Optional
 
-from app.cache import TtlCache
+from app.cache import build_query_cache
 from app.config import Settings, get_settings
 from app.rate_limit import ConcurrentLimiter
+from app.sql_limits import extract_total_and_strip, prepare_query
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +30,10 @@ class MssqlClient:
     def __init__(self, settings: Optional[Settings] = None) -> None:
         self.settings = settings or get_settings()
         self.limiter = ConcurrentLimiter(self.settings.max_concurrent_logo_calls)
-        self.cache = TtlCache(self.settings.query_cache_ttl_sec)
+        self.cache = build_query_cache(
+            self.settings.query_cache_ttl_sec,
+            getattr(self.settings, "redis_url", "") or "",
+        )
 
     @property
     def configured(self) -> bool:
@@ -84,7 +88,8 @@ class MssqlClient:
         encrypt: Optional[bool] = None,
         trust_server_certificate: Optional[bool] = None,
         max_rows: Optional[int] = None,
-    ) -> list[dict[str, Any]]:
+    ) -> tuple[list[dict[str, Any]], bool]:
+        """Returns (rows, truncated_by_fetch_cap)."""
         try:
             import pyodbc  # type: ignore
         except ImportError as e:
@@ -123,12 +128,16 @@ class MssqlClient:
             cur = conn.cursor()
             cur.execute(sql)
             if cur.description is None:
-                return []
+                return [], False
             columns = [col[0] for col in cur.description]
             rows: list[dict[str, Any]] = []
-            for i, row in enumerate(cur.fetchall()):
-                if i >= limit:
-                    break
+            truncated = False
+            # fetchmany: bir fazla satır ile tavan aşıldı mı anla
+            batch = cur.fetchmany(limit + 1)
+            if len(batch) > limit:
+                truncated = True
+                batch = batch[:limit]
+            for row in batch:
                 item: dict[str, Any] = {}
                 for col, val in zip(columns, row):
                     if hasattr(val, "isoformat"):
@@ -138,7 +147,7 @@ class MssqlClient:
                     else:
                         item[col] = val
                 rows.append(item)
-            return rows
+            return rows, truncated
         except MssqlError:
             raise
         except Exception as e:
@@ -166,6 +175,10 @@ class MssqlClient:
         force_refresh: bool = False,
         cache_key: Optional[str] = None,
         readonly: bool = True,
+        offset: int = 0,
+        limit: Optional[int] = None,
+        max_rows: Optional[int] = None,
+        lift_sql_top: bool = True,
     ) -> dict[str, Any]:
         sql = (sql or "").strip()
         if not sql:
@@ -173,8 +186,39 @@ class MssqlClient:
         if readonly:
             self._validate_readonly(sql)
 
+        cap = int(max_rows or self.settings.mssql_max_rows)
+        page_limit = int(limit) if limit is not None else None
+        prepared_meta = (
+            prepare_query(
+                sql,
+                max_rows=cap,
+                offset=offset,
+                limit=page_limit,
+                want_total=True,
+            )
+            if lift_sql_top
+            else {
+                "sql": sql,
+                "paging": page_limit is not None,
+                "offset": max(0, int(offset)),
+                "limit": page_limit,
+                "max_rows": cap,
+                "original_top": None,
+            }
+        )
+        run_sql = str(prepared_meta["sql"])
+
         key = cache_key or self.cache.make_key(
-            "mssql", sql, firm_no, period, host, database, port, user
+            "mssql",
+            run_sql,
+            firm_no,
+            period,
+            host,
+            database,
+            port,
+            user,
+            prepared_meta.get("offset"),
+            prepared_meta.get("limit"),
         )
         if not force_refresh:
             cached = self.cache.get(key)
@@ -187,10 +231,11 @@ class MssqlClient:
                 out["source"] = "cache"
                 return out
 
+        fetch_cap = page_limit if page_limit is not None else cap
         async with self.limiter.slot():
-            rows = await asyncio.to_thread(
+            rows, truncated = await asyncio.to_thread(
                 self._execute_sync,
-                sql,
+                run_sql,
                 host=host,
                 database=database,
                 port=port,
@@ -199,15 +244,39 @@ class MssqlClient:
                 driver=driver,
                 encrypt=encrypt,
                 trust_server_certificate=trust_server_certificate,
+                max_rows=fetch_cap,
             )
+
+        rows, total_from_sql = extract_total_and_strip(rows)
+        row_count = len(rows)
+        total_count = total_from_sql if total_from_sql is not None else (
+            None if truncated else row_count
+        )
+        # Sayfada dolu geldiyse daha fazlası olabilir
+        has_more = bool(
+            (page_limit is not None and row_count >= page_limit)
+            or truncated
+            or (total_count is not None and (offset + row_count) < total_count)
+        )
+        # Sessiz kesme yok: truncated açık bayrak
+        if truncated and total_count is None:
+            # En azından "daha fazla var" sinyali
+            total_count = offset + row_count  # alt sınır; has_more True
 
         result = {
             "status": "ok",
             "data": rows,
-            "row_count": len(rows),
+            "row_count": row_count,
+            "total_count": total_count,
+            "truncated": truncated,
+            "has_more": has_more,
+            "offset": int(prepared_meta.get("offset") or 0),
+            "limit": page_limit,
+            "original_top": prepared_meta.get("original_top"),
             "source": "mssql",
             "firm_no": firm_no,
             "period": period,
+            "complete": not has_more and not truncated,
         }
         self.cache.set(key, result)
         return result
@@ -284,7 +353,7 @@ class MssqlClient:
         encrypt: Optional[bool] = None,
         trust_server_certificate: Optional[bool] = None,
     ) -> dict[str, Any]:
-        rows = await asyncio.to_thread(
+        rows, _truncated = await asyncio.to_thread(
             self._execute_sync,
             "SELECT 1 AS ok",
             host=host,

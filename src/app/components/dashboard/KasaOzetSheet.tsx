@@ -125,11 +125,11 @@ export function KasaOzetSheet({ reportName, rows, loading }: Props) {
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-8 text-xs gap-1"
+                className="hidden md:inline-flex h-8 text-xs gap-1"
                 onClick={() => setKasaSel(new Set())}
               >
                 <Eraser className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Temizle</span>
+                <span>Temizle</span>
               </Button>
             ) : null}
           </div>
@@ -182,6 +182,7 @@ export function KasaOzetSheet({ reportName, rows, loading }: Props) {
         onOpenChange={setFiltersOpen}
         activeCount={activeFilterCount}
         title="Kasa filtreleri"
+        onClear={() => setKasaSel(new Set())}
       >
         {filterPanels}
       </ReportFilterChrome>

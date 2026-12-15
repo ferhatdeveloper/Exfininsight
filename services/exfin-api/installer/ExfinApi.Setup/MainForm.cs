@@ -1,10 +1,20 @@
 using System.Drawing;
+using System.Security.Cryptography;
 using System.Windows.Forms;
 
 namespace ExfinApi.Setup;
 
+/// <summary>
+/// İlk kurulum sihirbazı (RetailEX benzeri):
+/// 1) Firma adı (bir kez) → kod
+/// 2) Merkez / katalog MSSQL
+/// 3) Object (opsiyonel)
+/// 4) API port + LocalSystem servis
+/// </summary>
 public sealed class MainForm : Form
 {
+    private readonly TextBox _firmName = new();
+    private readonly TextBox _firmCode = new();
     private readonly TextBox _mssqlHost = new();
     private readonly TextBox _mssqlPort = new();
     private readonly TextBox _mssqlDb = new();
@@ -19,13 +29,16 @@ public sealed class MainForm : Form
     private readonly TextBox _firm = new();
     private readonly TextBox _period = new();
     private readonly CheckBox _installSvc = new();
+    private readonly CheckBox _authRequired = new();
     private readonly Label _status = new();
+    private readonly bool _forceSetup;
 
-    public MainForm()
+    public MainForm(bool forceSetup = false)
     {
-        Text = "EXFIN Insight API — Veri sunucusu kurulumu";
-        Size = new Size(720, 640);
-        MinimumSize = new Size(640, 560);
+        _forceSetup = forceSetup;
+        Text = "EXFIN Insight API — Ilk kurulum";
+        Size = new Size(720, 680);
+        MinimumSize = new Size(640, 600);
         StartPosition = FormStartPosition.CenterScreen;
         UiTheme.ApplyForm(this);
 
@@ -41,9 +54,9 @@ public sealed class MainForm : Form
         UiTheme.StyleLabel(title);
         var sub = new Label
         {
-            Text = "Bu paket ERP / MSSQL sunucusuna kurulur. BI istemcisi ayri makinede API URL ile baglanir.",
+            Text = "Firma adi bir kez → merkez MSSQL → API servisi (LocalSystem). Sonra login: Logo kullanici → firma/sube secimi.",
             AutoSize = false,
-            Size = new Size(660, 32),
+            Size = new Size(660, 36),
             Location = new Point(20, 42),
         };
         UiTheme.StyleLabel(sub, muted: true);
@@ -51,6 +64,7 @@ public sealed class MainForm : Form
         header.Controls.Add(sub);
 
         var tabs = new TabControl { Dock = DockStyle.Fill, Padding = new Point(12, 8) };
+        tabs.TabPages.Add(BuildFirmTab());
         tabs.TabPages.Add(BuildMssqlTab());
         tabs.TabPages.Add(BuildObjectTab());
         tabs.TabPages.Add(BuildApiTab());
@@ -90,11 +104,58 @@ public sealed class MainForm : Form
         _firm.Text = "001";
         _period.Text = "01";
         _installSvc.Checked = true;
+        _authRequired.Checked = true;
+
+        _firmName.TextChanged += (_, _) =>
+        {
+            if (_firmCode.Tag as string == "manual") return;
+            _firmCode.Text = FirmRegistry.SuggestCodeFromName(_firmName.Text);
+        };
+        _firmCode.TextChanged += (_, _) =>
+        {
+            if (_firmCode.Focused)
+                _firmCode.Tag = "manual";
+        };
+
+        LoadExisting();
+    }
+
+    private void LoadExisting()
+    {
+        var profile = FirmRegistry.LoadProfile();
+        if (profile is null) return;
+        _firmName.Text = profile.FirmName;
+        _firmCode.Text = profile.FirmCode;
+        _firmCode.Tag = "manual";
+        if (!string.IsNullOrWhiteSpace(profile.FirmNo)) _firm.Text = profile.FirmNo;
+        if (!string.IsNullOrWhiteSpace(profile.Period)) _period.Text = profile.Period;
+    }
+
+    private TabPage BuildFirmTab()
+    {
+        var page = new TabPage("1. Firma");
+        page.BackColor = UiTheme.Background;
+        var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16) };
+        var y = 8;
+        y = AddField(panel, "Firma adi", _firmName, y);
+        y = AddField(panel, "Firma kodu", _firmCode, y);
+
+        var hint = new Label
+        {
+            Text = "Firma adi bir kez kaydedilir. Kod login ekraninda kullanilir (ornek: ACME).\n" +
+                   "Realtime: SSE + Redis onbellek (SignalR / kuyruk yok).",
+            Location = new Point(8, y + 12),
+            Size = new Size(640, 56),
+        };
+        UiTheme.StyleLabel(hint, muted: true);
+        panel.Controls.Add(hint);
+        page.Controls.Add(panel);
+        return page;
     }
 
     private TabPage BuildMssqlTab()
     {
-        var page = new TabPage("1. MSSQL");
+        var page = new TabPage("2. Merkez DB");
         page.BackColor = UiTheme.Background;
         var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16) };
         var y = 8;
@@ -104,13 +165,22 @@ public sealed class MainForm : Form
         y = AddField(panel, "Kullanici", _mssqlUser, y);
         y = AddField(panel, "Sifre", _mssqlPass, y, password: true);
         y = AddField(panel, "ODBC Driver", _driver, y);
+
+        var hint = new Label
+        {
+            Text = "Merkez / katalog MSSQL (Logo ERP veritabani). Servis bu baglantiyla sorgulari calistirir.",
+            Location = new Point(8, y + 12),
+            Size = new Size(640, 40),
+        };
+        UiTheme.StyleLabel(hint, muted: true);
+        panel.Controls.Add(hint);
         page.Controls.Add(panel);
         return page;
     }
 
     private TabPage BuildObjectTab()
     {
-        var page = new TabPage("2. Object DLL");
+        var page = new TabPage("3. Object DLL");
         page.BackColor = UiTheme.Background;
         var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16) };
 
@@ -140,25 +210,31 @@ public sealed class MainForm : Form
 
     private TabPage BuildApiTab()
     {
-        var page = new TabPage("3. API & servis");
+        var page = new TabPage("4. API & servis");
         page.BackColor = UiTheme.Background;
         var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16) };
         var y = 8;
         y = AddField(panel, "API port", _apiPort, y);
-        y = AddField(panel, "Firma no", _firm, y);
+        y = AddField(panel, "Logo firma no", _firm, y);
         y = AddField(panel, "Donem", _period, y);
 
-        _installSvc.Text = "Windows Service kur (ExfinApi / NSSM veya sc)";
+        _installSvc.Text = "Windows Service kur (ExfinApi / LocalSystem)";
         _installSvc.Location = new Point(8, y + 12);
         _installSvc.AutoSize = true;
         UiTheme.StyleCheckBox(_installSvc);
         panel.Controls.Add(_installSvc);
 
+        _authRequired.Text = "AUTH_REQUIRED (login zorunlu)";
+        _authRequired.Location = new Point(8, y + 40);
+        _authRequired.AutoSize = true;
+        UiTheme.StyleCheckBox(_authRequired);
+        panel.Controls.Add(_authRequired);
+
         var tipUrl = ServiceHelper.FormatClientApiUrl(8000);
         var tip = new Label
         {
             Text = $"Kurulum sonrasi BI istemci:\nVITE_EXFIN_API_URL={tipUrl}",
-            Location = new Point(8, y + 48),
+            Location = new Point(8, y + 72),
             Size = new Size(640, 48),
         };
         UiTheme.StyleLabel(tip, muted: true);
@@ -220,8 +296,27 @@ public sealed class MainForm : Form
             ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
     }
 
+    private static string NewJwtSecret()
+    {
+        var bytes = RandomNumberGenerator.GetBytes(32);
+        return Convert.ToBase64String(bytes);
+    }
+
     private void SaveAndInstall()
     {
+        var firmName = _firmName.Text.Trim();
+        var firmCode = FirmRegistry.NormalizeFirmCode(_firmCode.Text);
+        if (string.IsNullOrWhiteSpace(firmName))
+        {
+            MessageBox.Show("Firma adi zorunlu.", "Eksik", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        if (firmCode.Length < 2)
+        {
+            firmCode = FirmRegistry.SuggestCodeFromName(firmName);
+            _firmCode.Text = firmCode;
+        }
+
         if (string.IsNullOrWhiteSpace(_mssqlHost.Text) || string.IsNullOrWhiteSpace(_mssqlDb.Text))
         {
             MessageBox.Show("MSSQL host ve database zorunlu.", "Eksik", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -249,17 +344,25 @@ public sealed class MainForm : Form
         }
 
         if (!int.TryParse(_apiPort.Text.Trim(), out var apiPort)) apiPort = 8000;
+        if (!int.TryParse(_mssqlPort.Text.Trim(), out var mssqlPort)) mssqlPort = 1433;
+
+        var firmNo = string.IsNullOrWhiteSpace(_firm.Text) ? "001" : _firm.Text.Trim();
+        var period = string.IsNullOrWhiteSpace(_period.Text) ? "01" : _period.Text.Trim();
 
         var installDir = ServiceHelper.InstallDir;
         var envPath = Path.Combine(installDir, ".env");
+        var jwtSecret = NewJwtSecret();
+
         var updates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["SETUP_COMPLETED"] = "true",
+            ["TENANT_CODE"] = firmCode,
+            ["TENANT_NAME"] = firmName,
             ["API_HOST"] = "0.0.0.0",
             ["API_PORT"] = apiPort.ToString(),
             ["PORT"] = apiPort.ToString(),
             ["MSSQL_HOST"] = _mssqlHost.Text.Trim(),
-            ["MSSQL_PORT"] = string.IsNullOrWhiteSpace(_mssqlPort.Text) ? "1433" : _mssqlPort.Text.Trim(),
+            ["MSSQL_PORT"] = mssqlPort.ToString(),
             ["MSSQL_DATABASE"] = _mssqlDb.Text.Trim(),
             ["MSSQL_USER"] = _mssqlUser.Text.Trim(),
             ["MSSQL_PASSWORD"] = _mssqlPass.Text,
@@ -271,12 +374,19 @@ public sealed class MainForm : Form
             ["LOGO_OBJECT_EXE_PATH"] = _exePath.Text.Trim(),
             ["LOGO_OBJECT_PROGID"] = string.IsNullOrWhiteSpace(_progId.Text) ? "Logo.Object" : _progId.Text.Trim(),
             ["LOGO_OBJECT_MODE"] = "auto",
-            ["DEFAULT_FIRM_NO"] = string.IsNullOrWhiteSpace(_firm.Text) ? "001" : _firm.Text.Trim(),
-            ["DEFAULT_PERIOD"] = string.IsNullOrWhiteSpace(_period.Text) ? "01" : _period.Text.Trim(),
-            ["FIRM_NO"] = string.IsNullOrWhiteSpace(_firm.Text) ? "001" : _firm.Text.Trim(),
-            ["PERIOD"] = string.IsNullOrWhiteSpace(_period.Text) ? "01" : _period.Text.Trim(),
+            ["DEFAULT_FIRM_NO"] = firmNo,
+            ["DEFAULT_PERIOD"] = period,
+            ["FIRM_NO"] = firmNo,
+            ["PERIOD"] = period,
             ["ALLOW_ENV_CONNECTION_FALLBACK"] = "true",
+            ["AUTH_REQUIRED"] = _authRequired.Checked ? "true" : "false",
+            ["JWT_SECRET"] = jwtSecret,
             ["CORS_ORIGINS"] = "*",
+            ["REDIS_URL"] = "",
+            // Opsiyonel ağır rapor job; realtime SSE+Redis kalır
+            ["RABBITMQ_URL"] = "",
+            ["RABBITMQ_REPORT_QUEUE"] = "exfin.report.jobs",
+            ["REALTIME_POLLER_ENABLED"] = "false",
         };
 
         try
@@ -284,11 +394,31 @@ public sealed class MainForm : Form
             EnvWriter.Merge(envPath, updates);
             Directory.CreateDirectory(Path.Combine(installDir, "data"));
             Directory.CreateDirectory(Path.Combine(installDir, "logs"));
-            File.WriteAllText(Path.Combine(installDir, "data", "setup.completed"), "ok\n");
+
+            var profile = new FirmProfile
+            {
+                FirmName = firmName,
+                FirmCode = firmCode,
+                FirmNo = firmNo,
+                Period = period,
+            };
+            FirmRegistry.MarkSetupCompleted(profile);
+            FirmRegistry.UpsertLocalConnection(
+                firmCode,
+                firmName,
+                firmNo,
+                period,
+                _mssqlHost.Text.Trim(),
+                mssqlPort,
+                _mssqlDb.Text.Trim(),
+                _mssqlUser.Text.Trim(),
+                _mssqlPass.Text,
+                _driver.Text.Trim());
         }
         catch (Exception ex)
         {
-            MessageBox.Show("env yazilamadi: " + ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show("env / firma kaydi yazilamadi: " + ex.Message, "Hata",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
             return;
         }
 
@@ -301,7 +431,10 @@ public sealed class MainForm : Form
         var firewallNote =
             $"Not: Dis erisim icin Windows Firewall / router'da {apiPort} portunun acik olmasi gerekebilir.";
         var msg =
-            $".env kaydedildi:\n{envPath}\n\nBI istemci:\nVITE_EXFIN_API_URL={clientUrl}\n({hostNote})\n\n{firewallNote}\n";
+            $".env + firma kaydedildi:\n{envPath}\n\nFirma: {firmName} ({firmCode})\n\n" +
+            $"BI istemci:\nVITE_EXFIN_API_URL={clientUrl}\n({hostNote})\n\n{firewallNote}\n" +
+            "Realtime: SSE + Redis (opsiyonel REDIS_URL).\n" +
+            "Ağır rapor job: opsiyonel RABBITMQ_URL (SSE kararını değiştirmez).\n";
 
         if (_installSvc.Checked)
         {
@@ -310,16 +443,25 @@ public sealed class MainForm : Form
             var (ok, detail) = ServiceHelper.InstallAndStart(apiPort);
             msg += "\n" + detail;
             _status.Text = ok
-                ? $"Servis kuruldu. VITE_EXFIN_API_URL={clientUrl}"
-                : $"Servis uyarisi - .env kayitli. VITE_EXFIN_API_URL={clientUrl}";
+                ? $"Servis kuruldu. Firma={firmCode} URL={clientUrl}"
+                : $"Servis uyarisi - kayit tamam. URL={clientUrl}";
             MessageBox.Show(msg, ok ? "Kurulum tamam" : "Kurulum (uyari)", MessageBoxButtons.OK,
                 ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         }
         else
         {
-            _status.Text = $".env kaydedildi (servis atlandi). VITE_EXFIN_API_URL={clientUrl}";
+            _status.Text = $".env kaydedildi (servis atlandi). URL={clientUrl}";
             MessageBox.Show(msg + "\nServis atlandi. Elle: install-service.ps1 veya python run.py",
                 "Kaydedildi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        if (!_forceSetup)
+        {
+            // Kurulum bitti → login ekranına geç
+            Hide();
+            using var login = new LoginForm();
+            login.ShowDialog(this);
+            Close();
         }
     }
 }

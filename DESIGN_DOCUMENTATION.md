@@ -28,7 +28,7 @@
 - Hero section with AI-Powered badge
 - Large headline: "Apache Superset Based ERP BI Platform"
 - Value proposition text
-- Stats grid: 190+ Reports, 4 Languages, 99.9% Uptime
+- Stats grid: LOGO Reports, 4 Languages, 99.9% Uptime
 - 4 Feature cards:
   - Multi-Tenant Architecture
   - AI Natural Language
@@ -38,9 +38,8 @@
 
 **Right Column - Auth Form:**
 - Clean card with 2px border
-- System selector (3 flat buttons):
-  - 🏭 LOGO ERP (160 reports)
-  - 📈 NEBIM V3 (30 reports)
+- System selector (flat buttons):
+  - 🏭 LOGO ERP (LOGO raporları)
   - 🗄️ Custom (0 reports)
 - Login / Register tabs
 - Demo account info box
@@ -93,9 +92,6 @@ GET /make-server-16fff41c/logo-reports
   - Get LOGO ERP report categories
   - 160+ reports available
 
-GET /make-server-16fff41c/nebim-reports
-  - Get NEBIM V3 report categories
-  - 30+ reports available
 ```
 
 ## 📦 GitHub API Integration
@@ -109,7 +105,6 @@ https://github.com/ferhatdeveloper/api_servis
 - `testConnection()` - Test database connections
 - `executeQuery()` - Run SQL queries
 - `getLogoReports()` - Fetch LOGO reports
-- `getNebimReports()` - Fetch NEBIM reports
 - `initializeDemoUser()` - Setup demo account
 
 ## 🎯 Multi-Tenant Architecture
@@ -121,13 +116,7 @@ https://github.com/ferhatdeveloper/api_servis
    - Icon: Building2
    - Color: Blue
 
-2. **NEBIM V3 Demo**
-   - ID: `demo-nebim-v3`
-   - Reports: 30+
-   - Icon: TrendingUp
-   - Color: Purple
-
-3. **Custom Integration**
+2. **Custom Integration**
    - ID: `demo-custom`
    - Reports: 0 (user-defined)
    - Icon: Database
@@ -157,7 +146,7 @@ curl -X POST https://YOUR_PROJECT.supabase.co/functions/v1/make-server-16fff41c/
 ### **Core Features**
 - ✅ Multi-Tenant isolation
 - ✅ AI-powered NL→SQL conversion
-- ✅ 190+ pre-built reports
+- ✅ LOGO pre-built reports
 - ✅ MSSQL, PostgreSQL, API support
 - ✅ 4 languages (TR, EN, AR, SO)
 - ✅ Custom dashboards

@@ -3,6 +3,7 @@ import { initReactI18next } from 'react-i18next';
 import trTranslations from './locales/tr.json';
 import enTranslations from './locales/en.json';
 import arTranslations from './locales/ar.json';
+import kuSoraniTranslations from './locales/ku-sorani.json';
 
 // Initialize i18next
 i18n
@@ -17,6 +18,9 @@ i18n
       },
       ar: { 
         translation: arTranslations 
+      },
+      'ku-sorani': {
+        translation: kuSoraniTranslations
       },
     },
     lng: localStorage.getItem('exfin-language') || 'tr', // Load from localStorage or default to Turkish

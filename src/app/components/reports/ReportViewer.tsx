@@ -6,6 +6,7 @@ import { exfinApi } from '@/lib/exfin-api';
 import { useFirmPeriodOptional } from '@/contexts/FirmPeriodContext';
 import { addDashboardPin, isPinned, removeDashboardPin } from '@/lib/dashboard-pins';
 import { saveAiReportAndPinToDashboard } from '@/lib/saved-ai-reports';
+import { isPoolQueryNotFoundError } from '@/lib/query-sql-overrides';
 import {
   extractLogoTablesFromSql,
   parseSelectColumnNames,
@@ -76,6 +77,10 @@ interface QueryResult {
   columns: string[];
   rows: any[];
   rowCount: number;
+  /** Gerçek toplam (COUNT OVER); kesilmişse loaded < total */
+  totalCount: number;
+  truncated?: boolean;
+  complete?: boolean;
   executionTime: number;
   sql?: string;
 }
@@ -103,14 +108,28 @@ function safeFileName(name: unknown): string {
 
 const btnFlat = 'h-8 rounded-sm shadow-none text-xs font-medium border-slate-200';
 
-const PANES: { id: ViewerPane; label: string; icon: typeof LayoutGrid }[] = [
-  { id: 'sheet', label: 'Analiz', icon: LayoutGrid },
-  { id: 'sql', label: 'SQL', icon: Code2 },
-  { id: 'structure', label: 'Yapı', icon: Table2 },
+const PANE_DEFS: { id: ViewerPane; labelKey: string; fallback: string; icon: typeof LayoutGrid }[] = [
+  { id: 'sheet', labelKey: 'reports.viewer.analysis', fallback: 'Analiz', icon: LayoutGrid },
+  { id: 'sql', labelKey: 'reports.viewer.sql', fallback: 'SQL', icon: Code2 },
+  { id: 'structure', labelKey: 'reports.viewer.structure', fallback: 'Yapı', icon: Table2 },
 ];
 
 export function ReportViewer({ report, onBack, defaultImmersive = false }: ReportViewerProps) {
-  const { t } = useI18n();
+  const { t, tf, language, catalog } = useI18n();
+  const panes = PANE_DEFS.map((p) => ({
+    id: p.id,
+    icon: p.icon,
+    label: tf(p.labelKey, p.fallback),
+  }));
+  const reportTitle = catalog.reportName(
+    language,
+    String(report?.id || ''),
+    String(report?.name || ''),
+  );
+  const reportDescFallback = String(report?.description || report?.description_tr || '');
+  const reportDesc = reportDescFallback
+    ? catalog.reportDescription(language, String(report?.id || ''), reportDescFallback)
+    : '';
   const firmPeriod = useFirmPeriodOptional();
   const firmNo = firmPeriod?.firmNo;
   const periodCode = firmPeriod?.periodCode;
@@ -119,6 +138,9 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
   const needsDates = useMemo(() => reportNeedsDates(report), [report]);
 
   const [loading, setLoading] = useState(false);
+  const [loadProgress, setLoadProgress] = useState<{ loaded: number; total: number | null } | null>(
+    null,
+  );
   const [result, setResult] = useState<QueryResult | null>(null);
   const resultRef = useRef<QueryResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -145,6 +167,7 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
 
   const executeReport = useCallback(async () => {
     setLoading(true);
+    setLoadProgress(null);
     setError(null);
     // Soft refresh: önceki sonucu silme
 
@@ -157,11 +180,15 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
       }
 
       const started = performance.now();
-      const response = await exfinApi.runPoolQuery(queryId, {
+      // Chunked: büyük sonuçlarda sayfa sayfa; küçüklerde tek istek (pageSize=0 → API TOP lift)
+      const response = await exfinApi.runPoolQueryAll(queryId, {
         ...(firmNo ? { firm_no: firmNo } : {}),
         ...(periodCode ? { period: periodCode } : {}),
         ...(needsDates && localFrom ? { date_from: localFrom } : {}),
         ...(needsDates && localTo ? { date_to: localTo } : {}),
+        pageSize: 2000,
+        maxPages: 50,
+        onProgress: (p) => setLoadProgress({ loaded: p.loaded, total: p.total }),
       });
 
       if (!response.success || !response.data) {
@@ -172,11 +199,17 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
       const columns = rows.length > 0 ? Object.keys(rows[0]) : [];
       const executionTime = Math.round(performance.now() - started);
       const rowCount = response.data.row_count ?? rows.length;
+      const totalCount = response.data.total_count ?? rowCount;
+      const truncated = Boolean(response.data.truncated);
+      const complete = response.data.complete !== false && !truncated;
 
       const next: QueryResult = {
         columns,
         rows,
         rowCount,
+        totalCount,
+        truncated,
+        complete,
         executionTime,
         sql:
           response.data.sql_rendered ||
@@ -188,8 +221,11 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
       };
       resultRef.current = next;
       setResult(next);
+      const countLabel = complete
+        ? `${totalCount.toLocaleString('tr-TR')} satır (tümü)`
+        : `${rowCount.toLocaleString('tr-TR')} / ${totalCount.toLocaleString('tr-TR')} satır`;
       toast.success(t('common.success'), {
-        description: `${t('reports.executed')} - ${rowCount} ${t('common.rows')} (${executionTime}ms)`,
+        description: `${t('reports.executed')} - ${countLabel} (${executionTime}ms)`,
       });
     } catch (err: any) {
       const message = err?.message || String(err);
@@ -202,6 +238,7 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
       }
     } finally {
       setLoading(false);
+      setLoadProgress(null);
     }
   }, [queryId, needsDates, localFrom, localTo, firmNo, periodCode, report, t]);
 
@@ -441,18 +478,18 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
               size="sm"
               className={`${btnFlat} h-8 w-8 p-0 shrink-0`}
               onClick={onBack}
-              title="Geri (Esc)"
+              title={tf('reports.viewer.backEsc', 'Geri (Esc)')}
             >
               <ChevronLeft className="h-4 w-4" />
             </Button>
           ) : null}
           <div className="min-w-0 flex-1 px-0.5">
             <h2 className="text-[13px] sm:text-sm font-semibold text-slate-900 leading-snug truncate">
-              {report?.name}
+              {reportTitle}
             </h2>
-            {(report?.description || report?.description_tr) ? (
+            {reportDesc ? (
               <p className="hidden sm:block text-[11px] text-slate-500 truncate">
-                {report.description || report.description_tr}
+                {reportDesc}
               </p>
             ) : null}
           </div>
@@ -462,15 +499,16 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
             disabled={loading}
             size="sm"
             variant="outline"
-            className={`${btnFlat} h-8 w-8 sm:w-auto sm:px-2.5 p-0 sm:gap-1 shrink-0`}
-            title="Yenile"
+            className={`${btnFlat} h-8 w-8 md:w-auto md:px-2.5 p-0 md:gap-1 shrink-0`}
+            title={tf('reports.viewer.refresh', 'Yenile')}
+            aria-label={tf('reports.viewer.refresh', 'Yenile')}
           >
             {loading ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
               <RefreshCw className="h-3.5 w-3.5" />
             )}
-            <span className="hidden sm:inline">Yenile</span>
+            <span className="hidden md:inline">{tf('reports.viewer.refresh', 'Yenile')}</span>
           </Button>
 
           {/* md+: sık kullanılanlar */}
@@ -480,7 +518,7 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
               size="sm"
               className={`${btnFlat} h-8 w-8 p-0`}
               onClick={() => setImmersive((v) => !v)}
-              title={immersive ? 'Menüyü göster' : 'Tam ekran'}
+              title={immersive ? tf('reports.viewer.showMenu', 'Menüyü göster') : tf('reports.viewer.fullscreen', 'Tam ekran')}
             >
               {immersive ? <Menu className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
             </Button>
@@ -490,7 +528,7 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
                 size="sm"
                 className={`${btnFlat} h-8 w-8 p-0`}
                 onClick={togglePin}
-                title={pinned ? 'Panelden çıkar' : "Dashboard'a ekle"}
+                title={pinned ? tf('reports.viewer.pinRemove', 'Panelden çıkar') : tf('reports.viewer.pinAdd', 'Panele ekle')}
               >
                 <LayoutDashboard className="h-3.5 w-3.5" />
               </Button>
@@ -501,7 +539,7 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
                 size="sm"
                 className={`${btnFlat} h-8 w-8 p-0`}
                 onClick={() => setIsAIChatOpen(true)}
-                title="AI ile Yorumla"
+                title={tf('reports.viewer.aiComment', 'AI yorum')}
               >
                 <Sparkles className="h-3.5 w-3.5" />
               </Button>
@@ -514,8 +552,8 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
                 variant="outline"
                 size="sm"
                 className={`${btnFlat} h-8 w-8 p-0 shrink-0`}
-                title="Daha fazla"
-                aria-label="Daha fazla"
+                title={tf('reports.viewer.more', 'Daha fazla')}
+                aria-label={tf('reports.viewer.more', 'Daha fazla')}
               >
                 <MoreHorizontal className="h-4 w-4" />
               </Button>
@@ -524,28 +562,28 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
               <DropdownMenuItem onClick={() => setImmersive((v) => !v)}>
                 {immersive ? (
                   <>
-                    <Menu className="h-4 w-4 mr-2" /> Menüyü göster
+                    <Menu className="h-4 w-4 mr-2" /> {tf('reports.viewer.showMenu', 'Menüyü göster')}
                   </>
                 ) : (
                   <>
-                    <Maximize2 className="h-4 w-4 mr-2" /> Tam ekran
+                    <Maximize2 className="h-4 w-4 mr-2" /> {tf('reports.viewer.fullscreen', 'Tam ekran')}
                   </>
                 )}
               </DropdownMenuItem>
               {queryId ? (
                 <DropdownMenuItem onClick={togglePin}>
                   <LayoutDashboard className="h-4 w-4 mr-2" />
-                  {pinned ? 'Panelden çıkar' : 'Panele ekle'}
+                  {pinned ? tf('reports.viewer.pinRemove', 'Panelden çıkar') : tf('reports.viewer.pinAdd', 'Panele ekle')}
                 </DropdownMenuItem>
               ) : null}
               {result ? (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={() => setIsAIChatOpen(true)}>
-                    <Sparkles className="h-4 w-4 mr-2" /> AI yorum
+                    <Sparkles className="h-4 w-4 mr-2" /> {tf('reports.viewer.aiComment', 'AI yorum')}
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={saveGroupedAsReport}>
-                    <Save className="h-4 w-4 mr-2" /> Kaydet
+                    <Save className="h-4 w-4 mr-2" /> {tf('reports.viewer.save', 'Kaydet')}
                   </DropdownMenuItem>
                   <DropdownMenuItem onClick={exportToCSV}>
                     <FileDown className="h-4 w-4 mr-2" /> CSV
@@ -557,7 +595,7 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
                     onClick={() => {
                       void navigator.clipboard
                         ?.writeText(window.location.href)
-                        .then(() => toast.success('Bağlantı kopyalandı'))
+                        .then(() => toast.success(tf('reports.viewer.linkCopied', 'Bağlantı kopyalandı')))
                         .catch(() => undefined);
                     }}
                   >
@@ -580,7 +618,7 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
                 value={localFrom}
                 onChange={(e) => onDateFromChange(e.target.value)}
                 className="h-7 w-[7.25rem] border-0 shadow-none bg-transparent px-0.5 text-[11px] rounded-none focus-visible:ring-0"
-                aria-label="Başlangıç"
+                aria-label={tf('reports.viewer.dateFrom', 'Başlangıç')}
               />
               <span className="text-slate-300 text-[10px] shrink-0">–</span>
               <Input
@@ -590,7 +628,7 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
                 min={localFrom}
                 onChange={(e) => onDateToChange(e.target.value)}
                 className="h-7 w-[7.25rem] border-0 shadow-none bg-transparent px-0.5 text-[11px] rounded-none focus-visible:ring-0"
-                aria-label="Bitiş"
+                aria-label={tf('reports.viewer.dateTo', 'Bitiş')}
               />
               <Button
                 size="sm"
@@ -598,13 +636,13 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
                 onClick={() => void executeReport()}
                 disabled={loading || !localFrom || !localTo}
               >
-                Uygula
+                {tf('reports.viewer.apply', 'Uygula')}
               </Button>
             </div>
           ) : null}
 
           <div className="inline-flex items-stretch border border-slate-200 bg-white shrink-0" role="tablist">
-            {PANES.map(({ id, label, icon: Icon }, i) => (
+            {panes.map(({ id, label, icon: Icon }, i) => (
               <button
                 key={id}
                 type="button"
@@ -632,10 +670,28 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
                 <Clock className="h-3 w-3" />
                 {result.executionTime}ms
               </span>
-              <span className="inline-flex items-center gap-0.5 tabular-nums">
-                <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                {result.rowCount}
+              <span
+                className="inline-flex items-center gap-0.5 tabular-nums"
+                title={
+                  result.complete
+                    ? `${result.totalCount.toLocaleString('tr-TR')} satır (tümü)`
+                    : `Yüklenen ${result.rowCount.toLocaleString('tr-TR')} / toplam ${result.totalCount.toLocaleString('tr-TR')}`
+                }
+              >
+                <CheckCircle2
+                  className={`h-3 w-3 ${result.complete ? 'text-emerald-600' : 'text-amber-500'}`}
+                />
+                {result.complete
+                  ? `${result.totalCount.toLocaleString('tr-TR')} (tümü)`
+                  : `${result.rowCount.toLocaleString('tr-TR')}/${result.totalCount.toLocaleString('tr-TR')}`}
               </span>
+            </div>
+          ) : loading && loadProgress ? (
+            <div className="ml-auto flex items-center gap-1.5 text-[11px] text-slate-500 shrink-0 pl-1 tabular-nums">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              {loadProgress.total != null
+                ? `${loadProgress.loaded.toLocaleString('tr-TR')} / ${loadProgress.total.toLocaleString('tr-TR')}`
+                : `${loadProgress.loaded.toLocaleString('tr-TR')}…`}
             </div>
           ) : null}
         </div>
@@ -665,7 +721,7 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
                 onClick={() => {
                   void navigator.clipboard
                     ?.writeText(window.location.href)
-                    .then(() => toast.success('Bağlantı kopyalandı'))
+                    .then(() => toast.success(tf('reports.viewer.linkCopied', 'Bağlantı kopyalandı')))
                     .catch(() => undefined);
                 }}
                 className="flex items-center gap-1 px-2.5 h-8 text-xs text-slate-700 hover:bg-slate-50"
@@ -702,15 +758,38 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
               <CardHeader>
                 <div className="flex items-center gap-2 text-red-600">
                   <XCircle className="h-5 w-5" />
-                  <CardTitle>{t('common.error')}</CardTitle>
+                  <CardTitle>
+                    {isPoolQueryNotFoundError(error)
+                      ? tf('reports.viewer.notInApiTitle', 'Rapor hazır değil')
+                      : t('common.error')}
+                  </CardTitle>
                 </div>
               </CardHeader>
               <CardContent>
                 <p className="text-sm text-muted-foreground mb-4 break-words">{error}</p>
-                <Button onClick={() => void executeReport()} className="w-full">
-                  <RefreshCw className="h-4 w-4 mr-2" />
-                  {t('common.retry')}
-                </Button>
+                {isPoolQueryNotFoundError(error) ? (
+                  <div className="flex flex-col gap-2">
+                    {onBack ? (
+                      <Button onClick={onBack} className="w-full" variant="default">
+                        <ChevronLeft className="h-4 w-4 mr-2" />
+                        {tf('reports.viewer.backToCatalog', 'Kataloga dön')}
+                      </Button>
+                    ) : null}
+                    <Button
+                      onClick={() => void executeReport()}
+                      className="w-full"
+                      variant="outline"
+                    >
+                      <RefreshCw className="h-4 w-4 mr-2" />
+                      {tf('reports.viewer.checkAgain', 'Durumu kontrol et')}
+                    </Button>
+                  </div>
+                ) : (
+                  <Button onClick={() => void executeReport()} className="w-full">
+                    <RefreshCw className="h-4 w-4 mr-2" />
+                    {t('common.retry')}
+                  </Button>
+                )}
               </CardContent>
             </Card>
           </div>
@@ -816,7 +895,7 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
           className="bg-slate-50 flex flex-col h-[100dvh] min-h-[100dvh]"
           role="dialog"
           aria-modal="true"
-          aria-label={String(report?.name || 'Rapor')}
+          aria-label={reportTitle || 'Rapor'}
         >
           {shell}
         </FullscreenBodyPortal>

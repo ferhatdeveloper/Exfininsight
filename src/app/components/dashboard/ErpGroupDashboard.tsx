@@ -12,6 +12,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useI18n } from '@/i18n';
 import { Button } from '@/app/components/ui/button';
 import { Badge } from '@/app/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
@@ -77,6 +78,7 @@ function ChartWidgetCard({
   tall?: boolean;
   onOpen: () => void;
 }) {
+  const { language, catalog } = useI18n();
   return (
     <Card
       className="corp-surface rounded-sm shadow-none hover:border-slate-400 transition-colors cursor-pointer"
@@ -86,7 +88,7 @@ function ChartWidgetCard({
         <div className="min-w-0">
           <CardTitle className="text-base truncate flex items-center gap-2">
             <BarChart3 className="w-4 h-4 text-slate-400 shrink-0" />
-            {report.name}
+            {catalog.reportName(language, report.id, report.name)}
           </CardTitle>
           <CardDescription className="truncate text-xs">
             Canlı grafik · {report.id}
@@ -122,6 +124,8 @@ function ChartWidgetCard({
 }
 
 export function ErpGroupDashboard({ group, onBack, onOpenAllReports }: ErpGroupDashboardProps) {
+  const { language, catalog } = useI18n();
+  const groupTitle = catalog.erpGroupName(language, group.key, group.name);
   const { firmNo, periodCode, dateFrom, dateTo } = useFirmPeriod();
   const [states, setStates] = useState<Record<string, WidgetState>>({});
   const [loadingAll, setLoadingAll] = useState(true);
@@ -216,8 +220,8 @@ export function ErpGroupDashboard({ group, onBack, onOpenAllReports }: ErpGroupD
     );
 
     setLoadingAll(false);
-    toast.success(`${group.name} güncellendi · ${firmNo}/${periodCode}`);
-  }, [widgets, firmNo, periodCode, dateFrom, dateTo, group.name]);
+    toast.success(`${groupTitle} güncellendi · ${firmNo}/${periodCode}`);
+  }, [widgets, firmNo, periodCode, dateFrom, dateTo, groupTitle]);
 
   useEffect(() => {
     void loadAll();
@@ -260,15 +264,15 @@ export function ErpGroupDashboard({ group, onBack, onOpenAllReports }: ErpGroupD
     </Badge>
   ) : group.isExecutive ? (
     <Badge variant="outline" className="rounded-sm border-slate-300 text-slate-700 font-normal shrink-0">
-      Yönetici
+      {catalog.reportCategoryName(language, 'yonetici', 'Yönetici')}
     </Badge>
   ) : group.isAccounting ? (
     <Badge variant="outline" className="rounded-sm border-slate-300 text-slate-700 font-normal shrink-0">
-      Muhasebe
+      {catalog.reportCategoryName(language, 'muhasebe', 'Muhasebe')}
     </Badge>
   ) : group.isAnaliz ? (
     <Badge variant="outline" className="rounded-sm border-slate-300 text-slate-700 font-normal shrink-0">
-      Analiz
+      {catalog.reportCategoryName(language, 'analiz', 'Analiz')}
     </Badge>
   ) : group.isCustom ? (
     <Badge variant="outline" className="rounded-sm border-slate-300 text-slate-700 font-normal shrink-0">
@@ -321,7 +325,7 @@ export function ErpGroupDashboard({ group, onBack, onOpenAllReports }: ErpGroupD
                 className="text-sm sm:text-base font-semibold text-slate-900 truncate tracking-tight max-w-[40vw] sm:max-w-[280px] lg:max-w-[420px]"
                 title={toolbarTitle}
               >
-                {group.name}
+                {groupTitle}
               </h1>
               {groupBadge}
             </div>

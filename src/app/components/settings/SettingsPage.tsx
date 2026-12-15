@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { useI18n } from '@/i18n';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/app/components/ui/tabs';
 import { Button } from '@/app/components/ui/button';
 import { AIProviderSettings } from './AIProviderSettings';
@@ -8,20 +9,22 @@ import { PlatformServicesPanel } from '@/app/components/data-sources/PlatformSer
 import { Brain, Bell, Database, User, Shield, Palette, LineChart, Wand2 } from 'lucide-react';
 
 export function SettingsPage() {
+  const { t } = useI18n();
+
   return (
     <div className="h-full bg-slate-50 p-6">
       <div className="max-w-6xl mx-auto space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-3xl font-bold">Ayarlar</h1>
+            <h1 className="text-3xl font-bold">{t('settings.title')}</h1>
             <p className="text-muted-foreground mt-1">
-              PostgREST meta, LOGO REST, OpenAI API key / OpenRouter ve Grafana
+              {t('settings.pageSubtitle')}
             </p>
           </div>
           <Button asChild variant="outline" className="gap-2">
-            <Link to="/setup">
+            <Link to="/connections">
               <Wand2 className="h-4 w-4" />
-              Sunucu API bağla
+              {t('settings.connectServerApi')}
             </Link>
           </Button>
         </div>
@@ -38,23 +41,23 @@ export function SettingsPage() {
             </TabsTrigger>
             <TabsTrigger value="alerts" className="gap-2">
               <Bell className="w-4 h-4" />
-              Uyarılar
+              {t('settings.alerts')}
             </TabsTrigger>
             <TabsTrigger value="datasources" className="gap-2">
               <Database className="w-4 h-4" />
-              Veri Kaynakları
+              {t('nav.dataSources')}
             </TabsTrigger>
             <TabsTrigger value="users" className="gap-2">
               <User className="w-4 h-4" />
-              Kullanıcılar
+              {t('settings.users')}
             </TabsTrigger>
             <TabsTrigger value="security" className="gap-2">
               <Shield className="w-4 h-4" />
-              Güvenlik
+              {t('settings.security')}
             </TabsTrigger>
             <TabsTrigger value="appearance" className="gap-2">
               <Palette className="w-4 h-4" />
-              Görünüm
+              {t('settings.appearance')}
             </TabsTrigger>
           </TabsList>
 
@@ -77,10 +80,10 @@ export function SettingsPage() {
                 <strong className="text-slate-800">İki parça kurulum:</strong> (1) Veri sunucusunda{' '}
                 <code className="rounded bg-slate-100 px-1 text-[11px]">EXFIN.InsightAPI-Setup.exe</code>{' '}
                 (NSIS + WinForms) — MSSQL + Object DLL + Service. (2) Bu BI istemcisinde{' '}
-                <Link to="/setup" className="font-medium text-[#1e3a8a] underline-offset-2 hover:underline">
-                  /setup
+                <Link to="/connections" className="font-medium text-[#1e3a8a] underline-offset-2 hover:underline">
+                  /connections
                 </Link>{' '}
-                ile uzak API URL’si.
+                ile uzak API URL’si ve kullanıcı yetkileri.
               </p>
               <p className="text-xs text-slate-500">
                 Sunucu: <code>LOGO_OBJECT_DLL_PATH</code>, <code>MSSQL_*</code> · İstemci:{' '}
@@ -90,9 +93,12 @@ export function SettingsPage() {
           </TabsContent>
 
           <TabsContent value="users">
-            <div className="text-center py-12 text-muted-foreground">
+            <div className="text-center py-12 text-muted-foreground space-y-3">
               <User className="w-12 h-12 mx-auto mb-4 opacity-20" />
-              <p>Kullanıcılar PostgreSQL <code>users</code> + auth gateway JWT.</p>
+              <p>LOGO sync, aktif/pasif ve rapor yetkileri birleşik bağlantı ekranında.</p>
+              <Button asChild variant="outline">
+                <Link to="/connections">Bağlantılar ve kullanıcılar</Link>
+              </Button>
             </div>
           </TabsContent>
 

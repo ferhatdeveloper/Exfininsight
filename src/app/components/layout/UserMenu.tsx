@@ -24,8 +24,10 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/app/components/ui/dialog';
 import { Label } from '@/app/components/ui/label';
 import { Input } from '@/app/components/ui/input';
-import { useI18n, languageMetadata } from '@/i18n';
+import { useI18n, languageMetadata, type Language } from '@/i18n';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/app/components/ui/select';
+import { useTenantCountry } from '@/hooks/useTenantCountry';
+import type { TenantCountry } from '@/lib/tenant-country';
 
 interface UserMenuProps {
   userEmail?: string;
@@ -33,7 +35,8 @@ interface UserMenuProps {
 }
 
 export function UserMenu({ userEmail, userName }: UserMenuProps) {
-  const { language, setLanguage } = useI18n();
+  const { language, setLanguage, t } = useI18n();
+  const { country, setCountry } = useTenantCountry();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -61,10 +64,10 @@ export function UserMenu({ userEmail, userName }: UserMenuProps) {
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
       
-      toast.success('Başarıyla çıkış yapıldı');
+      toast.success(t('auth.logoutSuccess'));
       // Page will reload and redirect to auth via App.tsx
     } catch (error: any) {
-      toast.error(error.message || 'Çıkış yapılamadı');
+      toast.error(error.message || t('auth.logoutFailed'));
     } finally {
       setLoading(false);
     }
@@ -74,7 +77,7 @@ export function UserMenu({ userEmail, userName }: UserMenuProps) {
     const newTheme = theme === 'light' ? 'dark' : 'light';
     setTheme(newTheme);
     // TODO: Implement actual theme switching
-    toast.info(`Tema: ${newTheme === 'light' ? 'Aydınlık' : 'Karanlık'}`);
+    toast.info(`${t('settings.theme')}: ${newTheme === 'light' ? t('settings.light') : t('settings.dark')}`);
   };
 
   return (
@@ -93,7 +96,7 @@ export function UserMenu({ userEmail, userName }: UserMenuProps) {
           <DropdownMenuLabel className="font-normal">
             <div className="flex flex-col space-y-1">
               <p className="text-sm font-medium leading-none">
-                {userName || 'Kullanıcı'}
+                {userName || t('common.user')}
               </p>
               <p className="text-xs leading-none text-muted-foreground">
                 {userEmail || 'email@example.com'}
@@ -104,17 +107,17 @@ export function UserMenu({ userEmail, userName }: UserMenuProps) {
           
           <DropdownMenuItem onClick={() => setIsProfileOpen(true)}>
             <User className="mr-2 h-4 w-4" />
-            <span>Profil</span>
+            <span>{t('nav.profile')}</span>
           </DropdownMenuItem>
           
           <DropdownMenuItem onClick={() => setIsSettingsOpen(true)}>
             <Settings className="mr-2 h-4 w-4" />
-            <span>Ayarlar</span>
+            <span>{t('nav.settings')}</span>
           </DropdownMenuItem>
           
           <DropdownMenuItem>
             <Bell className="mr-2 h-4 w-4" />
-            <span>Bildirimler</span>
+            <span>{t('settings.notifications')}</span>
           </DropdownMenuItem>
           
           <DropdownMenuSeparator />
@@ -125,12 +128,12 @@ export function UserMenu({ userEmail, userName }: UserMenuProps) {
             ) : (
               <Sun className="mr-2 h-4 w-4" />
             )}
-            <span>Tema Değiştir</span>
+            <span>{t('common.toggleTheme')}</span>
           </DropdownMenuItem>
           
           <DropdownMenuItem>
             <HelpCircle className="mr-2 h-4 w-4" />
-            <span>Yardım</span>
+            <span>{t('common.help')}</span>
           </DropdownMenuItem>
           
           <DropdownMenuSeparator />
@@ -141,7 +144,7 @@ export function UserMenu({ userEmail, userName }: UserMenuProps) {
             className="text-red-600 focus:text-red-600"
           >
             <LogOut className="mr-2 h-4 w-4" />
-            <span>{loading ? 'Çıkış yapılıyor...' : 'Çıkış Yap'}</span>
+            <span>{loading ? t('auth.loggingOut') : t('auth.logout')}</span>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -150,9 +153,9 @@ export function UserMenu({ userEmail, userName }: UserMenuProps) {
       <Dialog open={isProfileOpen} onOpenChange={setIsProfileOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Profil Bilgileri</DialogTitle>
+            <DialogTitle>{t('settings.profileInfo')}</DialogTitle>
             <DialogDescription>
-              Hesap bilgilerinizi görüntüleyin ve düzenleyin
+              {t('settings.profileDesc')}
             </DialogDescription>
           </DialogHeader>
           
@@ -166,16 +169,16 @@ export function UserMenu({ userEmail, userName }: UserMenuProps) {
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="profile-name">Ad Soyad</Label>
+              <Label htmlFor="profile-name">{t('settings.name')}</Label>
               <Input
                 id="profile-name"
                 defaultValue={userName || ''}
-                placeholder="Ad Soyad"
+                placeholder={t('settings.name')}
               />
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="profile-email">E-posta</Label>
+              <Label htmlFor="profile-email">{t('settings.email')}</Label>
               <Input
                 id="profile-email"
                 type="email"
@@ -186,15 +189,15 @@ export function UserMenu({ userEmail, userName }: UserMenuProps) {
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="profile-company">Şirket</Label>
+              <Label htmlFor="profile-company">{t('settings.company')}</Label>
               <Input
                 id="profile-company"
-                placeholder="Şirket Adı"
+                placeholder={t('settings.companyPlaceholder')}
               />
             </div>
             
             <Button className="w-full">
-              Profili Güncelle
+              {t('settings.updateProfile')}
             </Button>
           </div>
         </DialogContent>
@@ -204,9 +207,9 @@ export function UserMenu({ userEmail, userName }: UserMenuProps) {
       <Dialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Ayarlar</DialogTitle>
+            <DialogTitle>{t('settings.title')}</DialogTitle>
             <DialogDescription>
-              Uygulama tercihlerinizi yapılandırın
+              {t('settings.preferencesDesc')}
             </DialogDescription>
           </DialogHeader>
           
@@ -214,20 +217,39 @@ export function UserMenu({ userEmail, userName }: UserMenuProps) {
             <div className="space-y-2">
               <Label htmlFor="settings-language">
                 <Globe className="inline mr-2 h-4 w-4" />
-                Dil
+                {t('settings.language')}
               </Label>
-              <Select value={language} onValueChange={(v: any) => setLanguage(v)}>
+              <Select value={language} onValueChange={(v) => setLanguage(v as Language)}>
                 <SelectTrigger id="settings-language">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {Object.entries(languageMetadata).map(([code, meta]) => (
+                  {(Object.keys(languageMetadata) as Language[]).map((code) => (
                     <SelectItem key={code} value={code}>
-                      {meta.flag} {meta.nativeName}
+                      {languageMetadata[code].flag} {languageMetadata[code].nativeName}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="settings-country">Ülke / bölge</Label>
+              <Select
+                value={country}
+                onValueChange={(v) => setCountry(v as TenantCountry)}
+              >
+                <SelectTrigger id="settings-country">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="IQ">Irak (varsayılan)</SelectItem>
+                  <SelectItem value="TR">Türkiye</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-muted-foreground">
+                Türkiye dışında vergi paket raporları gizlenir.
+              </p>
             </div>
             
             <div className="space-y-2">
@@ -237,22 +259,22 @@ export function UserMenu({ userEmail, userName }: UserMenuProps) {
                 ) : (
                   <Moon className="inline mr-2 h-4 w-4" />
                 )}
-                Tema
+                {t('settings.theme')}
               </Label>
               <Select value={theme} onValueChange={(v: any) => setTheme(v)}>
                 <SelectTrigger id="settings-theme">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="light">🌞 Aydınlık</SelectItem>
-                  <SelectItem value="dark">🌙 Karanlık</SelectItem>
-                  <SelectItem value="auto">⚙️ Otomatik</SelectItem>
+                  <SelectItem value="light">🌞 {t('settings.light')}</SelectItem>
+                  <SelectItem value="dark">🌙 {t('settings.dark')}</SelectItem>
+                  <SelectItem value="auto">⚙️ {t('common.auto')}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="settings-timezone">Saat Dilimi</Label>
+              <Label htmlFor="settings-timezone">{t('settings.timezone')}</Label>
               <Select defaultValue="Europe/Istanbul">
                 <SelectTrigger id="settings-timezone">
                   <SelectValue />
@@ -266,7 +288,7 @@ export function UserMenu({ userEmail, userName }: UserMenuProps) {
             </div>
             
             <Button className="w-full">
-              Ayarları Kaydet
+              {t('settings.saveSettings')}
             </Button>
           </div>
         </DialogContent>

@@ -11,8 +11,7 @@ import { I18nProvider } from '@/i18n';
 import { AIChatPanel } from '@/app/components/ai-chat/AIChatPanel';
 import { SettingsPage } from '@/app/components/settings/SettingsPage';
 import { ChartBuilder } from '@/app/components/chart/ChartBuilder';
-import { ApiSetupWizard } from '@/app/components/setup/ApiSetupWizard';
-import { ConnectionManager } from '@/app/components/connections/ConnectionManager';
+import { ConnectionsHub } from '@/app/components/connections/ConnectionsHub';
 import { authClient, AuthUser } from '@/lib/auth-client';
 import { FirmPeriodProvider } from '@/contexts/FirmPeriodContext';
 import { dashboardMenuPath, type DashboardMenuKey } from '@/lib/dashboard-menu';
@@ -117,35 +116,26 @@ function AuthenticatedApp({
   const navigate = useNavigate();
   const location = useLocation();
   const [isAIPanelOpen, setIsAIPanelOpen] = useState(false);
-  const onSetupRoute = location.pathname.startsWith('/setup');
-
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
-      {!onSetupRoute && (
-        <SupersetTopbar
-          onDashboardMenuClick={(menu: DashboardMenuKey) => navigate(dashboardMenuPath(menu))}
-          onSQLLabClick={() => navigate('/sqllab')}
-          onAIChatClick={() => setIsAIPanelOpen(true)}
-          onSettingsClick={() => navigate('/settings')}
-          onApiSetupClick={() => navigate('/setup')}
-          onConnectionsClick={() => navigate('/connections')}
-          onLogout={onLogout}
-          currentPath={location.pathname}
-          currentSearch={location.search}
-          user={user}
-        />
-      )}
+      <SupersetTopbar
+        onDashboardMenuClick={(menu: DashboardMenuKey) => navigate(dashboardMenuPath(menu))}
+        onSQLLabClick={() => navigate('/sqllab')}
+        onAIChatClick={() => setIsAIPanelOpen(true)}
+        onSettingsClick={() => navigate('/settings')}
+        onApiSetupClick={() => navigate('/connections')}
+        onConnectionsClick={() => navigate('/connections')}
+        onLogout={onLogout}
+        currentPath={location.pathname}
+        currentSearch={location.search}
+        user={user}
+      />
 
       <main className="flex-1 overflow-auto">
         <Routes>
           <Route path="/" element={<Navigate to="/dashboards" replace />} />
-          <Route path="/setup" element={<ApiSetupWizard force />} />
-          <Route
-            path="/connections"
-            element={
-              <ConnectionManager onBack={() => navigate('/dashboards')} />
-            }
-          />
+          <Route path="/setup" element={<Navigate to="/connections" replace />} />
+          <Route path="/connections" element={<ConnectionsHub />} />
           <Route path="/dashboards" element={<DashboardManager />} />
           <Route path="/dashboard/create" element={<DashboardBuilder />} />
           <Route path="/dashboard/:id" element={<DashboardBuilder />} />
@@ -155,7 +145,7 @@ function AuthenticatedApp({
           <Route path="/chart/:id/edit" element={<ChartBuilder />} />
           {/* Eski Superset menüleri — ERP havuzu / SQL Lab ile gereksiz */}
           <Route path="/datasets" element={<Navigate to="/sqllab" replace />} />
-          <Route path="/datasources" element={<Navigate to="/setup" replace />} />
+          <Route path="/datasources" element={<Navigate to="/connections" replace />} />
           <Route path="/sqllab" element={<SQLLab />} />
           <Route path="/aichat" element={<AIChat />} />
           <Route path="/settings" element={<SettingsPage />} />

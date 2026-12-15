@@ -74,8 +74,7 @@
 
 | Veri Dosyası | Lokasyon | Boyut | Kullanım | Durum |
 |--------------|----------|-------|----------|-------|
-| **logo-reports.ts** | `/src/data/logo-reports.ts` | 160+ rapor | ReportBrowserAdvanced | ✅ Yüklü |
-| **nebim-reports.ts** | `/src/data/nebim-reports.ts` | 30+ rapor | ReportBrowserAdvanced | ✅ Yüklü |
+| **logo-reports.ts** | `/src/data/logo-reports.ts` | LOGO raporları | ReportBrowserAdvanced | ✅ Yüklü |
 | **dashboard-templates.ts** | `/src/data/dashboard-templates.ts` | Template data | TemplateGallery | ✅ Yüklü |
 | **demo-data-loader.ts** | `/src/data/demo-data-loader.ts` | Demo dashboards | DashboardGallery | ✅ Yüklü |
 
@@ -189,7 +188,7 @@ User Input → searchQuery
            ↓ (300ms delay)
 useDebounce → debouncedSearch
            ↓
-useMemo → filteredLogoReports / filteredNebimReports
+useMemo → filteredLogoReports
            ↓
 UI Render → Cards with search results
 ```
@@ -318,7 +317,7 @@ User Types → searchQuery state updated
             ↓
          useMemo recalculation
             ↓
-   filteredLogoReports + filteredNebimReports
+   filteredLogoReports
             ↓
          UI Re-render with filtered results
             ↓
@@ -434,7 +433,7 @@ User → View Builder Tab
 │
 └── /data ⭐ (Data Sources)
     ├── logo-reports.ts ⭐ (160+ LOGO ERP Reports)
-    ├── nebim-reports.ts ⭐ (30+ NEBIM V3 Reports)
+    ├── logo-reports ⭐ (LOGO raporları)
     ├── dashboard-templates.ts
     └── demo-data-loader.ts
 ```
@@ -458,7 +457,7 @@ User → View Builder Tab
 | DashboardManager | **ViewBuilder** ⭐ | Named | ✅ |
 | ReportBrowserAdvanced | ReportViewer | Named | ✅ |
 | ReportBrowserAdvanced | LOGO_REPORTS | Named | ✅ |
-| ReportBrowserAdvanced | NEBIM_REPORTS | Named | ✅ |
+| ReportBrowserAdvanced | LOGO_REPORTS | Named | ✅ |
 
 ### Prop Flow (Callback Hell Önleme)
 
@@ -683,7 +682,7 @@ onClick={() => {
 - [x] ReportBrowserAdvanced → DashboardManager
 - [x] ViewBuilder → DashboardManager
 - [x] LOGO_REPORTS → ReportBrowserAdvanced
-- [x] NEBIM_REPORTS → ReportBrowserAdvanced
+- [x] LOGO_REPORTS → ReportBrowserAdvanced
 - [x] All UI components → shadcn/ui
 - [x] Icons → lucide-react
 

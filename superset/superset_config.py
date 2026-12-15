@@ -59,7 +59,7 @@ FILTER_STATE_CACHE_CONFIG = {
 }
 
 # ==============================================================================
-# ERP DATABASE CONNECTIONS (LOGO & NEBIM)
+# ERP DATABASE CONNECTIONS (LOGO)
 # ==============================================================================
 
 # LOGO ERP Database Connections
@@ -83,22 +83,6 @@ LOGO_DATABASES = {
         'DATABASE': 'TIGER_FIRM2',
         'USER': os.environ.get('LOGO_USER_2', 'sa'),
         'PASSWORD': os.environ.get('LOGO_PASSWORD_2', ''),
-        'OPTIONS': {
-            'driver': 'ODBC Driver 17 for SQL Server',
-            'TrustServerCertificate': 'yes'
-        }
-    }
-}
-
-# NEBIM V3 Database Connections
-NEBIM_DATABASES = {
-    'nebim_store001': {
-        'ENGINE': 'mssql+pyodbc',
-        'HOST': os.environ.get('NEBIM_HOST', 'localhost'),
-        'PORT': os.environ.get('NEBIM_PORT', 1433),
-        'DATABASE': 'NEBIM_V3',
-        'USER': os.environ.get('NEBIM_USER', 'nebim'),
-        'PASSWORD': os.environ.get('NEBIM_PASSWORD', ''),
         'OPTIONS': {
             'driver': 'ODBC Driver 17 for SQL Server',
             'TrustServerCertificate': 'yes'
@@ -131,10 +115,6 @@ def RLS_BASE_FILTERS(table_name):
     if 'LG_' in table_name:
         return [{'col': 'LOGICALREF', 'op': 'IN', 
                  'value': f"SELECT LOGICALREF FROM {table_name} WHERE FIRMNR = {user_firm}"}]
-    
-    # NEBIM tabloları için filtre
-    if 'cdr' in table_name.lower():
-        return [{'col': 'CompanyId', 'op': '==', 'value': user_firm}]
     
     return []
 
@@ -226,15 +206,12 @@ SMTP_PASSWORD = os.environ.get('SMTP_PASSWORD', '')
 SMTP_MAIL_FROM = os.environ.get('SMTP_MAIL_FROM', 'noreply@exfin-insight.com')
 
 # ==============================================================================
-# LOGO & NEBIM SPECIFIC CONFIGURATION
+# LOGO SPECIFIC CONFIGURATION
 # ==============================================================================
 
 # LOGO Firma ve Dönem parametreleri
 LOGO_FIRM_PARAM = '{FirmNo}'
 LOGO_PERIOD_PARAM = '{Period}'
-
-# NEBIM Store parametresi
-NEBIM_STORE_PARAM = '{StoreId}'
 
 # Kanonik VIEW prefix
 CANONICAL_VIEW_PREFIX = 'vw_exfin_'

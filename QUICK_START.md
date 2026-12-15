@@ -64,7 +64,7 @@ npm run dev
 
 ## 🎯 Özellikler
 
-- ✅ **190+ LOGO/NEBIM Raporu**
+- ✅ **LOGO raporları**
 - ✅ **AI Chat** (Türkçe NL-to-SQL)
 - ✅ **CSV/Excel Export**
 - ✅ **4 Dil** (TR/EN/AR/Sorani)

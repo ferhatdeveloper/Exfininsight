@@ -80,7 +80,7 @@ export function DataSourceForm({ source, onSave, onCancel }: DataSourceFormProps
           <Label htmlFor="erpType">ERP Türü *</Label>
           <Select
             value={formData.erpType}
-            onValueChange={(value: 'LOGO' | 'NEBIM' | 'CUSTOM') =>
+            onValueChange={(value: 'LOGO' | 'CUSTOM') =>
               setFormData({ ...formData, erpType: value })
             }
           >
@@ -89,7 +89,6 @@ export function DataSourceForm({ source, onSave, onCancel }: DataSourceFormProps
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="LOGO">LOGO</SelectItem>
-              <SelectItem value="NEBIM">NEBIM</SelectItem>
               <SelectItem value="CUSTOM">Custom / Diğer</SelectItem>
             </SelectContent>
           </Select>

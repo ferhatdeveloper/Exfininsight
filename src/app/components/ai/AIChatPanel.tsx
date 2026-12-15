@@ -18,9 +18,13 @@ import {
   BarChart3,
   PieChart,
   Activity,
-  AlertCircle
+  AlertCircle,
+  Database,
 } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/app/components/ui/select';
+import * as catalog from '@/i18n/catalog';
+import { exfinApi } from '@/lib/exfin-api';
+import { toast } from 'sonner';
 
 interface Message {
   id: string;
@@ -71,6 +75,7 @@ export function AIChatPanel({
   const [isLoading, setIsLoading] = useState(false);
   const [language, setLanguage] = useState('tr');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [savingPoolId, setSavingPoolId] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // Initialize with report context if provided
@@ -290,6 +295,34 @@ ORDER BY Bakiye DESC`,
     return translations[lang]?.[key] || translations.tr[key];
   };
 
+  const handleSaveToPool = async (sql: string, id: string) => {
+    if (!sql.trim()) return;
+    setSavingPoolId(id);
+    try {
+      const name =
+        (report?.name ? `${report.name} · NL` : null) ||
+        (language === 'tr' ? 'NL sorgu' : 'NL query');
+      const res = await exfinApi.saveQueryToPool({
+        sql_template: sql,
+        name: String(name),
+        category: 'nl_saved',
+        description_tr: language === 'tr' ? 'AI ile üretilip havuza eklendi' : 'Saved from AI to pool',
+      });
+      if (!res.success) throw new Error(res.error || 'Havuza eklenemedi');
+      toast.success(language === 'tr' ? 'Havuza eklendi' : 'Saved to pool', {
+        description: res.data?.query
+          ? String((res.data.query as { code?: string }).code || '')
+          : undefined,
+      });
+    } catch (e: any) {
+      toast.error(language === 'tr' ? 'Havuza eklenemedi' : 'Pool save failed', {
+        description: e?.message || String(e),
+      });
+    } finally {
+      setSavingPoolId(null);
+    }
+  };
+
   const handleCopySQL = (sql: string, id: string) => {
     navigator.clipboard.writeText(sql);
     setCopiedId(id);
@@ -299,6 +332,12 @@ ORDER BY Bakiye DESC`,
   const generateReportAnalysis = (report: any, data: any, lang: string): { content: string; insights: any } => {
     const totalRows = data.rowCount;
     const executionTime = data.executionTime;
+    const reportLabel = catalog.reportName(lang, String(report?.id || ''), String(report?.name || ''));
+    const categoryLabel = catalog.reportCategoryName(
+      lang,
+      String(report?.category || ''),
+      String(report?.category || ''),
+    );
     
     // Analyze data patterns
     const numericColumns = data.columns.filter((col: string) => {
@@ -378,17 +417,17 @@ ORDER BY Bakiye DESC`,
 
     const summaryContent = 
       lang === 'tr' ? 
-        `📊 **${report.name}** raporu analiz edildi.\n\n` +
-        `Bu rapor **${report.category}** kategorisinde yer alıyor ve toplam **${totalRows} kayıt** içeriyor. ` +
+        `📊 **${reportLabel}** raporu analiz edildi.\n\n` +
+        `Bu rapor **${categoryLabel}** kategorisinde yer alıyor ve toplam **${totalRows} kayıt** içeriyor. ` +
         `Sorgu performansı mükemmel - sadece ${executionTime}ms içinde tamamlandı.\n\n` +
         `Rapor hakkında sorularınızı sorabilir, daha detaylı analizler isteyebilir veya farklı perspektiflerden incelememi talep edebilirsiniz.` :
       lang === 'en' ?
-        `📊 **${report.name}** report analyzed.\n\n` +
-        `This report is in the **${report.category}** category and contains **${totalRows} records**. ` +
+        `📊 **${reportLabel}** report analyzed.\n\n` +
+        `This report is in the **${categoryLabel}** category and contains **${totalRows} records**. ` +
         `Query performance is excellent - completed in just ${executionTime}ms.\n\n` +
         `Feel free to ask questions about the report, request deeper analysis, or explore different perspectives.` :
-        `📊 تم تحليل تقرير **${report.name}**.\n\n` +
-        `هذا التقرير في فئة **${report.category}** ويحتوي على **${totalRows} سجل**. ` +
+        `📊 تم تحليل تقرير **${reportLabel}**.\n\n` +
+        `هذا التقرير في فئة **${categoryLabel}** ويحتوي على **${totalRows} سجل**. ` +
         `أداء الاستعلام ممتاز - اكتمل في ${executionTime}ms فقط.\n\n` +
         `لا تتردد في طرح الأسئلة حول التقرير أو طلب تحليل أعمق أو استكشاف وجهات نظر مختلفة.`;
 
@@ -481,7 +520,9 @@ ORDER BY Bakiye DESC`,
                     {report ? (language === 'tr' ? 'Rapor Analizi' : language === 'en' ? 'Report Analysis' : 'تحليل التقرير') : 'EXFIN AI Assistant'}
                   </h2>
                   <p className="text-xs text-muted-foreground">
-                    {report ? report.name : (language === 'tr' ? 'Doğal dil ile rapor sorgulama' : language === 'en' ? 'Natural language report querying' : 'الاستعلام عن التقارير باللغة الطبيعية')}
+                    {report
+                      ? catalog.reportName(language, String(report.id || ''), String(report.name || ''))
+                      : (language === 'tr' ? 'Doğal dil ile rapor sorgulama' : language === 'en' ? 'Natural language report querying' : 'الاستعلام عن التقارير باللغة الطبيعية')}
                   </p>
                 </div>
               </div>
@@ -597,6 +638,25 @@ ORDER BY Bakiye DESC`,
                                     {language === 'tr' ? 'SQL uygula' : 'Apply SQL'}
                                   </Button>
                                 ) : null}
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={savingPoolId === message.id}
+                                  onClick={() => handleSaveToPool(message.sql!, message.id)}
+                                  className="h-7 text-xs gap-1"
+                                  title={
+                                    language === 'tr'
+                                      ? 'Ortak query pool’a kaydet (YAML)'
+                                      : 'Save to shared query pool'
+                                  }
+                                >
+                                  <Database className="w-3 h-3" />
+                                  {savingPoolId === message.id
+                                    ? '…'
+                                    : language === 'tr'
+                                      ? 'Havuza ekle'
+                                      : 'Add to pool'}
+                                </Button>
                                 <Button
                                   variant="ghost"
                                   size="sm"

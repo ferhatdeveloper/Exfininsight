@@ -24,7 +24,7 @@
 1. ERP Raporları sekmesine git
 2. Üst arama çubuğuna yaz (örn: "cari")
 3. 300ms sonra otomatik filtrele
-4. Sonuçlar LOGO ve NEBIM arasında filtrelenir
+4. Sonuçlar LOGO arasında filtrelenir
 ```
 
 ### Arama Kapsamı

@@ -36,18 +36,6 @@ export function ConnectionManager({ onBack }: ConnectionManagerProps = {}) {
       last_test_at: new Date().toISOString(),
       last_test_status: 'success',
     },
-    {
-      id: '2',
-      name: 'NEBIM V3',
-      type: 'MSSQL',
-      host: '192.168.1.100',
-      port: 1433,
-      database: 'NEBIM_V3',
-      username: 'nebim_user',
-      is_active: true,
-      last_test_at: new Date().toISOString(),
-      last_test_status: 'success',
-    },
   ]);
 
   return (
@@ -75,7 +63,7 @@ export function ConnectionManager({ onBack }: ConnectionManagerProps = {}) {
         <Alert>
           <Database className="h-4 w-4" />
           <AlertDescription>
-            Henüz bağlantı eklenmemiş. LOGO veya NEBIM sistemlerinizi bağlamak için "Yeni Bağlantı" butonuna tıklayın.
+            Henüz bağlantı eklenmemiş. LOGO sisteminizi bağlamak için "Yeni Bağlantı" butonuna tıklayın.
           </AlertDescription>
         </Alert>
       ) : (

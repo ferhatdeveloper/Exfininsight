@@ -1,0 +1,176 @@
+# Öncelikli operasyonel Logo raporları (Mind sheet kalitesi)
+# Sabit kıymet / e-belge / üretim — tam kapsama değil; pratik ilk set
+version: 1
+description: Priority operational reports for Mind sheets
+queries:
+  - id: logo-fx-001
+    code: L_SABIT_KIYMET_LISTE
+    name: Sabit Kıymet Kart Listesi
+    category: sabit_kiymet
+    subcategory: kart
+    description_tr: Demirbaş / sabit kıymet kartları (CARDTYPE=4)
+    parameters: [firm_no]
+    sql_template: |
+      SELECT
+        I.CODE AS KIYMET_KODU,
+        I.NAME AS KIYMET_ADI,
+        I.SPECODE AS OZEL1,
+        I.SPECODE2 AS OZEL2,
+        I.STGRPCODE AS GRUP,
+        I.PRODUCERCODE AS URETICI_KODU,
+        CASE I.ACTIVE WHEN 0 THEN N'Aktif' ELSE N'Pasif' END AS DURUM
+      FROM LG_{FirmNo}_ITEMS I WITH (NOLOCK)
+      WHERE I.CARDTYPE = 4
+      ORDER BY I.CODE
+
+  - id: logo-fx-002
+    code: L_SABIT_KIYMET_HAREKET
+    name: Sabit Kıymet Hareket Özeti
+    category: sabit_kiymet
+    subcategory: hareket
+    description_tr: Sabit kıymet stok hareketleri (tarih aralığı)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        I.CODE AS KIYMET_KODU,
+        I.NAME AS KIYMET_ADI,
+        STL.DATE_ AS TARIH,
+        STF.FICHENO AS FIS_NO,
+        STL.AMOUNT AS MIKTAR,
+        STL.PRICE AS BIRIM_FIYAT,
+        STL.TOTAL AS TUTAR,
+        CASE STL.TRCODE
+          WHEN 1 THEN N'Giriş'
+          WHEN 6 THEN N'Sarf'
+          WHEN 11 THEN N'Fire'
+          ELSE CAST(STL.TRCODE AS NVARCHAR(10))
+        END AS HAREKET
+      FROM LG_{FirmNo}_{Period}_STLINE STL WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON STL.STOCKREF = I.LOGICALREF
+      LEFT JOIN LG_{FirmNo}_{Period}_STFICHE STF WITH (NOLOCK) ON STL.STFICHEREF = STF.LOGICALREF
+      WHERE I.CARDTYPE = 4
+        AND ISNULL(STL.CANCELLED, 0) = 0
+        AND STL.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY STL.DATE_ DESC, I.CODE
+
+  - id: logo-eb-001
+    code: L_EBELGE_FATURA_OZET
+    name: E-Belge Fatura Özeti
+    category: ebelge
+    subcategory: fatura
+    description_tr: Satış faturaları e-belge durumu özeti (INVNO / tarih)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        INV.DATE_ AS FATURA_TARIHI,
+        INV.FICHENO AS FATURA_NO,
+        CL.CODE AS CARI_KODU,
+        CL.DEFINITION_ AS CARI_ADI,
+        INV.NETTOTAL AS NET_TOPLAM,
+        INV.GROSSTOTAL AS BRUT_TOPLAM,
+        CASE INV.TRCODE
+          WHEN 7 THEN N'Perakende satış'
+          WHEN 8 THEN N'Toptan satış'
+          WHEN 9 THEN N'Konsiye çıkış'
+          ELSE CAST(INV.TRCODE AS NVARCHAR(10))
+        END AS TUR,
+        CASE WHEN ISNULL(INV.EINVOICE, 0) = 0 THEN N'Hayır' ELSE N'Evet' END AS E_FATURA
+      FROM LG_{FirmNo}_{Period}_INVOICE INV WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_CLCARD CL WITH (NOLOCK) ON INV.CLIENTREF = CL.LOGICALREF
+      WHERE ISNULL(INV.CANCELLED, 0) = 0
+        AND INV.TRCODE IN (7, 8, 9)
+        AND INV.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY INV.DATE_ DESC, INV.FICHENO
+
+  - id: logo-eb-002
+    code: L_EBELGE_GUNLUK_OZET
+    name: E-Belge Günlük Özet
+    category: ebelge
+    subcategory: ozet
+    description_tr: Günlük e-fatura adet ve tutar
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        INV.DATE_ AS TARIH,
+        COUNT(*) AS FATURA_ADET,
+        SUM(CASE WHEN ISNULL(INV.EINVOICE, 0) <> 0 THEN 1 ELSE 0 END) AS E_FATURA_ADET,
+        SUM(INV.NETTOTAL) AS NET_TOPLAM
+      FROM LG_{FirmNo}_{Period}_INVOICE INV WITH (NOLOCK)
+      WHERE ISNULL(INV.CANCELLED, 0) = 0
+        AND INV.TRCODE IN (7, 8, 9)
+        AND INV.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY INV.DATE_
+      ORDER BY INV.DATE_ DESC
+
+  - id: logo-pr-001
+    code: L_URETIM_IS_EMRI_OZET
+    name: Üretim İş Emri Özeti
+    category: uretim
+    subcategory: is_emri
+    description_tr: Üretim fiş / iş emri özeti (PRODORDER varsa)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        PO.FICHENO AS IS_EMRI_NO,
+        PO.DATE_ AS TARIH,
+        I.CODE AS MAMUL_KODU,
+        I.NAME AS MAMUL_ADI,
+        PO.AMOUNT AS MIKTAR,
+        CASE PO.STATUS
+          WHEN 0 THEN N'Açık'
+          WHEN 1 THEN N'Kapalı'
+          ELSE CAST(PO.STATUS AS NVARCHAR(10))
+        END AS DURUM
+      FROM LG_{FirmNo}_{Period}_PRODORDER PO WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON PO.ITEMREF = I.LOGICALREF
+      WHERE PO.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      ORDER BY PO.DATE_ DESC, PO.FICHENO
+
+  - id: logo-pr-002
+    code: L_URETIM_SARF_OZET
+    name: Üretim Sarf Özeti
+    category: uretim
+    subcategory: sarf
+    description_tr: Üretim sarf hareketleri (TRCODE üretim çıkışları)
+    parameters: [firm_no, period, date_from, date_to]
+    sql_template: |
+      SELECT
+        STL.DATE_ AS TARIH,
+        I.CODE AS STOK_KODU,
+        I.NAME AS STOK_ADI,
+        SUM(STL.AMOUNT) AS MIKTAR,
+        SUM(STL.TOTAL) AS TUTAR,
+        COUNT(*) AS SATIR_ADET
+      FROM LG_{FirmNo}_{Period}_STLINE STL WITH (NOLOCK)
+      INNER JOIN LG_{FirmNo}_ITEMS I WITH (NOLOCK) ON STL.STOCKREF = I.LOGICALREF
+      WHERE ISNULL(STL.CANCELLED, 0) = 0
+        AND STL.TRCODE IN (13, 14)
+        AND STL.DATE_ BETWEEN @BaslangicTarihi AND @BitisTarihi
+      GROUP BY STL.DATE_, I.CODE, I.NAME
+      ORDER BY STL.DATE_ DESC, MIKTAR DESC
+
+  - id: logo-op-001
+    code: L_SIPARIS_ACIK_OZET
+    name: Açık Sipariş Özeti
+    category: siparis
+    subcategory: acik
+    description_tr: Açık satış siparişleri (operasyonel)
+    parameters: [firm_no, period]
+    sql_template: |
+      SELECT
+        ORF.FICHENO AS SIPARIS_NO,
+        ORF.DATE_ AS TARIH,
+        CL.CODE AS CARI_KODU,
+        CL.DEFINITION_ AS CARI_ADI,
+        ORF.NETTOTAL AS NET_TOPLAM,
+        CASE ORF.STATUS
+          WHEN 0 THEN N'Açık'
+          WHEN 1 THEN N'Kapalı'
+          ELSE CAST(ORF.STATUS AS NVARCHAR(10))
+        END AS DURUM
+      FROM LG_{FirmNo}_{Period}_ORFICHE ORF WITH (NOLOCK)
+      LEFT JOIN LG_{FirmNo}_CLCARD CL WITH (NOLOCK) ON ORF.CLIENTREF = CL.LOGICALREF
+      WHERE ISNULL(ORF.CANCELLED, 0) = 0
+        AND ORF.TRCODE = 1
+        AND ISNULL(ORF.STATUS, 0) = 0
+      ORDER BY ORF.DATE_ DESC, ORF.FICHENO

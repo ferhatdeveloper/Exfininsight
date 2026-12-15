@@ -6,11 +6,11 @@ export type DashboardMenuKey = 'live-ops' | 'my-dashboards' | 'reports';
 
 export const DASHBOARD_MENU_ITEMS: {
   value: DashboardMenuKey;
-  label: string;
+  labelKey: string;
 }[] = [
-  { value: 'live-ops', label: 'Canlı Panel' },
-  { value: 'my-dashboards', label: "Dashboard'larım" },
-  { value: 'reports', label: 'ERP Raporları' },
+  { value: 'live-ops', labelKey: 'nav.liveOps' },
+  { value: 'my-dashboards', labelKey: 'nav.myDashboards' },
+  { value: 'reports', labelKey: 'nav.erpReports' },
 ];
 
 export const DEFAULT_DASHBOARD_MENU: DashboardMenuKey = 'my-dashboards';
@@ -31,6 +31,10 @@ export function dashboardMenuPath(menu: DashboardMenuKey): string {
   return `/dashboards?menu=${menu}`;
 }
 
-export function dashboardMenuLabel(menu: DashboardMenuKey): string {
-  return DASHBOARD_MENU_ITEMS.find((i) => i.value === menu)?.label ?? menu;
+export function dashboardMenuLabel(
+  menu: DashboardMenuKey,
+  t: (key: string) => string
+): string {
+  const item = DASHBOARD_MENU_ITEMS.find((i) => i.value === menu);
+  return item ? t(item.labelKey) : menu;
 }

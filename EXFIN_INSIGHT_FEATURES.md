@@ -24,7 +24,7 @@
 - 💰 **Satış Performans Dashboard** - Detaylı satış analizi
 - 📦 **Stok Kontrol Dashboard** - Stok yönetimi ve uyarılar
 - 💵 **Finansal Durum Dashboard** - Cari hesap ve nakit akışı
-- 🏪 **NEBIM Perakende Dashboard** - Mağaza ve POS raporları
+- 🏪 **LOGO Perakende Dashboard** - Mağaza ve POS raporları
 
 ### 4. **Gelişmiş Dashboard Builder**
 - ✅ Gerçek zamanlı grid düzenleme
@@ -40,7 +40,7 @@
 - ✨ **Şablonlar** - Hazır kullanıma uygun template'ler
 - ⭐ **Favoriler** - Favori dashboard'larınız
 - 🕒 **Son Açılanlar** - En son kullandığınız dashboard'lar
-- 📄 **ERP Raporları** - LOGO ve NEBIM hazır raporları (160+ rapor)
+- 📄 **ERP Raporları** - LOGO hazır raporları
 
 ### 6. **Widget Tipleri**
 - 📈 Line Chart (Çizgi Grafik)
@@ -73,8 +73,7 @@
 - ⏳ Multi-user dashboard paylaşımı
 
 ### 9. **ERP Entegrasyonu**
-- ✅ LOGO ERP (5 kategori, 160+ rapor)
-- ✅ NEBIM V3 (4 kategori, 30+ rapor)
+- ✅ LOGO ERP (hazır rapor kategorileri)
 - ✅ Kategori bazlı organizasyon
 - ✅ Hızlı rapor erişimi
 

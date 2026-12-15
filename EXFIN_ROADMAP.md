@@ -119,7 +119,7 @@
 
 🔗 INTEGRATIONS:
 ✅ LOGO ERP (planned)
-✅ NEBIM V3 (planned)
+✅ LOGO ERP
 ✅ MSSQL/PostgreSQL
 ```
 
@@ -611,7 +611,7 @@ Backend: SQL expression parser & validator
 #### 15. 🛒 **Retail & E-Commerce Module**
 ```typescript
 // Priority: MEDIUM
-// Target: NEBIM users
+// Target: LOGO ERP users
 
 TODO:
 [ ] Basket analysis (sepet analizi)
@@ -820,7 +820,7 @@ Component Path: /src/app/components/data-catalog/
 3. 🎨 **Modern UI/UX** (React + Tailwind)
 4. 🤖 **AI Chat** (NL→SQL) - LogoMind'de yok
 5. 🛠️ **Visual Query Designer** (SSMS-like) - LogoMind'de yok
-6. 🔗 **Multi-ERP** (LOGO + NEBIM + diğerleri)
+6. 🔗 **Multi-ERP** (LOGO + diğerleri)
 7. 🔧 **Customizable** (full control vs vendor lock-in)
 8. ⚡ **Modern Tech Stack** (Superset vs eski teknoloji)
 

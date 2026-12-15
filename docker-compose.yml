@@ -72,8 +72,29 @@ services:
   #     AUTH_REQUIRED: "false"
   #     JWT_SECRET: exfin-dev-jwt-secret-change-me-in-production-32chars
   #     # MSSQL_HOST: host.docker.internal
+  #     # RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
   #   extra_hosts:
   #     - "host.docker.internal:host-gateway"
+  #   # depends_on: [rabbitmq]
+
+  # Opsiyonel: ağır async rapor job kuyruğu (API RABBITMQ_URL ile bağlanır).
+  # Realtime = SSE + Redis; RabbitMQ zorunlu değil — boş URL = graceful disable.
+  # Management UI: http://localhost:15672  (guest/guest — yalnızca lab)
+  # rabbitmq:
+  #   image: rabbitmq:3.13-management-alpine
+  #   ports:
+  #     - "5672:5672"
+  #     - "15672:15672"
+  #   environment:
+  #     RABBITMQ_DEFAULT_USER: guest
+  #     RABBITMQ_DEFAULT_PASS: guest
+  #   healthcheck:
+  #     test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 5
+  #   volumes:
+  #     - rabbitmq_data:/var/lib/rabbitmq
 
   prometheus:
     image: prom/prometheus:v2.54.1
@@ -117,3 +138,4 @@ services:
 volumes:
   pgdata:
   grafana_data:
+  # rabbitmq_data:  # rabbitmq servisi açılırsa yorumu kaldır

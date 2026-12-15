@@ -279,6 +279,9 @@ class CatalogService:
             "banka": ["banka", "bnfline", "bnfiche", "bankacc", "havale"],
             "muhasebe": ["muhasebe", "emfline", "emfiche", "emuhtot", "hesap"],
             "cek": ["çek", "cek", "senet", "cscard", "cstrans"],
+            "sabit": ["sabit", "kıymet", "kiymet", "demirbaş", "demirbas", "fixed", "fxcard"],
+            "ebelge": ["e-fatura", "efatura", "e-belge", "ebelge", "earsiv", "e-arşiv"],
+            "uretim": ["üretim", "uretim", "iş emri", "is emri", "work order", "prod"],
         }
         scores: list[tuple[int, str]] = []
         for cat, words in keywords.items():
@@ -288,6 +291,82 @@ class CatalogService:
         scores.sort(key=lambda x: -x[0])
         preferred = [c for _, c in scores[:3]]
         return preferred[:limit]
+
+    def save_to_pool_file(
+        self,
+        *,
+        query_id: str,
+        code: str,
+        name: str,
+        sql_template: str,
+        category: str = "nl_saved",
+        description_tr: str = "",
+        parameters: Optional[list[str]] = None,
+        subcategory: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """
+        Üretilen SQL'i ortak havuza yazar: config/queries/pool_nl_saved.yaml
+        Object DLL SQL üretmez — API AI çıktısı buraya kaydedilir.
+        """
+        root = Path(self.settings.queries_dir)
+        root.mkdir(parents=True, exist_ok=True)
+        path = root / "pool_nl_saved.yaml"
+
+        entry = {
+            "id": query_id,
+            "code": code,
+            "name": name,
+            "category": category,
+            "subcategory": subcategory or "nl_to_sql",
+            "description_tr": description_tr or name,
+            "sql_template": sql_template.strip(),
+            "parameters": parameters
+            or (
+                ["firm_no", "period"]
+                if "{FirmNo}" in sql_template or "LG_" in sql_template
+                else []
+            ),
+            "source": "nl_saved",
+        }
+
+        existing: list[dict[str, Any]] = []
+        if path.is_file():
+            try:
+                raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+                if isinstance(raw, dict) and isinstance(raw.get("queries"), list):
+                    existing = [q for q in raw["queries"] if isinstance(q, dict)]
+                elif isinstance(raw, list):
+                    existing = [q for q in raw if isinstance(q, dict)]
+            except Exception as e:
+                logger.warning("pool_nl_saved read failed: %s", e)
+
+        replaced = False
+        for i, q in enumerate(existing):
+            if str(q.get("id")) == query_id or str(q.get("code")) == code:
+                existing[i] = {**q, **entry}
+                replaced = True
+                break
+        if not replaced:
+            existing.append(entry)
+
+        payload = {
+            "version": 1,
+            "description": "NL→SQL ile kaydedilen ortak havuz sorguları (API AI; Object DLL değil)",
+            "queries": existing,
+        }
+        path.write_text(
+            yaml.safe_dump(
+                payload, allow_unicode=True, sort_keys=False, default_flow_style=False
+            ),
+            encoding="utf-8",
+        )
+        return {
+            "success": True,
+            "path": str(path),
+            "replaced": replaced,
+            "query": entry,
+            "count": len(existing),
+        }
 
 
 _catalog: Optional[CatalogService] = None

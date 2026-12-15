@@ -16,6 +16,7 @@ import {
   ReportFilterChrome,
   ReportMobileFilterTrigger,
 } from './ReportMobileFilters';
+import { useI18n } from '@/i18n';
 
 type Row = Record<string, unknown>;
 
@@ -106,6 +107,12 @@ export function TahsilatReportSheet({
   loading,
   schemaNote,
 }: Props) {
+  const { language, catalog, tf } = useI18n();
+  const displayName = catalog.reportName(
+    language,
+    reportId,
+    reportName || tf('sheets.fallbackCollection', 'TAHSİLAT RAPORU'),
+  );
   const [fieldsEditActive, setFieldsEditActive] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [yearSel, setYearSel] = useState<Set<string>>(new Set());
@@ -131,7 +138,7 @@ export function TahsilatReportSheet({
   const customerRows = useMemo(() => {
     const map = new Map<string, Row>();
     for (const r of filtered) {
-      const name = String(r.CUSTOMER_NAME ?? '').trim() || '(müşteri yok)';
+      const name = String(r.CUSTOMER_NAME ?? '').trim() || tf('sheets.noCustomer', '(müşteri yok)');
       const cur = map.get(name) || {
         CUSTOMER_NAME: name,
         IQD_AMOUNT: 0,
@@ -257,11 +264,11 @@ export function TahsilatReportSheet({
         <div className="corp-header flex flex-wrap items-center justify-between gap-2 px-2 sm:px-3 py-1.5 shrink-0">
           <div className="min-w-0 flex-1 basis-[min(100%,12rem)]">
             <div className="text-[13px] font-semibold text-slate-900 truncate">
-              {reportName || 'TAHSİLAT RAPORU'}
+              {displayName}
             </div>
             <div className="text-[11px] text-slate-500 tabular-nums break-words">
-              {filtered.length}/{rows.length} satır
-              {loading ? ' · yenileniyor…' : ''}
+              {tf('sheets.rowsOfTotal', '{{filtered}}/{{total}} satır', { filtered: filtered.length, total: rows.length })}
+              {loading ? tf('sheets.refreshing', ' · yenileniyor…') : ''}
               {' · '}
               IQD {totals.iqd.toLocaleString('tr-TR', { maximumFractionDigits: 0 })}
               {' · '}
@@ -278,11 +285,11 @@ export function TahsilatReportSheet({
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 gap-1 text-xs rounded-sm shadow-none"
+                className="hidden md:inline-flex h-8 gap-1 text-xs rounded-sm shadow-none"
                 onClick={clearFilters}
               >
                 <Eraser className="w-3.5 h-3.5" />
-                <span className="hidden xs:inline sm:inline">Temizle</span>
+                <span>{tf('sheets.clear', 'Temizle')}</span>
               </Button>
             ) : null}
           </div>
@@ -314,7 +321,7 @@ export function TahsilatReportSheet({
                     storageNamespace={`tahsilat-cust-${reportId}`}
                     enableGrouping={false}
                     fieldsEditable={fieldsEditActive}
-                    footerLabel="Müşteri toplam"
+                    footerLabel={tf('sheets.customerTotal', 'Müşteri toplam')}
                   />
                 </LanguageProvider>
               </div>
@@ -333,7 +340,7 @@ export function TahsilatReportSheet({
                     storageNamespace={`tahsilat-sm-${reportId}`}
                     enableGrouping={fieldsEditActive}
                     fieldsEditable={fieldsEditActive}
-                    footerLabel="Plasiyer + LOCATION"
+                    footerLabel={tf('sheets.salesmanLocation', 'Plasiyer + LOCATION')}
                   />
                 </LanguageProvider>
               </div>
@@ -354,7 +361,7 @@ export function TahsilatReportSheet({
                   storageNamespace={`tahsilat-day-${reportId}`}
                   enableGrouping={false}
                   fieldsEditable={fieldsEditActive}
-                  footerLabel="Günlük tahsilat"
+                  footerLabel={tf('sheets.dailyCollection', 'Günlük tahsilat')}
                 />
               </LanguageProvider>
             </div>
@@ -366,7 +373,8 @@ export function TahsilatReportSheet({
         open={filtersOpen}
         onOpenChange={setFiltersOpen}
         activeCount={activeFilterCount}
-        title="Tahsilat filtreleri"
+        title={tf('sheets.collectionFilters', 'Tahsilat filtreleri')}
+        onClear={clearFilters}
       >
         {filterPanels}
       </ReportFilterChrome>
@@ -389,6 +397,7 @@ function FilterList({
   searchable?: boolean;
   className?: string;
 }) {
+  const { tf } = useI18n();
   const [q, setQ] = useState('');
   const visible = searchable
     ? items.filter((i) => i.toLowerCase().includes(q.toLowerCase()))
@@ -405,7 +414,7 @@ function FilterList({
       {searchable ? (
         <input
           className="mx-2 mb-1 h-9 sm:h-7 px-2 text-sm sm:text-xs border border-slate-200 rounded-sm shrink-0"
-          placeholder="Ara…"
+          placeholder={tf('sheets.search', 'Ara…')}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
@@ -427,7 +436,7 @@ function FilterList({
             </label>
           );
         })}
-        {!visible.length ? <p className="text-xs text-slate-400 px-2 py-2">Kayıt yok</p> : null}
+        {!visible.length ? <p className="text-xs text-slate-400 px-2 py-2">{tf('sheets.noRecords', 'Kayıt yok')}</p> : null}
       </div>
     </div>
   );

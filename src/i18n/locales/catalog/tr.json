@@ -1,0 +1,1113 @@
+{
+  "reports": {
+    "logo-001": {
+      "name": "Cari Hesap Listesi",
+      "description": "Tüm cari hesapların listesi"
+    },
+    "logo-002": {
+      "name": "Cari Hesap Bakiyeleri",
+      "description": "Cari hesapların borç/alacak bakiyeleri"
+    },
+    "logo-003": {
+      "name": "Cari Hesap Hareketleri",
+      "description": "Cari hesap detaylı hareketleri"
+    },
+    "logo-004": {
+      "name": "Cari Yaşlandırma Raporu",
+      "description": "Vade bazlı cari yaşlandırma analizi"
+    },
+    "logo-005": {
+      "name": "Cari Risk Analizi",
+      "description": "Cari hesap risk limitleri (DBSLIMIT1) ve kullanım oranları"
+    },
+    "logo-006": {
+      "name": "Stok Kartları Listesi",
+      "description": "Tüm stok kartlarının listesi"
+    },
+    "logo-007": {
+      "name": "Ambar Bazlı Stok Miktarları",
+      "description": "Ambar bazında stok miktarları"
+    },
+    "logo-008": {
+      "name": "Stok Giriş-Çıkış Hareketleri",
+      "description": "Detaylı stok giriş-çıkış hareketleri"
+    },
+    "logo-009": {
+      "name": "Kritik Stok Seviyeleri",
+      "description": "Minimum seviyenin altındaki stoklar"
+    },
+    "logo-010": {
+      "name": "Stok Devir Hızı",
+      "description": "Stok devir hızı analizi"
+    },
+    "logo-011": {
+      "name": "Satış Faturaları",
+      "description": "Satış faturalarının listesi"
+    },
+    "logo-012": {
+      "name": "Satış Fatura Detayları",
+      "description": "Satış fatura kalemlerinin detayları"
+    },
+    "logo-013": {
+      "name": "Cari Bazlı Satış Analizi",
+      "description": "Cari hesap bazında satış analizleri"
+    },
+    "logo-014": {
+      "name": "Ürün Bazlı Satış Analizi",
+      "description": "Ürün bazında satış analizleri"
+    },
+    "logo-015": {
+      "name": "Aylık Satış Trendi",
+      "description": "Aylık satış trend analizi"
+    },
+    "logo-016": {
+      "name": "Alış Faturaları",
+      "description": "Alış faturalarının listesi"
+    },
+    "logo-017": {
+      "name": "Tedarikçi Bazlı Alım Analizi",
+      "description": "Tedarikçi bazında alım analizleri"
+    },
+    "logo-018": {
+      "name": "Kasa Hareketleri",
+      "description": "Kasa giriş-çıkış hareketleri"
+    },
+    "logo-019": {
+      "name": "Banka Hareketleri",
+      "description": "Banka hesap hareketleri"
+    },
+    "logo-020": {
+      "name": "Kasa/Banka Bakiyeleri",
+      "description": "Kasa ve banka hesap bakiyeleri"
+    },
+    "logo-021": {
+      "name": "Üretim Emirleri",
+      "description": "Üretim emirlerinin listesi"
+    },
+    "logo-051": {
+      "name": "En Çok Satılan Stoklar",
+      "description": "EncokSatilanStok — dönem satış miktar/tutar sıralaması"
+    },
+    "logo-052": {
+      "name": "En Çok Alınan Stoklar",
+      "description": "EncokAlinanStok — dönem alış miktar/tutar sıralaması"
+    },
+    "logo-053": {
+      "name": "En Çok Satış Yapılan Cariler",
+      "description": "EncokSatisYapilanCari — cari bazlı satış toplamı"
+    },
+    "logo-054": {
+      "name": "En Çok Alım Yapılan Cariler",
+      "description": "EncokAlimYapilanCari — tedarikçi bazlı alış toplamı"
+    },
+    "logo-055": {
+      "name": "Hareket Görmeyen Cariler",
+      "description": "HareketGormeyenCariler — tarih aralığında CLFLINE olmayan aktif cariler"
+    },
+    "logo-056": {
+      "name": "Hareket Görmeyen Stoklar",
+      "description": "HareketGormeyenStoklar — tarih aralığında STLINE olmayan aktif stoklar"
+    },
+    "logo-057": {
+      "name": "Hizmet Fatura Listesi",
+      "description": "HizmetFaturaListesi — LINETYPE=4 hizmet satırlı faturalar"
+    },
+    "logo-058": {
+      "name": "Stoklu Cari Ekstre",
+      "description": "StokluCariExtre — cari hareket + bağlı stok satırı (varsa)"
+    },
+    "logo-059": {
+      "name": "Genel Analiz (Aylık Alış/Satış)",
+      "description": "GenelAnaliz — ay bazlı alış/satış/iade net toplamları (XML etiketleri)"
+    },
+    "logo-060": {
+      "name": "Tahsilat Listesi",
+      "description": "CLFLINE tahsilat — cari · plasiyer · lokasyon · IQD/USD"
+    },
+    "logo-061": {
+      "name": "Satıcı Günlük Satış Raporu",
+      "description": "SaticiGunlukRapor — satıcı bazlı günlük fatura özeti"
+    },
+    "logo-062": {
+      "name": "Fiş Maliyet Özeti",
+      "description": "FisMaliyet — stok fiş/satır maliyet (PRICE*AMOUNT) özeti; tam maliyet motoru değil"
+    },
+    "logo-063": {
+      "name": "Cari bazlı aylık satış satırları",
+      "description": "Cari, stok, satış elemanı ve ay bazında satış/iade satırları"
+    },
+    "logo-064": {
+      "name": "Aylık satış ve kâr satırları",
+      "description": "Satış/iade satırlarında net tutar, maliyet ve kâr"
+    },
+    "logo-065": {
+      "name": "Alınan hizmet fatura detayı",
+      "description": "Alınan hizmet fatura satırları — cari, proje, muhasebe, ambar"
+    },
+    "logo-066": {
+      "name": "Ambar stok miktar ve değer",
+      "description": "Ambar bazında eldeki miktar, ortalama ve toplam değer"
+    },
+    "logo-067": {
+      "name": "Cari bazlı satış hareketleri",
+      "description": "Cari + stok + ambar + satış elemanı bazında satış özeti"
+    },
+    "logo-068": {
+      "name": "Ambarlar arası transfer hareketleri",
+      "description": "Ambar transfer fişleri — çıkış/giriş ambar ve miktar"
+    },
+    "logo-069": {
+      "name": "Satış elemanı tahsilat durumu",
+      "description": "Satış elemanı bazında son fatura, son tahsilat ve toplam borç"
+    },
+    "logo-070": {
+      "name": "Cari son durum özeti",
+      "description": "Son hareket, son satış faturası, son tahsilat ve dönem bakiyesi"
+    },
+    "logo-071": {
+      "name": "Cari ve muhasebe bakiye karşılaştırması",
+      "description": "Cari borç/alacak ile bağlı muhasebe hesabı bakiyesini karşılaştırır"
+    },
+    "logo-072": {
+      "name": "Yönetici dönem KPI özeti",
+      "description": "Satış, iade, net ciro, tahmini kâr ve açık alacak — tek satır özet"
+    },
+    "logo-073": {
+      "name": "Yönetici aylık satış ve kâr",
+      "description": "Ay bazında net ciro, iade ve tahmini kâr"
+    },
+    "logo-074": {
+      "name": "Yönetici top cari satış",
+      "description": "Net ciroya göre en yüksek 50 cari"
+    },
+    "logo-075": {
+      "name": "Yönetici stok grup satış",
+      "description": "Stok grubu bazında net ciro ve kâr"
+    },
+    "logo-076": {
+      "name": "Yönetici satış elemanı performans",
+      "description": "Satış elemanı bazında net ciro, iade ve fatura adedi"
+    },
+    "logo-077": {
+      "name": "Yönetici açık alacak özeti",
+      "description": "Pozitif bakiyeli cariler — en yüksek alacaklar"
+    },
+    "logo-078": {
+      "name": "Yönetici ambar stok değeri",
+      "description": "Ambar bazında eldeki miktar ve stok değeri"
+    },
+    "logo-079": {
+      "name": "Mizan (hesap bakiyeleri)",
+      "description": "Hesap kodu bazında borç/alacak ve bakiye (EMFLINE DEBIT/CREDIT)"
+    },
+    "logo-080": {
+      "name": "Bilanço özeti (hesap sınıfı)",
+      "description": "1–5 sınıf hesaplar — varlık / kaynak özeti"
+    },
+    "logo-081": {
+      "name": "Gelir tablosu özeti",
+      "description": "6–7 sınıf gelir/gider hesap özeti"
+    },
+    "logo-082": {
+      "name": "Muhasebe hesap bakiyeleri",
+      "description": "Hesap planı + dönem borç/alacak/bakiye"
+    },
+    "logo-083": {
+      "name": "Dönem karşılaştırma (aylık satış)",
+      "description": "Ay bazında net ciro — dönem karşılaştırma"
+    },
+    "logo-084": {
+      "name": "Kasa bakiyeleri",
+      "description": "Kasa kartı bazında SIGN/AMOUNT bakiyesi"
+    },
+    "logo-085": {
+      "name": "Çek/senet vade yaşlandırma",
+      "description": "Portföy çek/senet — vade dilimleri"
+    },
+    "logo-086": {
+      "name": "Banka bakiyeleri (SIGN/AMOUNT)",
+      "description": "Banka hesap bakiyeleri — BNFLINE SIGN/AMOUNT şeması"
+    },
+    "logo-087": {
+      "name": "Borç Yaşlandırma (Mind AGING)",
+      "description": "Mind AGING REPORT — Customer/Branch/Salesman + TODAY…31-45 gün bucket’ları (IQD)"
+    },
+    "logo-088": {
+      "name": "INVENTORY REPORT (Mind)",
+      "description": "Mind INVENTORY — LOCATION × ton, ambar özet, ürün pivot (SPECODE2/3/5); TON≈ONHAND/1000"
+    },
+    "logo-089": {
+      "name": "Bölgesel satış (ürün × bölge)",
+      "description": "Ürün bazında bölge net ciro — Merkez / Duhok / Zakho"
+    },
+    "logo-090": {
+      "name": "Plasiyer performans (nokta / ürün / kâr)",
+      "description": "Plasiyer — farklı nokta, farklı ürün, brüt kâr"
+    },
+    "logo-091": {
+      "name": "Plasiyer ürün satış",
+      "description": "Ürün × plasiyer × bölge net ciro"
+    },
+    "logo-092": {
+      "name": "Banka durum (şube / döviz)",
+      "description": "Banka hesap bakiyeleri — şube, hesap türü, döviz"
+    },
+    "logo-093": {
+      "name": "Banka hareket dökümü",
+      "description": "Banka işlem satırları — tarih, tür, hesap, tutar"
+    },
+    "logo-094": {
+      "name": "Borç alacak (bölgeli)",
+      "description": "Cari borç/alacak, bölge, son tahsilat"
+    },
+    "logo-095": {
+      "name": "Kasa ekstresi (satıcılı)",
+      "description": "Kasa hareketleri — yetki kodu, tahsilat/ödeme"
+    },
+    "logo-096": {
+      "name": "Satış detay kârlılık",
+      "description": "Ürün × cari × ambar × plasiyer — maliyet, kâr, oran"
+    },
+    "logo-097": {
+      "name": "Stok değer ve aylık satış",
+      "description": "Ambar stok değeri + Ocak–Aralık satış miktarları"
+    },
+    "logo-098": {
+      "name": "Müşteri bazında aylık satışlar",
+      "description": "Cari aylık satış pivotu + borç bakiyesi"
+    },
+    "logo-099": {
+      "name": "Plasiyer hedef analizi",
+      "description": "Gerçek tutar/miktar; hedef SPECODE sayısal ise başarı %"
+    },
+    "logo-100": {
+      "name": "Kasa Analizi (genel durum)",
+      "description": "Qlik Kasa Analizi — kasa/hareket/yıl-ay; Borç · Alacak · Bakiye"
+    },
+    "logo-101": {
+      "name": "Kasa iki tarih arası genel durum",
+      "description": "Dönem başı / dönem içi / dönem sonu bakiye — kasa kartları"
+    },
+    "logo-102": {
+      "name": "KDV özeti (satış / alış / iade)",
+      "description": "Dönem satış ve alış KDV matrahı / tutarı — beyanname ön hazırlık"
+    },
+    "logo-103": {
+      "name": "KDV hesap bakiyeleri (191 / 391)",
+      "description": "İndirilecek / hesaplanan KDV hesapları — dönem borç/alacak/bakiye"
+    },
+    "logo-104": {
+      "name": "Cari risk aşımı",
+      "description": "DBSLIMIT1 dolu cariler — bakiye, kalan limit, aşım tutarı"
+    },
+    "logo-105": {
+      "name": "Nakit pozisyon (kasa + banka)",
+      "description": "Kasa ve banka bakiyeleri tek listede — nakit pozisyon özeti"
+    },
+    "logo-106": {
+      "name": "Stok maliyet özeti (grup)",
+      "description": "Stok grubu bazında eldeki miktar, ortalama değer ve stok değeri"
+    },
+    "logo-107": {
+      "name": "Muavin özet (yoğun hesaplar)",
+      "description": "Dönemde en yoğun hareket gören muhasebe hesapları — dönem sonu kontrol"
+    },
+    "logo-108": {
+      "name": "Dönem kârlılık KPI",
+      "description": "Net ciro, çıkış maliyeti, brüt kâr ve kâr oranı — tek satır KPI"
+    },
+    "logo-109": {
+      "name": "Tahsilat Raporu (Mind)",
+      "description": "Mind TAHSİLAT RAPORU — müşteri / plasiyer+lokasyon / günlük; IQD+USD"
+    },
+    "logo-114": {
+      "name": "Vade planı (alacak dilimleri)",
+      "description": "Açık vade satırları — cari, vade, kalan, dilim; borç bakiyeli cariler"
+    },
+    "logo-115": {
+      "name": "Banka mutabakat özeti",
+      "description": "Banka hesap bazında tarih aralığı borç/alacak/net ve fiş sayısı"
+    },
+    "logo-116": {
+      "name": "Satış iade analizi",
+      "description": "Satış iade TRCODE 2/3 — cari, stok, plasiyer, ay; miktar/tutar"
+    },
+    "logo-117": {
+      "name": "Ödeme listesi",
+      "description": "Cari ödemeler TRCODE 2/21 — cari, tutar, tarih, döviz"
+    },
+    "logo-110": {
+      "name": "Çek/senet portföy detay",
+      "description": "Portföy çek/senet satır listesi — cari, vade günü, Türkçe durum (logo-085 özetinden detaylı)"
+    },
+    "logo-111": {
+      "name": "Dövizli cari ekstre",
+      "description": "CLFLINE + CLCARD dövizli ekstre — SIGN/AMOUNT, kur, TRNET, CURCODE"
+    },
+    "logo-112": {
+      "name": "Açık sipariş durum",
+      "description": "Açık sipariş satırları — miktar, sevk, kalan; STATUS açık ve kalan > 0"
+    },
+    "logo-113": {
+      "name": "Sipariş sevk / fatura bağlantısı",
+      "description": "Sipariş → irsaliye / fatura özet satırları (ORFLINE→STLINE→STFICHE/INVOICE)"
+    },
+    "logo-118": {
+      "name": "Seri / lot stok takibi",
+      "description": "Seri/lot hareketleri — SLTRANS yoksa STLINE.SPECODE best-effort"
+    },
+    "logo-119": {
+      "name": "Konsinye / emanet stok",
+      "description": "Konsinye/emanet fişleri (TRCODE 12/13) — cari, stok, miktar, tutar"
+    },
+    "logo-120": {
+      "name": "Satış iskonto sapması",
+      "description": "Satış (7/8) — liste PRICE vs LINENET, DISTDISC, iskonto %"
+    },
+    "logo-121": {
+      "name": "Sayım ve ambar transfer farkı",
+      "description": "Ambar transfer (25) + sayım (50/51); ambar adları L_CAPIWHOUSE"
+    },
+    "logo-122": {
+      "name": "Muavin detay (hesap hareketleri)",
+      "description": "EMFLINE+EMUHACC muavin satırları — hesap, tarih, fiş, DEBIT/CREDIT, LINEEXP, cari"
+    },
+    "logo-123": {
+      "name": "Masraf merkezi / proje özet",
+      "description": "Masraf merkezi + proje bazında net tutar ve maliyet özeti (GROUP BY)"
+    },
+    "logo-124": {
+      "name": "Dönem kapanış kontrol",
+      "description": "Mizan borç=alacak · cari vs 120/320 · nakit kasa+banka — KDV yok"
+    },
+    "logo-125": {
+      "name": "Üretim fire / WIP",
+      "description": "Üretim emri plan/gerçek miktar ve fire (PLN-ACT)"
+    },
+    "logo-126": {
+      "name": "Sabit kıymet / 25x hesap özeti",
+      "description": "DEMIRBAS/FAREG yok — EMUHACC 25x hesap bakiyeleri özeti"
+    },
+    "logo-127": {
+      "name": "KDV satır detay",
+      "description": "Fatura/stok satırı KDV matrahı ve tutarı — cari · stok · oran"
+    },
+    "logo-128": {
+      "name": "KDV aylık trend",
+      "description": "Ay × işlem grubu × KDV oranı — matrah ve KDV tutarı"
+    },
+    "logo-129": {
+      "name": "KDV beyanname kontrol",
+      "description": "STLINE KDV vs EMFLINE 191/391 — dönem kontrol satırları"
+    },
+    "__ozellestirilmis__": {
+      "name": "Özelleştirilmiş raporlar",
+      "description": "Saha SQL’den eklenen özel raporlar"
+    },
+    "__yonetici__": {
+      "name": "Yöneticilere özel raporlar",
+      "description": "KPI, aylık trend, top cari/stok, satış elemanı, alacak, stok değeri"
+    },
+    "__analiz__": {
+      "name": "Analiz raporları",
+      "description": "En çok satılan, hareketsiz cari/stok, tahsilat, genel analiz (12 sorgu)"
+    },
+    "__muhasebe_std__": {
+      "name": "Muhasebe standart raporları",
+      "description": "Mizan, bilanço, gelir tablosu, hesap bakiyesi, dönem karşılaştırma, kasa/çek"
+    },
+    "yonetici": {
+      "name": "Yönetici"
+    },
+    "cari": {
+      "name": "Cari Hesap"
+    },
+    "stok": {
+      "name": "Stok Yönetimi"
+    },
+    "satis": {
+      "name": "Satış"
+    },
+    "alim": {
+      "name": "Satın Alma"
+    },
+    "kasa": {
+      "name": "Kasa/Banka"
+    },
+    "muhasebe": {
+      "name": "Muhasebe"
+    },
+    "uretim": {
+      "name": "Üretim"
+    },
+    "finans": {
+      "name": "Finans"
+    },
+    "plasiyer": {
+      "name": "Plasiyer"
+    },
+    "siparis": {
+      "name": "Sipariş"
+    },
+    "logo-130": {
+      "name": "Komuta merkezi nabız",
+      "description": "Tek satırda ciro · kâr · alacak · stok · aktif cari"
+    },
+    "logo-131": {
+      "name": "Günlük satış nabzı",
+      "description": "Gün gün net ciro ve fatura trendi"
+    },
+    "logo-132": {
+      "name": "Cari Pareto 80/20",
+      "description": "Ciroya göre kümülatif pay — çekirdek müşteriler"
+    },
+    "logo-133": {
+      "name": "Alacak risk radarı",
+      "description": "Yaşlandırma kovaları ve risk skoru"
+    },
+    "logo-134": {
+      "name": "Ürün kâr matrisi",
+      "description": "Yıldız / niş / hacim tuzağı / zarar ürünler"
+    },
+    "logo-135": {
+      "name": "Satış ligi tablosu",
+      "description": "Plasiyer ciro · kâr · nokta · ortalama fatura"
+    },
+    "logo-136": {
+      "name": "Ölü stok sermaye tuzağı",
+      "description": "Satışsız yüksek stok değeri"
+    },
+    "logo-137": {
+      "name": "Tahsilat hızı vs satış",
+      "description": "Aylık satış / tahsilat / nakit açığı"
+    },
+    "logo-138": {
+      "name": "Haftanın güç günleri",
+      "description": "Haftanın hangi günü ciro patlıyor"
+    },
+    "logo-139": {
+      "name": "Marka savaş alanı",
+      "description": "Marka ciro · kâr · pay"
+    },
+    "logo-140": {
+      "name": "Dönem yarı savaş odası",
+      "description": "İlk yarı vs ikinci yarı"
+    },
+    "logo-141": {
+      "name": "Şehir güç haritası",
+      "description": "Şehir bazlı güç"
+    },
+    "logo-142": {
+      "name": "Fatura büyüklük dağılımı",
+      "description": "Mikro→Jumbo fatura kovaları"
+    },
+    "logo-143": {
+      "name": "Sessiz müşteri kaybı",
+      "description": "Suskun cari ateş listesi"
+    },
+    "logo-144": {
+      "name": "Aylık ivme motoru",
+      "description": "Ay ay büyüme %"
+    },
+    "logo-145": {
+      "name": "Firma sağlık skoru",
+      "description": "0–100 bileşik sağlık skoru"
+    }
+  },
+  "reportCategories": {
+    "cari_hesap": "Cari Hesap",
+    "finans": "Finans",
+    "kasa_banka": "Kasa/Banka",
+    "malzeme_yonetimi": "Malzeme Yönetimi",
+    "muhasebe": "Muhasebe",
+    "plasiyer": "Plasiyer",
+    "satin_alma": "Satın Alma",
+    "satis": "Satış",
+    "siparis": "Sipariş",
+    "stok_yonetimi": "Stok Yönetimi",
+    "yonetici": "Yönetici",
+    "uretim": "Üretim"
+  },
+  "logoCategories": {
+    "yonetici": "Yönetici",
+    "cari": "Cari Hesap",
+    "stok": "Stok Yönetimi",
+    "satis": "Satış",
+    "alim": "Satın Alma",
+    "kasa": "Kasa/Banka",
+    "muhasebe": "Muhasebe",
+    "uretim": "Üretim",
+    "finans": "Finans",
+    "plasiyer": "Plasiyer",
+    "siparis": "Sipariş"
+  },
+  "reportGroups": {},
+  "panels": {
+    "preset-yonetici-ozet": {
+      "name": "Yönetici özet",
+      "description": "KPI · satış · nakit · risk — yönetim özeti (canlı API)"
+    },
+    "preset-donem-ozet": {
+      "name": "Dönem paneli",
+      "description": "Mizan · bilanço · gelir · KDV — dönem sonu (canlı API)"
+    },
+    "preset-cari-risk": {
+      "name": "Cari risk / yaşlandırma",
+      "description": "Risk aşımı · açık alacak · borç/alacak (canlı API)"
+    },
+    "preset-nakit": {
+      "name": "Nakit (kasa + banka)",
+      "description": "Nakit pozisyon · kasa · banka bakiyeleri (canlı API)"
+    },
+    "preset-stok-maliyet": {
+      "name": "Stok & maliyet",
+      "description": "Stok değeri · maliyet grup · kârlılık (canlı API)"
+    },
+    "preset-plasiyer": {
+      "name": "Plasiyer / saha performans",
+      "description": "Plasiyer ciro · hedef · bölge (canlı API)"
+    },
+    "preset-tahsilat": {
+      "name": "TAHSİLAT RAPORU",
+      "description": "Tahsilat IQD/USD · müşteri · plasiyer (canlı API, soft refresh)"
+    }
+  },
+  "widgets": {
+    "kpi-net-ciro": "Net ciro",
+    "kpi-brut-kar": "Brüt kâr",
+    "kpi-acik-alacak": "Açık alacak (satır)",
+    "kpi-risk": "Risk limitli cari",
+    "chart-aylik": "Aylık satış",
+    "chart-nakit": "Nakit pozisyon",
+    "table-top-cari": "Top cari",
+    "chart-bilanco": "Bilanço özeti",
+    "chart-gelir": "Gelir / gider grup",
+    "chart-kdv": "KDV özeti",
+    "table-mizan": "Mizan (örnek)",
+    "table-kdv-hesap": "KDV hesapları",
+    "table-muavin": "Muavin özet",
+    "kpi-risk-count": "Risk limitli",
+    "kpi-acik": "Açık alacak",
+    "chart-risk": "Risk bakiyeleri",
+    "table-risk": "Cari risk aşımı",
+    "table-alacak": "Açık alacak",
+    "kpi-nakit-satir": "Nakit kalem",
+    "kpi-kasa": "Kasa kartı",
+    "kpi-banka": "Banka hesap",
+    "table-nakit": "Nakit liste",
+    "table-cek": "Çek/senet vade",
+    "kpi-karlilik": "Net ciro",
+    "kpi-maliyet": "Çıkış maliyeti",
+    "kpi-stok-grup": "Stok grup",
+    "chart-stok-deger": "Stok değer (grup)",
+    "chart-ambar": "Ambar stok değeri",
+    "table-maliyet": "Stok maliyet",
+    "kpi-plasiyer": "Plasiyer sayısı",
+    "chart-pl-ciro": "Plasiyer net ciro",
+    "chart-pl-kar": "Plasiyer brüt kâr",
+    "table-hedef": "Hedef analizi",
+    "table-bolge": "Bölgesel satış",
+    "kpi-tahsilat-satir": "Tahsilat satırı",
+    "kpi-iqd": "IQD toplam",
+    "kpi-usd": "USD toplam",
+    "chart-lokasyon": "Lokasyon tahsilat (IQD)",
+    "table-tahsilat": "Tahsilat satırları"
+  },
+  "templates": {
+    "template-executive-overview": {
+      "name": "Yönetici Özet Dashboard",
+      "description": "Satış, stok ve finansal göstergelerin toplu görünümü"
+    },
+    "template-sales-performance": {
+      "name": "Satış Performans Dashboard",
+      "description": "Detaylı satış analizi ve performans metrikleri"
+    },
+    "template-inventory-control": {
+      "name": "Stok Kontrol Dashboard",
+      "description": "Stok seviyeleri, hareketleri ve kritik stok uyarıları"
+    },
+    "template-financial-overview": {
+      "name": "Finansal Durum Dashboard",
+      "description": "Cari hesap, nakit akışı ve finansal sağlık göstergeleri"
+    }
+  },
+  "templateCharts": {
+    "exec-sales-kpi": "Toplam Satış",
+    "exec-profit-kpi": "Net Kar",
+    "exec-inventory-kpi": "Stok Değeri",
+    "exec-receivables-kpi": "Alacaklar",
+    "exec-monthly-trend": "Aylık Satış Trendi",
+    "exec-category-sales": "Kategori Satışları",
+    "sales-daily": "Günlük Satış Performansı",
+    "sales-rep": "Satış Temsilcisi Performansı",
+    "sales-channel": "Satış Kanalı Dağılımı",
+    "sales-target-kpi": "Hedef Gerçekleşme",
+    "inv-levels": "Depo Stok Seviyeleri",
+    "inv-movement": "Stok Hareket Trendi",
+    "inv-critical": "Kritik Stok Ürünleri",
+    "inv-turnover": "Stok Devir Hızı",
+    "inv-category": "Stok Kategori Dağılımı",
+    "fin-receivables": "Toplam Alacaklar",
+    "fin-payables": "Toplam Borçlar",
+    "fin-cashflow": "Nakit Akışı",
+    "fin-aging": "Alacak Yaşlandırma"
+  },
+  "mindApps": {
+    "app-yonetici-ozet": {
+      "name": "Yönetici özet",
+      "description": "KPI · satış · nakit · risk"
+    },
+    "app-donem-ozet": {
+      "name": "Dönem paneli",
+      "description": "Mizan · bilanço · gelir · KDV · muavin · kapanış"
+    },
+    "app-cari-risk": {
+      "name": "Cari risk / yaşlandırma",
+      "description": "Yaşlandırma · risk aşımı · borç/alacak · açık alacak"
+    },
+    "app-nakit": {
+      "name": "Nakit (kasa + banka)",
+      "description": "Pozisyon · kasa · banka · çek"
+    },
+    "app-stok-maliyet": {
+      "name": "Stok & maliyet",
+      "description": "Envanter · maliyet · kârlılık · ambar değeri"
+    },
+    "app-plasiyer": {
+      "name": "Plasiyer / saha performans",
+      "description": "Plasiyer · bölge · hedef · ürün satış"
+    },
+    "app-uretim": {
+      "name": "Üretim",
+      "description": "Emir · fire / WIP"
+    },
+    "app-tahsilat-raporu": {
+      "name": "TAHSİLAT RAPORU",
+      "description": "Müşteri · plasiyer · günlük tahsilat · IQD/USD"
+    },
+    "app-siparis": {
+      "name": "Sipariş",
+      "description": "Açık sipariş · sevk · fatura bağlantısı"
+    }
+  },
+  "mindSheets": {
+    "app-yonetici-ozet": {
+      "name": "Yönetici özet"
+    },
+    "sheet-yon-kpi": {
+      "name": "Yönetici KPI",
+      "subtitle": "Ciro · kâr · alacak · cari"
+    },
+    "sheet-karlilik-kpi": {
+      "name": "Dönem kârlılık KPI",
+      "subtitle": "Net ciro / maliyet / brüt kâr"
+    },
+    "sheet-aylik-satis": {
+      "name": "Aylık satış trendi",
+      "subtitle": "Ay bazında net ciro"
+    },
+    "sheet-donem-karsilastir": {
+      "name": "Dönem karşılaştırma",
+      "subtitle": "Aylık satış / fatura"
+    },
+    "sheet-top-cari": {
+      "name": "Top cari satış",
+      "subtitle": "En yüksek ciro cariler"
+    },
+    "sheet-acik-alacak": {
+      "name": "Açık alacak",
+      "subtitle": "Borç bakiyeli cariler"
+    },
+    "sheet-nakit-ozet": {
+      "name": "Nakit pozisyon",
+      "subtitle": "Kasa + banka"
+    },
+    "sheet-risk-ozet": {
+      "name": "Cari risk aşımı",
+      "subtitle": "Limit / aşım"
+    },
+    "app-donem-ozet": {
+      "name": "Dönem paneli"
+    },
+    "sheet-finans-ozet": {
+      "name": "Özet",
+      "subtitle": "KPI · mizan bakiyeleri"
+    },
+    "sheet-mizan": {
+      "name": "Mizan",
+      "subtitle": "Hesap bakiyeleri"
+    },
+    "sheet-bilanco": {
+      "name": "Bilanço",
+      "subtitle": "1–5 sınıf özeti"
+    },
+    "sheet-gelir": {
+      "name": "Gelir tablosu",
+      "subtitle": "6–7 sınıf gelir/gider"
+    },
+    "sheet-hesap-bakiye": {
+      "name": "Hesap bakiyeleri",
+      "subtitle": "Hesap planı + dönem"
+    },
+    "sheet-kdv-ozet": {
+      "name": "KDV özeti",
+      "subtitle": "Satış / alış / iade matrah"
+    },
+    "sheet-kdv-hesap": {
+      "name": "KDV hesapları (191/391)",
+      "subtitle": "İndirilecek / hesaplanan"
+    },
+    "sheet-kdv-satir": {
+      "name": "KDV satır detay",
+      "subtitle": "Cari · stok · matrah"
+    },
+    "sheet-kdv-aylik": {
+      "name": "KDV aylık trend",
+      "subtitle": "Ay × oran × işlem"
+    },
+    "sheet-kdv-kontrol": {
+      "name": "KDV beyanname kontrol",
+      "subtitle": "STLINE vs 191/391"
+    },
+    "sheet-muavin": {
+      "name": "Muavin özet",
+      "subtitle": "Yoğun hesaplar"
+    },
+    "sheet-muavin-detay": {
+      "name": "Muavin detay",
+      "subtitle": "Hesap hareket satırları"
+    },
+    "sheet-masraf-merkezi": {
+      "name": "Masraf merkezi / proje",
+      "subtitle": "Net tutar · maliyet özet"
+    },
+    "sheet-donem-kapanis": {
+      "name": "Dönem kapanış kontrol",
+      "subtitle": "Mizan · cari 120/320 · nakit"
+    },
+    "sheet-sabit-kiymet": {
+      "name": "Sabit kıymet (25x)",
+      "subtitle": "EMUHACC 25x bakiye özeti"
+    },
+    "sheet-cek-vade": {
+      "name": "Çek/senet vade"
+    },
+    "sheet-likidite": {
+      "name": "Likidite oranları",
+      "subtitle": "Bilanço türev"
+    },
+    "sheet-karlilik-oran": {
+      "name": "Karlılık oranları",
+      "subtitle": "Gelir tablosu türev"
+    },
+    "app-cari-risk": {
+      "name": "Cari risk / yaşlandırma"
+    },
+    "sheet-aging-report": {
+      "name": "AGING REPORT",
+      "subtitle": "Gün dilimleri · Branch · Salesman"
+    },
+    "sheet-risk-asim": {
+      "name": "Cari risk aşımı",
+      "subtitle": "Limit · kalan · aşım"
+    },
+    "sheet-risk-analiz": {
+      "name": "Cari risk analizi",
+      "subtitle": "RISKLIMIT kullanım"
+    },
+    "sheet-yaslandirma": {
+      "name": "Cari yaşlandırma",
+      "subtitle": "0-30 / 31-60 / 61-90 / 90+"
+    },
+    "sheet-borc-alacak": {
+      "name": "Borç alacak (bölgeli)",
+      "subtitle": "Bakiye · son tahsilat"
+    },
+    "sheet-cari-bakiye": {
+      "name": "Cari bakiyeler",
+      "subtitle": "Tüm cari bakiye listesi"
+    },
+    "sheet-vade-plani": {
+      "name": "Vade planı",
+      "subtitle": "Dilimler · kalan tutar"
+    },
+    "sheet-dovizli-cari-ekstre": {
+      "name": "Dövizli cari ekstre",
+      "subtitle": "CLFLINE · kur · CURCODE"
+    },
+    "app-nakit": {
+      "name": "Nakit (kasa + banka)"
+    },
+    "sheet-nakit-pozisyon": {
+      "name": "Nakit pozisyon",
+      "subtitle": "Kasa + banka konsolide"
+    },
+    "sheet-kasa-ozet": {
+      "name": "Kasa özet",
+      "subtitle": "KPI + kasa kartları"
+    },
+    "sheet-kasa-analiz": {
+      "name": "Kasa genel durum",
+      "subtitle": "Borç · Alacak · Bakiye"
+    },
+    "sheet-kasa-zaman": {
+      "name": "Kasa zaman analizi",
+      "subtitle": "Aylık / çeyrek / hafta"
+    },
+    "sheet-kasa-iki-tarih": {
+      "name": "Kasa iki tarih arası",
+      "subtitle": "Dönem başı / içi / sonu"
+    },
+    "sheet-kasa-bakiye": {
+      "name": "Kasa bakiyeleri"
+    },
+    "sheet-kasa-ekstre": {
+      "name": "Kasa ekstresi"
+    },
+    "sheet-banka-bakiye": {
+      "name": "Banka bakiyeleri"
+    },
+    "sheet-banka-durum": {
+      "name": "Banka durum"
+    },
+    "sheet-banka-hareket": {
+      "name": "Banka hareketleri"
+    },
+    "sheet-banka-mutabakat": {
+      "name": "Banka mutabakat",
+      "subtitle": "Borç · alacak · net · fiş"
+    },
+    "sheet-cek-portfoy-detay": {
+      "name": "Çek/senet portföy detay",
+      "subtitle": "Satır · cari · vade günü"
+    },
+    "app-stok-maliyet": {
+      "name": "Stok & maliyet"
+    },
+    "sheet-inv": {
+      "name": "Inventory report",
+      "subtitle": "LOCATION × ton · ambar · ürün"
+    },
+    "sheet-stok-maliyet": {
+      "name": "Stok maliyet özeti",
+      "subtitle": "Grup bazında stok değeri"
+    },
+    "sheet-stok-deger": {
+      "name": "Ambar stok değeri",
+      "subtitle": "Ambar bazında değer"
+    },
+    "sheet-stok-aylik": {
+      "name": "Stok değer aylık",
+      "subtitle": "Stok değer + satış miktarı"
+    },
+    "sheet-satis-karlilik": {
+      "name": "Satış detay kârlılık",
+      "subtitle": "Maliyet · kâr · oran"
+    },
+    "sheet-stok-grup": {
+      "name": "Stok grup satış",
+      "subtitle": "Grup net ciro"
+    },
+    "sheet-seri-lot": {
+      "name": "Seri / lot stok",
+      "subtitle": "Lot/seri · miktar · ambar"
+    },
+    "sheet-konsinye": {
+      "name": "Konsinye / emanet",
+      "subtitle": "TRCODE 12/13 · cari · stok"
+    },
+    "sheet-iskonto-sapma": {
+      "name": "İskonto sapması",
+      "subtitle": "Liste fiyat vs net · DISTDISC"
+    },
+    "sheet-sayim-transfer": {
+      "name": "Sayım / transfer fark",
+      "subtitle": "TRCODE 25 · 50/51 · ambar"
+    },
+    "app-plasiyer": {
+      "name": "Plasiyer / saha performans"
+    },
+    "sheet-pl-performans": {
+      "name": "Plasiyer performans",
+      "subtitle": "Nokta · ürün · brüt kâr"
+    },
+    "sheet-pl-hedef": {
+      "name": "Plasiyer hedef analizi",
+      "subtitle": "Gerçek / hedef başarı %"
+    },
+    "sheet-pl-urun": {
+      "name": "Plasiyer ürün satış",
+      "subtitle": "Ürün × plasiyer × bölge"
+    },
+    "sheet-satis-elemani": {
+      "name": "Satış elemanı özet",
+      "subtitle": "Yönetici plasiyer ciro"
+    },
+    "sheet-bolgesel": {
+      "name": "Bölgesel satış",
+      "subtitle": "Ürün × bölge net ciro"
+    },
+    "sheet-musteri-aylik": {
+      "name": "Müşteri aylık satış"
+    },
+    "sheet-iade-analiz": {
+      "name": "Satış iade analizi",
+      "subtitle": "Cari · stok · plasiyer · ay"
+    },
+    "app-uretim": {
+      "name": "Üretim"
+    },
+    "sheet-uretim-fire": {
+      "name": "Üretim fire / WIP",
+      "subtitle": "Plan · gerçekleşen · fire"
+    },
+    "sheet-uretim-emir": {
+      "name": "Üretim emirleri",
+      "subtitle": "Emir listesi"
+    },
+    "app-tahsilat-raporu": {
+      "name": "TAHSİLAT RAPORU"
+    },
+    "sheet-tahsilat-raporu": {
+      "name": "TAHSİLAT RAPORU",
+      "subtitle": "Müşteri · plasiyer · günlük · filtreler"
+    },
+    "sheet-tahsilat-liste": {
+      "name": "Tahsilat listesi",
+      "subtitle": "CLFLINE satır listesi"
+    },
+    "sheet-odeme-listesi": {
+      "name": "Ödeme listesi",
+      "subtitle": "Nakit ödeme · gönderilen havale"
+    },
+    "app-siparis": {
+      "name": "Sipariş"
+    },
+    "sheet-acik-siparis": {
+      "name": "Açık sipariş durum",
+      "subtitle": "Kalan > 0 · STATUS açık"
+    },
+    "sheet-siparis-sevk-fatura": {
+      "name": "Sipariş sevk / fatura",
+      "subtitle": "ORFLINE → irsaliye / fatura"
+    }
+  },
+  "fields": {
+    "PLASIYER": "Plasiyer",
+    "PLASIYER_KODU": "Plasiyer kodu",
+    "SATIS_ELEMANI": "Satış elemanı",
+    "SATIS_ELEMANI_KODU": "Satış elemanı kodu",
+    "STOK_KODU": "Stok kodu",
+    "STOK_ADI": "Stok adı",
+    "MALZEME_ADI": "Malzeme",
+    "CARI_KODU": "Cari kodu",
+    "CARI_ADI": "Cari adı",
+    "BOLGE": "Bölge",
+    "MARKA": "Marka",
+    "AMBAR_ADI": "Ambar",
+    "NET_CIRO": "Net ciro",
+    "NET_MIKTAR": "Net miktar",
+    "BRUT_KAR": "Brüt kâr",
+    "FARKLI_NOKTA": "Farklı nokta",
+    "FARKLI_URUN": "Farklı ürün",
+    "TUTAR_HEDEFI": "Tutar hedefi",
+    "GERCEK_MIKTAR": "Gerçek miktar",
+    "GERCEK_TUTAR": "Gerçek tutar",
+    "GERCEK_INDIRIM": "Gerçek indirim",
+    "GERCEK_MASRAF": "Gerçek masraf",
+    "BASARI_ORANI": "Başarı oranı",
+    "KASA_ADI": "Kasa adı",
+    "KASA_KODU": "Kasa kodu",
+    "HAREKET_TURU": "Hareket türü",
+    "ISLEM_TURU": "İşlem türü",
+    "BORC": "Borç",
+    "ALACAK": "Alacak",
+    "BAKIYE": "Bakiye",
+    "HESAP_KODU": "Hesap kodu",
+    "HESAP_ADI": "Hesap adı",
+    "SATIR_SAYISI": "Satır sayısı",
+    "TARIH": "Tarih",
+    "YIL": "Yıl",
+    "AY": "Ay",
+    "AY_ADI": "Ay",
+    "AY_YIL": "Ay / yıl",
+    "CEYREK": "Çeyrek",
+    "CEYREK_ETIKET": "Çeyrek",
+    "HAFTA": "Hafta",
+    "DOVIZ": "Döviz",
+    "DONEM_BASI_BAKIYE": "Dönem başı",
+    "DONEM_ICI_BORC": "Dönem içi borç",
+    "DONEM_ICI_ALACAK": "Dönem içi alacak",
+    "DONEM_ICI_BAKIYE": "Dönem içi bakiye",
+    "DONEM_SONU_BAKIYE": "Dönem sonu",
+    "TOPLAM_SATIS": "Toplam satış",
+    "KAR": "Kâr",
+    "KAR_ORANI": "Kâr oranı",
+    "CIKIS_MIKTARI": "Çıkış miktarı",
+    "CIKIS_MALIYETI": "Çıkış maliyeti",
+    "CIKIS_MAL_TUTARI": "Çıkış tutarı",
+    "BIRIM_FIYAT": "Birim fiyat",
+    "ACIKLAMA": "Açıklama",
+    "CARI": "Cari",
+    "BRANCH": "Şube",
+    "SALESMAN": "Plasiyer",
+    "CUSTOMER": "Müşteri",
+    "CUSTOMER_CODE": "Müşteri kodu",
+    "CREDIT_LIMIT": "Kredi limiti",
+    "TOTAL_BALANCE": "Toplam bakiye",
+    "TOPLAM_BORC": "Toplam borç",
+    "TOPLAM_ALACAK": "Toplam alacak",
+    "SON_HAREKET_TARIH": "Son hareket tarihi",
+    "SON_HAREKET_TARIHI": "Son hareket tarihi",
+    "NET_ETKI": "Net etki",
+    "COUNT": "Adet",
+    "KAR_MARJI": "Kâr marjı",
+    "SATIS_FATURA": "Satış faturası",
+    "AKTIF_CARI": "Aktif cari",
+    "ACIK_ALACAK": "Açık alacak",
+    "BORCLU_CARI": "Borçlu cari",
+    "STOK_DEGERI": "Stok değeri",
+    "STOK_KALEM": "Stok kalem",
+    "GUN": "Gün",
+    "FATURA": "Fatura",
+    "SIRA": "Sıra",
+    "PAY": "Pay",
+    "KUMULE_PAY": "Kümülatif pay",
+    "SEGMENT": "Segment",
+    "CARI_ADET": "Cari adet",
+    "GUN_GECIKME": "Gün gecikme",
+    "RISK_KOVA": "Risk kovası",
+    "RISK_SKOR": "Risk skoru",
+    "MATRIS": "Matris",
+    "ORT_FATURA": "Ort. fatura",
+    "ELDEKI_MIKTAR": "Eldeki miktar",
+    "DURUM": "Durum",
+    "NET_SATIS": "Net satış",
+    "TAHSILAT": "Tahsilat",
+    "NAKIT_ACIGI": "Nakit açığı",
+    "TAHSILAT_ORANI": "Tahsilat oranı",
+    "HAFTA_GUNU": "Hafta günü",
+    "HAFTA_GUN_NO": "Gün no",
+    "CIRO_PAYI": "Ciro payı",
+    "URUN_ADET": "Ürün adet",
+    "DONEM_YARI": "Dönem yarısı",
+    "SEHIR": "Şehir",
+    "NOKTA": "Nokta",
+    "CIRO_PER_NOKTA": "Ciro / nokta",
+    "KOVA": "Kova",
+    "FATURA_ADET": "Fatura adet",
+    "TOPLAM_CIRO": "Toplam ciro",
+    "ORT_TUTAR": "Ort. tutar",
+    "MIN_TUTAR": "Min tutar",
+    "MAX_TUTAR": "Max tutar",
+    "ILK_YARI_CIRO": "İlk yarı ciro",
+    "ONCEKI_AY_CIRO": "Önceki ay ciro",
+    "BUYUME_ORANI": "Büyüme oranı",
+    "SAGLIK_SKORU": "Sağlık skoru",
+    "SKOR_KAR": "Skor kâr",
+    "SKOR_TAHSILAT": "Skor tahsilat",
+    "SKOR_YOGUNLUK": "Skor yoğunluk",
+    "SKOR_RISK": "Skor risk",
+    "SEVIYE": "Seviye"
+  }
+}

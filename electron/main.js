@@ -309,7 +309,7 @@ function createMenu() {
               type: 'info',
               title: 'EXFIN Insight',
               message: 'EXFIN Insight Enterprise BI Platform',
-              detail: `Versiyon: ${app.getVersion()}\nElectron: ${process.versions.electron}\nChrome: ${process.versions.chrome}\nNode.js: ${process.versions.node}\n\nApache Superset tabanlı kurumsal ERP AI BI platformu.\nLOGO ERP & NEBIM V3 için 190+ rapor.\n\n© 2024 EXFIN. Tüm hakları saklıdır.`,
+              detail: `Versiyon: ${app.getVersion()}\nElectron: ${process.versions.electron}\nChrome: ${process.versions.chrome}\nNode.js: ${process.versions.node}\n\nApache Superset tabanlı kurumsal ERP AI BI platformu.\nLOGO ERP için 190+ rapor.\n\n© 2024 EXFIN. Tüm hakları saklıdır.`,
               buttons: ['Tamam'],
             });
           },

@@ -179,7 +179,7 @@ useEffect(() => {
 ---
 
 ### **6. Reports Browser & Viewer** ❌ MISSING
-**Durum:** LOGO/NEBIM report data'ları var ama UI yok
+**Durum:** LOGO report data'ları var ama UI yok
 
 **Eksikler:**
 - [ ] Report browser component yok
@@ -529,7 +529,7 @@ NODE_ENV=production
 
 **Eksikler:**
 - [ ] Gerçek LOGO DB connection yok
-- [ ] Gerçek NEBIM DB connection yok
+- [ ] Gerçek LOGO DB connection yok
 - [ ] GitHub API servis entegrasyonu yok
 - [ ] Data caching strategy yok
 - [ ] Query result pagination yok
@@ -674,7 +674,7 @@ NODE_ENV=production
 
 ### **SPRINT 2 (2 Hafta) - Core Features**
 5. ✅ Report Browser & Viewer
-6. ✅ Real Data Flow (LOGO/NEBIM)
+6. ✅ Real Data Flow (LOGO)
 7. ✅ Auth Complete (Logout, Profile)
 8. ✅ Security Hardening
 
@@ -754,7 +754,7 @@ Proje şu kriterlere ulaştığında production-ready:
 - [x] ✅ Login/Signup çalışıyor
 - [ ] ❌ Logout çalışıyor
 - [ ] ❌ Gerçek DB'ye bağlanabiliyor
-- [ ] ❌ LOGO/NEBIM raporları çalışıyor
+- [ ] ❌ LOGO raporları çalışıyor
 - [ ] ❌ AI NL-to-SQL çalışıyor
 - [ ] ❌ Dashboard real-time refresh
 - [ ] ❌ Security audit passed

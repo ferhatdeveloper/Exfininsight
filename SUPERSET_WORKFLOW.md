@@ -57,7 +57,7 @@ Bu dokümantasyon, Apache Superset'in **resmi dashboard oluşturma workflow'unu*
 │ ┌──────────────┐  ┌──────────────┐  ┌──────────────┐      │
 │ │ 📊 Dataset 1 │  │ 🔮 Dataset 2 │  │ 📊 Dataset 3 │      │
 │ │ Physical     │  │ Virtual      │  │ Physical     │      │
-│ │ LOGO_ERP     │  │ LOGO_ERP     │  │ NEBIM_V3     │      │
+│ │ LOGO_ERP     │  │ LOGO_ERP     │  │ LOGO_ERP     │      │
 │ │ 6 cols       │  │ 4 cols       │  │ 8 cols       │      │
 │ │ 3 metrics    │  │ 2 metrics    │  │ 4 metrics    │      │
 │ │ 45 charts    │  │ 12 charts    │  │ 15 charts    │      │
@@ -495,7 +495,7 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom';
 
 ### 3. Dashboard Features
 - [ ] Filter sync across charts
-- [ ] Dashboard templates (LOGO/NEBIM pre-built)
+- [ ] Dashboard templates (LOGO pre-built)
 - [ ] Refresh intervals
 - [ ] Public sharing
 

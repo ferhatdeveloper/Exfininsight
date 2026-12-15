@@ -161,3 +161,37 @@
 .corp-page {
   background: #f8fafc;
 }
+
+/* —— DevEx / rapor ızgarası (Insight slate) —— */
+.corp-datagrid {
+  --corp-grid-header-bg: #f1f5f9;
+  --corp-grid-header-fg: #0f172a;
+  --corp-grid-header-border: #cbd5e1;
+  --corp-grid-row-even: #ffffff;
+  --corp-grid-row-odd: #f8fafc;
+  --corp-grid-row-hover: #e2e8f0;
+  --corp-grid-cell-border: #e2e8f0;
+  --corp-grid-footer-bg: #f1f5f9;
+  --corp-grid-footer-fg: #0f172a;
+  --corp-grid-footer-border: #94a3b8;
+}
+
+.corp-datagrid [data-grid-body] {
+  -webkit-overflow-scrolling: touch;
+}
+
+.corp-datagrid thead th {
+  letter-spacing: 0.01em;
+}
+
+.corp-datagrid tbody tr {
+  transition: background-color 0.12s ease;
+  /* Soft virtualization: ekran dışı satırları boyama maliyetini düşür */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 2rem;
+}
+
+.corp-datagrid td,
+.corp-datagrid th {
+  vertical-align: middle;
+}

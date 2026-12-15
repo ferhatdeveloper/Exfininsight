@@ -17,14 +17,16 @@ import {
 import { formatNumber } from '../../../utils/formatNumber';
 import { getAppDefaultCurrency } from '../../../services/postgres';
 
-/** Malzeme / Envanter Listesi ile aynı sayfa boyutu. */
+/** Rapor ızgarasında client-side sayfalama yok — tüm filtrelenmiş satırlar. */
 export const REPORT_GRID_PAGE_SIZE = 50;
 export const REPORT_GRID_PAGE_SIZE_OPTIONS = [10, 25, 50, 100, 200, 500, 1000];
+/** Sunucu TOP üst sınırı (uyarı eşiği). */
+export const REPORT_ROW_SOFT_CAP = 5000;
 
 /** Malzeme listesi ile aynı DevExDataGrid varsayılanları. */
 export const REPORT_GRID_DEFAULTS = {
   enableFiltering: true as const,
-  enablePagination: true as const,
+  enablePagination: false as const,
   enableColumnVisibility: true as const,
   showColumnVisibilityToolbar: true as const,
   enableExcelExport: true as const,
@@ -298,14 +300,20 @@ export function ReportColumnTable<T extends object>({
   const { isMobile } = useResponsive();
   const heightStyle = typeof height === 'number' ? `${height}px` : height;
 
-  /** Düzenleme pasif: sayfalama çubuğu yok · her zaman tüm satırlar */
+  /** Client-side sayfalama yok — filtreye göre tüm satırlar + dip toplam. */
   const showAllPageSize = Math.max(data.length, 1);
+  const hitSoftCap = data.length >= REPORT_ROW_SOFT_CAP;
 
   return (
     <div
       className={isMobile ? 'min-h-0 h-auto' : 'min-h-[280px]'}
       style={isMobile ? undefined : { height: heightStyle }}
     >
+      {hitSoftCap ? (
+        <div className="mb-1.5 rounded-sm border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900">
+          İlk {REPORT_ROW_SOFT_CAP.toLocaleString('tr-TR')} satır gösteriliyor. Daha dar filtre uygulayın.
+        </div>
+      ) : null}
       <DevExDataGrid<T>
         {...REPORT_GRID_DEFAULTS}
         data={data}
@@ -325,7 +333,7 @@ export function ReportColumnTable<T extends object>({
         enableColumnReorder={fieldsEditable}
         enableColumnVisibility={fieldsEditable}
         showColumnVisibilityToolbar={fieldsEditable}
-        enablePagination={fieldsEditable}
+        enablePagination={false}
         pageSize={showAllPageSize}
         groupFooterSumColumns={groupFooterSumColumns}
         onRefresh={onRefresh}

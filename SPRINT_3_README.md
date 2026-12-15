@@ -24,7 +24,7 @@ Müşterinin sunucusunda çalışan API servisine gerçek bağlantı.
 
 **Mimari:**
 ```
-EXFIN Insight → Customer API Service → LOGO/NEBIM Database
+EXFIN Insight → Customer API Service → LOGO Database
 ```
 
 **Özellikler:**
@@ -52,7 +52,7 @@ Doğal dilde yazılan soruları SQL'e çeviren yapay zeka servisi.
 
 **Özellikler:**
 - ✅ LOGO ERP schema bilgisi (5 core tablo)
-- ✅ NEBIM V3 schema bilgisi (3 core tablo)
+- ✅ LOGO ERP schema bilgisi (çekirdek tablolar)
 - ✅ Çoklu dil (TR/EN/AR/CKB)
 - ✅ SQL validation
 - ✅ Confidence scoring

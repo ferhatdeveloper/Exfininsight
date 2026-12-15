@@ -330,7 +330,7 @@ GET    /make-server-16fff41c/message-status/:id
 | **Caching** | 🟢 Tam | 🟢 Var | 🟢 Var | 🟢 Var | 🟡 Basit |
 | **Export** | 🟢 6 formats | 🟢 Var | 🟢 Var | 🟢 Var | 🟢 Var |
 | **Türkçe** | 🟢 Tam | 🔴 Yok | 🟡 Kısmi | 🔴 Yok | 🔴 Yok |
-| **LOGO/NEBIM** | 🟢 Özel | 🔴 Yok | 🔴 Yok | 🔴 Yok | 🔴 Yok |
+| **LOGO** | 🟢 Özel | 🔴 Yok | 🔴 Yok | 🔴 Yok | 🔴 Yok |
 
 **SONUÇ:** Enterprise-ready, production-grade BI platform! 🚀
 
@@ -459,7 +459,7 @@ VAPID_PRIVATE_KEY=your_vapid_private_key
 - **10,000+ satır kod** yazıldı
 - **6 cron job** yapılandırıldı
 - **4 dil** desteği (TR/EN/AR/KU)
-- **190+ LOGO/NEBIM rapor** hazır
+- **LOGO raporları** hazır
 
 ### Platform:
 🚀 **%100 Tamamlandı**

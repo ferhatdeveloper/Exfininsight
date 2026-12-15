@@ -56,7 +56,7 @@
 #### **7. Report Browser** ✅
 - ✅ `/src/app/components/reports/ReportBrowser.tsx`
 - ✅ LOGO 160+ reports browsing
-- ✅ NEBIM 30+ reports browsing
+- ✅ LOGO reports browsing
 - ✅ Category filtering
 - ✅ Search functionality
 - ✅ Responsive grid layout
@@ -119,7 +119,7 @@
 ### **Report Browser**
 ```typescript
 ✅ LOGO tab (160+ reports)
-✅ NEBIM tab (30+ reports)
+✅ LOGO reports tab
 ✅ Search bar
 ✅ Category filters
 ✅ Report cards with:
@@ -161,7 +161,7 @@
 
 ### **Öncelik Sıra:**
 1. **Report Viewer** - Report execution & results display
-2. **Real Data Flow** - Connect to real LOGO/NEBIM
+2. **Real Data Flow** - Connect to real LOGO
 3. **AI NL-to-SQL** - OpenAI integration
 4. **Dashboard Real-time** - Auto-refresh
 5. **Settings Page** - Persistent preferences
@@ -201,7 +201,7 @@
 ✅ User can logout
 ✅ User can add/delete connections
 ✅ User can test connections
-✅ User can browse 190+ reports
+✅ User can browse LOGO reports
 ✅ User can change language
 ✅ User can access profile
 ✅ Responsive on mobile

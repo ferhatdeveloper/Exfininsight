@@ -7,7 +7,7 @@ from typing import Any, Optional
 
 import httpx
 
-from app.cache import TtlCache
+from app.cache import build_query_cache
 from app.config import Settings, get_settings
 from app.rate_limit import ConcurrentLimiter
 
@@ -24,7 +24,10 @@ class LogoRestClient:
     def __init__(self, settings: Optional[Settings] = None) -> None:
         self.settings = settings or get_settings()
         self.limiter = ConcurrentLimiter(self.settings.max_concurrent_logo_calls)
-        self.cache = TtlCache(self.settings.query_cache_ttl_sec)
+        self.cache = build_query_cache(
+            self.settings.query_cache_ttl_sec,
+            getattr(self.settings, "redis_url", "") or "",
+        )
         self._http: Optional[httpx.AsyncClient] = None
 
     @property

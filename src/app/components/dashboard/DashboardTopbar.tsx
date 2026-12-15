@@ -2,16 +2,12 @@ import React, { useState } from 'react';
 import { useI18n } from '@/i18n';
 import { 
   LayoutDashboard, 
-  FileText, 
   Database, 
-  MessageSquare, 
   User,
   LogOut,
-  ChevronDown,
   RefreshCw,
   Settings,
   Bell,
-  Check,
   Home,
   FileBarChart,
   Clock,
@@ -32,7 +28,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/app/components/ui/select';
-import { Avatar, AvatarFallback } from '@/app/components/ui/avatar';
 import { Badge } from '@/app/components/ui/badge';
 import { toast } from 'sonner';
 import { SettingsPanel } from '@/app/components/settings/SettingsPanel';
@@ -61,16 +56,16 @@ export function DashboardTopbar({
   const [unreadNotifications, setUnreadNotifications] = useState(3);
   
   const formatTimeAgo = (date: Date | null): string => {
-    if (!date) return 'Henüz yenilenmedi';
+    if (!date) return t('common.notYetRefreshed');
     
     const seconds = Math.floor((new Date().getTime() - date.getTime()) / 1000);
-    if (seconds < 60) return `${seconds}s önce`;
+    if (seconds < 60) return t('common.secondsAgo', { count: seconds });
     
     const minutes = Math.floor(seconds / 60);
-    if (minutes < 60) return `${minutes}dk önce`;
+    if (minutes < 60) return t('common.minutesAgo', { count: minutes });
     
     const hours = Math.floor(minutes / 60);
-    return `${hours}sa önce`;
+    return t('common.hoursAgo', { count: hours });
   };
 
   const handleLogout = () => {
@@ -95,11 +90,11 @@ export function DashboardTopbar({
             <nav className="hidden md:flex items-center gap-1">
               <Button variant="ghost" size="sm" className="text-white/90 hover:text-white hover:bg-white/10">
                 <Home className="w-4 h-4 mr-2" />
-                Ana Sayfa
+                {t('nav.home')}
               </Button>
               <Button variant="ghost" size="sm" className="text-white/90 hover:text-white hover:bg-white/10">
                 <LayoutDashboard className="w-4 h-4 mr-2" />
-                Dashboard'lar
+                {t('nav.dashboards')}
               </Button>
               {/* CRITICAL BUTTON: Data Source Management */}
               <Button
@@ -109,7 +104,7 @@ export function DashboardTopbar({
                 className="text-white/90 hover:text-white hover:bg-white/10 border border-white/20"
               >
                 <Database className="w-4 h-4 mr-2" />
-                ERP / Data Sources
+                {t('nav.erpDataSources')}
               </Button>
             </nav>
           </div>
@@ -121,12 +116,14 @@ export function DashboardTopbar({
                 <Button 
                   variant="ghost" 
                   size="sm" 
-                  className="text-white/90 hover:text-white hover:bg-white/10"
+                  className="text-white/90 hover:text-white hover:bg-white/10 h-8 w-8 md:w-auto p-0 md:px-3"
                   onClick={onRefresh}
                   disabled={isRefreshing}
+                  aria-label={t('common.refresh')}
+                  title={t('common.refresh')}
                 >
-                  <RefreshCw className={`w-4 h-4 mr-2 ${isRefreshing ? 'animate-spin' : ''}`} />
-                  Yenile
+                  <RefreshCw className={`w-4 h-4 md:mr-2 ${isRefreshing ? 'animate-spin' : ''}`} />
+                  <span className="hidden md:inline">{t('common.refresh')}</span>
                 </Button>
                 
                 {lastRefresh && (
@@ -145,12 +142,12 @@ export function DashboardTopbar({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="0">Kapalı</SelectItem>
-                      <SelectItem value="10">10 saniye</SelectItem>
-                      <SelectItem value="30">30 saniye</SelectItem>
-                      <SelectItem value="60">1 dakika</SelectItem>
-                      <SelectItem value="300">5 dakika</SelectItem>
-                      <SelectItem value="600">10 dakika</SelectItem>
+                      <SelectItem value="0">{t('common.off')}</SelectItem>
+                      <SelectItem value="10">{t('common.secondsCount', { count: 10 })}</SelectItem>
+                      <SelectItem value="30">{t('common.secondsCount', { count: 30 })}</SelectItem>
+                      <SelectItem value="60">{t('common.minutesCount', { count: 1 })}</SelectItem>
+                      <SelectItem value="300">{t('common.minutesCount', { count: 5 })}</SelectItem>
+                      <SelectItem value="600">{t('common.minutesCount', { count: 10 })}</SelectItem>
                     </SelectContent>
                   </Select>
                 )}
@@ -186,16 +183,16 @@ export function DashboardTopbar({
               </DropdownMenuTrigger>
               <DropdownMenuContent className="w-56">
                 <DropdownMenuLabel className="font-normal">
-                  Profil Ayarları
+                  {t('settings.profileSettings')}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem>
                   <User className="mr-2 h-4 w-4" />
-                  <span>Profilim</span>
+                  <span>{t('nav.myProfile')}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem>
                   <LogOut className="mr-2 h-4 w-4" />
-                  <span onClick={handleLogout}>Çıkış Yap</span>
+                  <span onClick={handleLogout}>{t('auth.logout')}</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

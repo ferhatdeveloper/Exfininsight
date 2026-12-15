@@ -1,0 +1,366 @@
+using System.Drawing;
+using System.Windows.Forms;
+
+namespace ExfinApi.Setup;
+
+/// <summary>
+/// Kurulum sonrası giriş (RetailEX benzeri):
+/// 1) Logo kullanıcı + şifre
+/// 2) Erişilebilir firma/şube seçimi (multi-API)
+/// 3) Seçilen API'ye JWT oturumu
+/// </summary>
+public sealed class LoginForm : Form
+{
+    private readonly TextBox _username = new();
+    private readonly TextBox _password = new();
+    private readonly TextBox _apiPort = new();
+    private readonly ListBox _firms = new();
+    private readonly Label _status = new();
+    private readonly Label _hint = new();
+    private readonly Panel _stepCredentials = new();
+    private readonly Panel _stepFirms = new();
+    private readonly Button _btnPrimary = new();
+    private readonly Button _btnBack = new();
+
+    private string _pendingUser = "";
+    private string _pendingPass = "";
+    private string _hubBaseUrl = "";
+    private LogoIdentifyResult? _identify;
+
+    public LoginForm()
+    {
+        Text = "EXFIN Insight — Giris";
+        Size = new Size(520, 480);
+        MinimumSize = new Size(480, 440);
+        StartPosition = FormStartPosition.CenterScreen;
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = false;
+        UiTheme.ApplyForm(this);
+
+        var header = new Panel { Dock = DockStyle.Top, Height = 72 };
+        UiTheme.StylePanel(header);
+        var title = new Label
+        {
+            Text = "Kullanici girisi",
+            Font = new Font("Segoe UI Semibold", 13F, FontStyle.Bold),
+            AutoSize = true,
+            Location = new Point(20, 12),
+        };
+        UiTheme.StyleLabel(title);
+        _hint.AutoSize = false;
+        _hint.Size = new Size(460, 28);
+        _hint.Location = new Point(20, 40);
+        UiTheme.StyleLabel(_hint, muted: true);
+        header.Controls.Add(title);
+        header.Controls.Add(_hint);
+
+        var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(20) };
+
+        // --- Adım 1: kimlik ---
+        _stepCredentials.Dock = DockStyle.Fill;
+        var y = 8;
+        y = AddField(_stepCredentials, "Logo kullanici", _username, y);
+        y = AddField(_stepCredentials, "Sifre", _password, y, password: true);
+        y = AddField(_stepCredentials, "Hub API port", _apiPort, y);
+        var credNote = new Label
+        {
+            Text = "Once kullanici bilgileri; sonra erisebildiginiz firma/sube listesi gelir.",
+            Location = new Point(0, y + 4),
+            Size = new Size(440, 36),
+        };
+        UiTheme.StyleLabel(credNote, muted: true);
+        _stepCredentials.Controls.Add(credNote);
+
+        // --- Adım 2: firma seç ---
+        _stepFirms.Dock = DockStyle.Fill;
+        _stepFirms.Visible = false;
+        var firmLbl = new Label
+        {
+            Text = "Firma / sube secin (her biri ayri API olabilir)",
+            Location = new Point(0, 4),
+            Size = new Size(440, 22),
+        };
+        UiTheme.StyleLabel(firmLbl, muted: true);
+        _firms.Location = new Point(0, 30);
+        _firms.Size = new Size(440, 220);
+        _firms.IntegralHeight = false;
+        UiTheme.StyleListBox(_firms);
+        _stepFirms.Controls.Add(firmLbl);
+        _stepFirms.Controls.Add(_firms);
+
+        _status.Location = new Point(20, 0);
+        _status.Size = new Size(400, 28);
+        _status.Dock = DockStyle.Bottom;
+        UiTheme.StyleLabel(_status, muted: true);
+
+        body.Controls.Add(_stepCredentials);
+        body.Controls.Add(_stepFirms);
+        body.Controls.Add(_status);
+
+        var footer = new Panel { Dock = DockStyle.Bottom, Height = 64 };
+        UiTheme.StylePanel(footer);
+
+        _btnPrimary.Text = "Devam";
+        _btnPrimary.Width = 120;
+        _btnPrimary.Location = new Point(360, 14);
+        UiTheme.StylePrimaryButton(_btnPrimary);
+        _btnPrimary.Click += async (_, _) => await OnPrimaryAsync();
+
+        _btnBack.Text = "Geri";
+        _btnBack.Width = 90;
+        _btnBack.Location = new Point(260, 14);
+        _btnBack.Visible = false;
+        UiTheme.StyleSecondaryButton(_btnBack);
+        _btnBack.Click += (_, _) => ShowCredentialsStep();
+
+        var btnSetup = new Button { Text = "Kurulumu ac", Width = 110, Location = new Point(20, 14) };
+        UiTheme.StyleSecondaryButton(btnSetup);
+        btnSetup.Click += (_, _) =>
+        {
+            Hide();
+            using var setup = new MainForm(forceSetup: true);
+            setup.ShowDialog(this);
+            ReloadHints();
+            Show();
+        };
+
+        footer.Controls.Add(btnSetup);
+        footer.Controls.Add(_btnBack);
+        footer.Controls.Add(_btnPrimary);
+
+        Controls.Add(body);
+        Controls.Add(footer);
+        Controls.Add(header);
+
+        _apiPort.Text = "8000";
+        ReloadHints();
+        AcceptButton = _btnPrimary;
+    }
+
+    private void ReloadHints()
+    {
+        var profile = FirmRegistry.LoadProfile();
+        if (profile is not null)
+        {
+            _hint.Text = string.IsNullOrWhiteSpace(profile.FirmName)
+                ? $"Yerel kayit: {profile.FirmCode} — giris sonrasi firma secilir"
+                : $"{profile.FirmName} — giris sonrasi firma/sube secilir";
+        }
+        else
+        {
+            _hint.Text = "Once kurulum tamamlanmali (firma + merkez DB).";
+        }
+
+        var envPort = TryReadApiPortFromEnv();
+        if (envPort is not null)
+            _apiPort.Text = envPort;
+    }
+
+    private void ShowCredentialsStep()
+    {
+        _stepFirms.Visible = false;
+        _stepCredentials.Visible = true;
+        _btnBack.Visible = false;
+        _btnPrimary.Text = "Devam";
+        _status.Text = "";
+        _firms.Items.Clear();
+        _identify = null;
+    }
+
+    private void ShowFirmsStep(LogoIdentifyResult result)
+    {
+        _identify = result;
+        _stepCredentials.Visible = false;
+        _stepFirms.Visible = true;
+        _btnBack.Visible = true;
+        _btnPrimary.Text = "Baglan";
+        _firms.Items.Clear();
+        var defaultIdx = 0;
+        for (var i = 0; i < result.Firms.Count; i++)
+        {
+            var f = result.Firms[i];
+            _firms.Items.Add(f);
+            if (f.IsDefault) defaultIdx = i;
+        }
+        if (_firms.Items.Count > 0)
+            _firms.SelectedIndex = defaultIdx;
+        _hint.Text = $"{result.DisplayName ?? result.Username} — {result.Firms.Count} firma/sube";
+        _status.Text = "Firma secip Baglan'a basin.";
+    }
+
+    private async Task OnPrimaryAsync()
+    {
+        if (_stepFirms.Visible)
+            await DoSelectFirmAsync().ConfigureAwait(true);
+        else
+            await DoIdentifyAsync().ConfigureAwait(true);
+    }
+
+    private async Task DoIdentifyAsync()
+    {
+        var user = _username.Text.Trim();
+        var pass = _password.Text;
+        if (string.IsNullOrEmpty(user) || string.IsNullOrEmpty(pass))
+        {
+            MessageBox.Show("Logo kullanici ve sifre gerekli.", "Eksik",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        if (!int.TryParse(_apiPort.Text.Trim(), out var port)) port = 8000;
+        _hubBaseUrl = ApiClient.LocalBaseUrl(port);
+
+        _status.Text = "API kontrol ediliyor...";
+        UseWaitCursor = true;
+        try
+        {
+            var (ok, healthMsg) = await ApiClient.HealthAtAsync(_hubBaseUrl).ConfigureAwait(true);
+            if (!ok)
+            {
+                _status.Text = healthMsg;
+                MessageBox.Show(
+                    healthMsg + "\n\nServisin calistigindan emin olun (LocalSystem ExfinApi).",
+                    "API yok",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
+            _status.Text = "Kimlik dogrulaniyor...";
+            var result = await ApiClient.LogoIdentifyAsync(_hubBaseUrl, user, pass).ConfigureAwait(true);
+            if (!result.Success || result.Firms.Count == 0)
+            {
+                _status.Text = result.Error ?? "Giris basarisiz";
+                MessageBox.Show(result.Error ?? "Giris basarisiz", "Giris",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            _pendingUser = user;
+            _pendingPass = pass;
+
+            // Tek firma ise doğrudan bağlan
+            if (result.Firms.Count == 1)
+            {
+                _identify = result;
+                _firms.Items.Clear();
+                _firms.Items.Add(result.Firms[0]);
+                _firms.SelectedIndex = 0;
+                await DoSelectFirmAsync().ConfigureAwait(true);
+                return;
+            }
+
+            ShowFirmsStep(result);
+        }
+        finally
+        {
+            UseWaitCursor = false;
+        }
+    }
+
+    private async Task DoSelectFirmAsync()
+    {
+        if (_firms.SelectedItem is not FirmChoice firm)
+        {
+            MessageBox.Show("Lutfen bir firma/sube secin.", "Secim",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        var hubPort = int.TryParse(_apiPort.Text.Trim(), out var p) ? p : 8000;
+        var targetBase = ApiClient.NormalizeBaseUrl(firm.ApiBaseUrl, hubPort);
+
+        _status.Text = $"Baglaniyor: {firm.FirmCode}...";
+        UseWaitCursor = true;
+        try
+        {
+            var (ok, healthMsg) = await ApiClient.HealthAtAsync(targetBase).ConfigureAwait(true);
+            if (!ok)
+            {
+                _status.Text = healthMsg;
+                MessageBox.Show(
+                    $"Secilen API yanit vermiyor:\n{targetBase}\n\n{healthMsg}",
+                    "API yok",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
+            var result = await ApiClient.LogoLoginAtAsync(
+                    targetBase,
+                    firm.FirmCode,
+                    _pendingUser,
+                    _pendingPass,
+                    firm.FirmNo,
+                    firm.Period)
+                .ConfigureAwait(true);
+
+            if (!result.Success || string.IsNullOrWhiteSpace(result.AccessToken))
+            {
+                _status.Text = result.Error ?? "Baglanti basarisiz";
+                MessageBox.Show(result.Error ?? "Baglanti basarisiz", "Giris",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            FirmRegistry.SaveSession(new UserSession
+            {
+                AccessToken = result.AccessToken!,
+                FirmCode = result.FirmCode ?? firm.FirmCode,
+                Username = result.Username ?? _pendingUser,
+                DisplayName = result.DisplayName ?? _pendingUser,
+                ApiBaseUrl = result.ApiBaseUrl ?? targetBase,
+                LoggedInAt = DateTimeOffset.UtcNow,
+            });
+
+            var method = string.IsNullOrWhiteSpace(result.AuthMethod) ? "" : $" ({result.AuthMethod})";
+            _status.Text = $"Oturum acildi{method}";
+            MessageBox.Show(
+                $"Giris basarili.\n\nFirma: {result.FirmName ?? result.FirmCode}\n" +
+                $"API: {result.ApiBaseUrl ?? targetBase}\n" +
+                $"Kullanici: {result.DisplayName}\n\n" +
+                "JWT yerel oturuma kaydedildi.",
+                "Oturum",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+        }
+        finally
+        {
+            UseWaitCursor = false;
+        }
+    }
+
+    private static string? TryReadApiPortFromEnv()
+    {
+        try
+        {
+            var envPath = Path.Combine(ServiceHelper.InstallDir, ".env");
+            if (!File.Exists(envPath)) return null;
+            foreach (var line in File.ReadAllLines(envPath))
+            {
+                var t = line.Trim();
+                if (t.StartsWith("API_PORT=", StringComparison.OrdinalIgnoreCase))
+                    return t["API_PORT=".Length..].Trim().Trim('"');
+                if (t.StartsWith("PORT=", StringComparison.OrdinalIgnoreCase))
+                    return t["PORT=".Length..].Trim().Trim('"');
+            }
+        }
+        catch
+        {
+            // ignore
+        }
+        return null;
+    }
+
+    private static int AddField(Panel panel, string label, TextBox box, int y, bool password = false)
+    {
+        var lbl = new Label { Text = label, Location = new Point(0, y + 4), Size = new Size(120, 22) };
+        UiTheme.StyleLabel(lbl, muted: true);
+        box.Location = new Point(130, y);
+        box.Width = 300;
+        if (password) box.UseSystemPasswordChar = true;
+        UiTheme.StyleTextBox(box);
+        panel.Controls.Add(lbl);
+        panel.Controls.Add(box);
+        return y + 40;
+    }
+}

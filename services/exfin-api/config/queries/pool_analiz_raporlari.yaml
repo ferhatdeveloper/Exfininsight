@@ -12,7 +12,7 @@ queries:
     attribution: LOGO MSSQL analiz şablonu (uyarlanmış)
     parameters: [firm_no, period, date_from, date_to]
     sql_template: |
-      SELECT TOP 100
+      SELECT TOP 5000
         I.CODE AS STOK_KODU,
         I.NAME AS STOK_ADI,
         SUM(ST.AMOUNT) AS TOPLAM_MIKTAR,
@@ -37,7 +37,7 @@ queries:
     attribution: LOGO MSSQL analiz şablonu (uyarlanmış)
     parameters: [firm_no, period, date_from, date_to]
     sql_template: |
-      SELECT TOP 100
+      SELECT TOP 5000
         I.CODE AS STOK_KODU,
         I.NAME AS STOK_ADI,
         SUM(ST.AMOUNT) AS TOPLAM_MIKTAR,
@@ -62,7 +62,7 @@ queries:
     attribution: LOGO MSSQL analiz şablonu (uyarlanmış)
     parameters: [firm_no, period, date_from, date_to]
     sql_template: |
-      SELECT TOP 100
+      SELECT TOP 5000
         C.CODE AS CARI_KODU,
         C.DEFINITION_ AS CARI_ADI,
         COUNT(*) AS FATURA_SAYISI,
@@ -86,7 +86,7 @@ queries:
     attribution: LOGO MSSQL analiz şablonu (uyarlanmış)
     parameters: [firm_no, period, date_from, date_to]
     sql_template: |
-      SELECT TOP 100
+      SELECT TOP 5000
         C.CODE AS CARI_KODU,
         C.DEFINITION_ AS TEDARIKCI,
         COUNT(*) AS FATURA_SAYISI,

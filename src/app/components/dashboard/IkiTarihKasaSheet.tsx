@@ -18,6 +18,7 @@ import {
   ReportFilterChrome,
   ReportMobileFilterTrigger,
 } from './ReportMobileFilters';
+import { useI18n } from '@/i18n';
 
 type Row = Record<string, unknown>;
 
@@ -65,6 +66,12 @@ export function IkiTarihKasaSheet({
   dateFrom,
   dateTo,
 }: Props) {
+  const { language, catalog, tf } = useI18n();
+  const displayName = catalog.reportName(
+    language,
+    reportId,
+    reportName || tf('sheets.fallbackTwoDateCash', 'İki Tarih Arası Genel Durum'),
+  );
   const [fieldsEditActive, setFieldsEditActive] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [kasaSel, setKasaSel] = useState<Set<string>>(new Set());
@@ -131,19 +138,20 @@ export function IkiTarihKasaSheet({
           'DONEM_ICI_BAKIYE',
           'DONEM_SONU_BAKIYE',
         ],
+        language,
       }),
-    [filtered, columns],
+    [filtered, columns, language],
   );
 
   const activeFilterCount = kasaSel.size + dovizSel.size;
   const clearAll = activeFilterCount > 0;
   const rangeLabel =
-    dateFrom && dateTo ? `${dateFrom} → ${dateTo}` : dateFrom || dateTo || 'tarih aralığı';
+    dateFrom && dateTo ? `${dateFrom} → ${dateTo}` : dateFrom || dateTo || tf('sheets.dateRange', 'tarih aralığı');
 
   const filterPanels = (
     <>
       <FilterList
-        title="Kasa Adı"
+        title={tf('sheets.cashName', 'Kasa Adı')}
         items={uniqueSorted(rows, 'KASA_ADI')}
         selected={kasaSel}
         onToggle={(v) => setKasaSel((p) => toggleInSet(p, v))}
@@ -151,7 +159,7 @@ export function IkiTarihKasaSheet({
         className="min-h-[200px] lg:flex-[1.4] lg:min-h-0 border-b border-slate-200"
       />
       <FilterList
-        title="Döviz"
+        title={tf('sheets.currency', 'Döviz')}
         items={uniqueSorted(rows, 'DOVIZ')}
         selected={dovizSel}
         onToggle={(v) => setDovizSel((p) => toggleInSet(p, v))}
@@ -166,11 +174,11 @@ export function IkiTarihKasaSheet({
         <div className="corp-header px-2.5 sm:px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="min-w-0 flex-1 basis-[min(100%,10rem)]">
             <div className="text-[13px] font-semibold text-slate-900 whitespace-normal break-words">
-              {reportName || 'İki Tarih Arası Genel Durum'}
+              {displayName}
             </div>
             <div className="text-[11px] text-slate-500">
-              {rangeLabel} · {filtered.length}/{rows.length} kasa
-              {loading ? ' · yenileniyor…' : ''}
+              {rangeLabel} · {tf('sheets.kasaOfTotal', '{{filtered}}/{{total}} kasa', { filtered: filtered.length, total: rows.length })}
+              {loading ? tf('sheets.refreshing', ' · yenileniyor…') : ''}
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
@@ -185,36 +193,36 @@ export function IkiTarihKasaSheet({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-8 text-xs gap-1"
+                className="hidden md:inline-flex h-8 text-xs gap-1"
                 onClick={() => {
                   setKasaSel(new Set());
                   setDovizSel(new Set());
                 }}
               >
                 <Eraser className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Temizle</span>
+                <span>{tf('sheets.clear', 'Temizle')}</span>
               </Button>
             ) : null}
           </div>
         </div>
 
         <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-px bg-slate-200 border-b border-slate-200 shrink-0">
-          <Kpi label="Dönem Başı" value={kpi.basi} tone="blue" />
-          <Kpi label="Dönem İçi" value={kpi.ici} tone="maroon" />
-          <Kpi label="Dönem Sonu" value={kpi.sonu} tone="purple" />
+          <Kpi label={tf('sheets.periodStart', 'Dönem Başı')} value={kpi.basi} tone="blue" />
+          <Kpi label={tf('sheets.periodMid', 'Dönem İçi')} value={kpi.ici} tone="maroon" />
+          <Kpi label={tf('sheets.periodEnd', 'Dönem Sonu')} value={kpi.sonu} tone="purple" />
         </div>
 
         <Tabs defaultValue="kasa" className="flex-1 min-h-0 flex flex-col">
           <div className="px-1.5 sm:px-2 pt-1 border-b border-slate-200 bg-white shrink-0 overflow-x-auto">
             <TabsList className="h-10 sm:h-9 bg-transparent p-0 gap-0 rounded-none w-max min-w-full sm:min-w-0">
               <TabsTrigger value="kasa" className={tabCls}>
-                Kasa
+                {tf('sheets.tabCash', 'Kasa')}
               </TabsTrigger>
               <TabsTrigger value="doviz" className={tabCls}>
-                Döviz
+                {tf('sheets.tabCurrency', 'Döviz')}
               </TabsTrigger>
               <TabsTrigger value="detay" className={tabCls}>
-                Detay
+                {tf('sheets.tabDetail', 'Detay')}
               </TabsTrigger>
             </TabsList>
           </div>
@@ -235,10 +243,10 @@ export function IkiTarihKasaSheet({
                       {name}
                     </div>
                     <div className="mt-2 space-y-1.5 text-[12px]">
-                      <MetricRow label="Dönem İçi Borç" value={num(r.DONEM_ICI_BORC)} />
-                      <MetricRow label="Dönem İçi Alacak" value={num(r.DONEM_ICI_ALACAK)} />
+                      <MetricRow label={tf('sheets.periodMidDebit', 'Dönem İçi Borç')} value={num(r.DONEM_ICI_BORC)} />
+                      <MetricRow label={tf('sheets.periodMidCredit', 'Dönem İçi Alacak')} value={num(r.DONEM_ICI_ALACAK)} />
                       <MetricRow
-                        label="Dönem İçi Bakiye"
+                        label={tf('sheets.periodMidBalance', 'Dönem İçi Bakiye')}
                         value={num(r.DONEM_ICI_BAKIYE)}
                         emphasize
                       />
@@ -263,11 +271,11 @@ export function IkiTarihKasaSheet({
                 <div key={d.doviz} className="bg-white border border-slate-200 rounded-sm p-3 min-w-0">
                   <div className="text-[13px] font-semibold text-slate-800">{d.doviz}</div>
                   <div className="mt-2 space-y-1.5 text-[12px]">
-                    <MetricRow label="Dönem Başı" value={d.basi} />
-                    <MetricRow label="Dönem İçi Borç" value={d.borc} />
-                    <MetricRow label="Dönem İçi Alacak" value={d.alacak} />
-                    <MetricRow label="Dönem İçi Bakiye" value={d.bakiye} emphasize />
-                    <MetricRow label="Dönem Sonu" value={d.sonu} />
+                    <MetricRow label={tf('sheets.periodStart', 'Dönem Başı')} value={d.basi} />
+                    <MetricRow label={tf('sheets.periodMidDebit', 'Dönem İçi Borç')} value={d.borc} />
+                    <MetricRow label={tf('sheets.periodMidCredit', 'Dönem İçi Alacak')} value={d.alacak} />
+                    <MetricRow label={tf('sheets.periodMidBalance', 'Dönem İçi Bakiye')} value={d.bakiye} emphasize />
+                    <MetricRow label={tf('sheets.periodEnd', 'Dönem Sonu')} value={d.sonu} />
                   </div>
                 </div>
               ))}
@@ -286,7 +294,7 @@ export function IkiTarihKasaSheet({
                   enableFiltering
                   fieldsEditable={fieldsEditActive}
                   excelFileName={reportName || 'kasa-iki-tarih'}
-                  footerLabel={`${filtered.length} kasa · iki tarih arası`}
+                  footerLabel={tf('sheets.kasaTwoDateFooter', '{{count}} kasa · iki tarih arası', { count: filtered.length })}
                 />
               </LanguageProvider>
             </div>
@@ -298,7 +306,11 @@ export function IkiTarihKasaSheet({
         open={filtersOpen}
         onOpenChange={setFiltersOpen}
         activeCount={activeFilterCount}
-        title="Kasa filtreleri"
+        title={tf('sheets.kasaFilters', 'Kasa filtreleri')}
+        onClear={() => {
+          setKasaSel(new Set());
+          setDovizSel(new Set());
+        }}
       >
         {filterPanels}
       </ReportFilterChrome>
@@ -374,6 +386,7 @@ function FilterList({
   searchable?: boolean;
   className?: string;
 }) {
+  const { tf } = useI18n();
   const [q, setQ] = useState('');
   const visible = searchable
     ? items.filter((i) => i.toLowerCase().includes(q.toLowerCase()))
@@ -392,7 +405,7 @@ function FilterList({
         <div className="px-2 pt-1.5 shrink-0">
           <input
             className="w-full h-9 sm:h-7 px-2 text-sm sm:text-xs border border-slate-200 rounded-sm"
-            placeholder="Ara…"
+            placeholder={tf('sheets.search', 'Ara…')}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />

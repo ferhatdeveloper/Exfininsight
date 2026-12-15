@@ -39,7 +39,7 @@ async function convertNLToSQL(params: { query: string; erpType: string; language
 interface AIChatPanelProps {
   isOpen: boolean;
   onClose: () => void;
-  erpType?: 'LOGO' | 'NEBIM';
+  erpType?: 'LOGO';
 }
 
 type Message = {

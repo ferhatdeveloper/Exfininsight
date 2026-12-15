@@ -488,7 +488,6 @@ GET  /make-server-16fff41c/health
 POST /make-server-16fff41c/test-connection
 POST /make-server-16fff41c/execute-query
 GET  /make-server-16fff41c/logo-reports
-GET  /make-server-16fff41c/nebim-reports
 ```
 
 ### Messaging API (mevcut)

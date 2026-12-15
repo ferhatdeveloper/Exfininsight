@@ -15,7 +15,7 @@ Kullanıcılar artık **kendi dashboard'larını oluşturabilir**:
 ### 2️⃣ SQL Profiler ⚡
 **SQL'den anlık rapor üretme** sistemi:
 - SQL query editor
-- Hazır LOGO & NEBIM SQL şablonları
+- Hazır LOGO SQL şablonları
 - Otomatik grafik önerileri
 - Tablo/Çizgi/Çubuk/Pasta görselleştirme
 - CSV export
@@ -36,7 +36,7 @@ Kullanıcılar artık **kendi dashboard'larını oluşturabilir**:
 ### SQL Profiler:
 ```
 1. "SQL Profiler" sekmesine git
-2. Veritabanı seç (LOGO/NEBIM)
+2. Veritabanı seç (LOGO)
 3. "Aylık Satış" şablonunu yükle (veya kendi SQL'ini yaz)
 4. "Sorguyu Çalıştır" butonuna bas
 5. Sonuçları tablo veya grafik olarak görüntüle
@@ -68,7 +68,7 @@ Kullanıcılar artık **kendi dashboard'larını oluşturabilir**:
 | SQL Editor | ✅ | ✅ Mevcut |
 | SQL Profiler | ❌ | ✅ **YENİ** |
 | Auto Chart Suggestions | ❌ | ✅ **YENİ** |
-| ERP Templates (LOGO/NEBIM) | ❌ | ✅ Mevcut |
+| ERP Templates (LOGO) | ❌ | ✅ Mevcut |
 | AI Chat Assistant | ❌ | ✅ Mevcut |
 | Multi-language (4 dil) | ❌ | ✅ Mevcut |
 
@@ -149,6 +149,6 @@ Kullanıcılar artık **kendi dashboard'larını oluşturabilir**:
 
 **Güçlü Yanlar:**
 - Modern UI/UX
-- ERP-specific (LOGO & NEBIM)
+- ERP-specific (LOGO)
 - AI Chat Assistant
 - 4 dil desteği

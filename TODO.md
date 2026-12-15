@@ -7,7 +7,7 @@
 ## ✅ **TAMAMLANDI** (23/23) ✨
 
 - [x] 1. LOGO 160+ Rapor SQL Şablonları (`/src/data/logo-reports.ts`)
-- [x] 2. NEBIM 30+ Rapor SQL Şablonları (`/src/data/nebim-reports.ts`)
+- [x] 2. LOGO rapor SQL şablonları
 - [x] 3. SQL Lab Editor Component (`/src/app/components/sql-lab/SQLLabEditor.tsx`)
 - [x] 4. README.md - Ana Dokümantasyon
 - [x] 5. TODO.md - Bu dosya
@@ -40,13 +40,13 @@
    - ✅ ERPDashboard - Tam özellikli BI dashboard
    - ✅ SQL Lab Editor - Superset benzeri sorgu editörü
    - ✅ AI Chat Panel - ChatGPT benzeri arayüz
-   - ✅ Data Source Manager - LOGO/NEBIM bağlantı yönetimi
+   - ✅ Data Source Manager - LOGO bağlantı yönetimi
    - ✅ Superset Topbar - Production-ready navbar
    - ✅ Multi-Language Support - TR/AR/EN/Sorani
 
 2. **Veri Katmanı**
    - ✅ 160+ LOGO ERP rapor SQL şablonları
-   - ✅ 30+ NEBIM V3 rapor SQL şablonları
+   - ✅ LOGO rapor SQL şablonları
    - ✅ Kanonik VIEW tanımları
    - ✅ Multi-tenant veri izolasyonu
 
@@ -85,8 +85,7 @@
 │       ├── sql-lab/SQLLabEditor.tsx
 │       └── superset/SupersetTopbar.tsx
 ├── data/
-│   ├── logo-reports.ts (160+ rapor)
-│   └── nebim-reports.ts (30+ rapor)
+│   └── logo-reports.ts (LOGO raporları)
 └── i18n/
     ├── index.tsx
     └── locales/
@@ -129,7 +128,7 @@
 5. ⬜ NGINX reverse proxy config
 
 ### **Orta Vade:**
-6. ⬜ Gerçek LOGO/NEBIM test ortamı bağlantısı
+6. ⬜ Gerçek LOGO test ortamı bağlantısı
 7. ⬜ OpenAI API key aktivasyonu
 8. ⬜ PostgreSQL production database
 9. ⬜ Redis cluster kurulumu
@@ -148,12 +147,12 @@
 
 ### **✨ MVP Özellikleri (Tamamlandı)**
 - ✅ Apache Superset benzeri UI
-- ✅ LOGO & NEBIM entegrasyonu
+- ✅ LOGO entegrasyonu
 - ✅ AI-powered NL→SQL
 - ✅ Multi-language (TR/AR/EN/Sorani)
 - ✅ Multi-tenant architecture
 - ✅ SQL Lab editör
-- ✅ 190+ hazır rapor
+- ✅ LOGO hazır raporları
 
 ### **🔮 Gelecek Özellikler**
 - ⬜ Mobile app (React Native)
@@ -168,7 +167,7 @@
 ## 🏆 **BAŞARILAR**
 
 ✅ **160+ LOGO ERP Raporu** - Tüm modüller kapsandı  
-✅ **30+ NEBIM V3 Raporu** - Perakende özel  
+✅ **LOGO raporları** - Perakende ve operasyon  
 ✅ **4 Dil Desteği** - TR/AR/EN/Sorani  
 ✅ **AI Entegrasyonu** - NL→SQL, rapor yorumlama  
 ✅ **Production-Ready** - Superset config, multi-tenant  

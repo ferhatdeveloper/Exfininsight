@@ -10,7 +10,7 @@ export type { NLToSQLResult };
 
 export async function convertNLToSQL(params: {
   query: string;
-  erpType?: 'LOGO' | 'NEBIM';
+  erpType?: 'LOGO';
   language?: 'tr' | 'en' | 'ar' | 'ckb';
   module?: string;
 }): Promise<NLToSQLResult> {

@@ -5,17 +5,43 @@
  * This client remains for optional EXFIN FastAPI when VITE_EXFIN_API_URL is set.
  */
 
-import { getQuerySqlOverride } from '@/lib/query-sql-overrides';
+import {
+  formatPoolQueryUserError,
+  getQuerySqlOverride,
+  isPoolQueryNotFoundError,
+} from '@/lib/query-sql-overrides';
+
+function isLoopbackApiUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '::1';
+  } catch {
+    return false;
+  }
+}
+
+/** Page is served remotely (tunnel / LAN) — loopback API targets are unreachable in the browser. */
+function pageIsRemote(): boolean {
+  if (typeof window === 'undefined') return false;
+  const h = window.location.hostname;
+  return h !== 'localhost' && h !== '127.0.0.1' && h !== '::1';
+}
 
 function resolveExfinApiBase(): string {
   if (typeof window !== 'undefined') {
-    const fromClient = localStorage.getItem('exfin_client_api_url');
-    if (fromClient) return fromClient.replace(/\/$/, '');
+    const fromClient = (localStorage.getItem('exfin_client_api_url') || '').replace(/\/$/, '');
+    // Remote HTTPS (e.g. insight.lanly.app) must not call the visitor's localhost
+    if (fromClient && !(pageIsRemote() && isLoopbackApiUrl(fromClient))) {
+      return fromClient;
+    }
   }
-  return (
-    (import.meta.env.VITE_EXFIN_API_URL || '').replace(/\/$/, '') ||
-    'http://localhost:8000'
-  );
+  const fromEnv = (import.meta.env.VITE_EXFIN_API_URL || '').replace(/\/$/, '');
+  if (fromEnv && !(pageIsRemote() && isLoopbackApiUrl(fromEnv))) {
+    return fromEnv;
+  }
+  // Same-origin: Vite / tunnel proxies /api → EXFIN API (CORS-safe)
+  if (typeof window !== 'undefined') return '';
+  return 'http://127.0.0.1:8000';
 }
 
 /** Runtime’da istemci /setup ile değişebilir — her istekte çöz. */
@@ -69,7 +95,20 @@ export interface QueryResult {
   status: string;
   data: any[];
   row_count: number;
+  total_count?: number | null;
+  truncated?: boolean;
+  has_more?: boolean;
+  complete?: boolean;
+  offset?: number;
+  limit?: number | null;
 }
+
+export type PoolQueryProgress = {
+  loaded: number;
+  total: number | null;
+  page: number;
+  complete: boolean;
+};
 
 export interface DBConnection {
   id?: number;
@@ -657,10 +696,19 @@ class ExfinApiClient {
   /**
    * Run a pool query by id (GET /api/v1/queries/{id}/run).
    * Bilinen kırık şablonlar için istemci SQL override → POST /database/execute.
+   * offset/limit verilirse tek sayfa; verilmezse tek istekte TOP kaldırılmış tam çekim (API tavanı).
    */
   async runPoolQuery(
     queryId: string,
-    params?: { firm_no?: string; period?: string; date_from?: string; date_to?: string }
+    params?: {
+      firm_no?: string;
+      period?: string;
+      date_from?: string;
+      date_to?: string;
+      offset?: number;
+      limit?: number;
+      force_refresh?: boolean;
+    }
   ): Promise<
     ApiResponse<{
       status: string;
@@ -668,6 +716,12 @@ class ExfinApiClient {
       name?: string;
       data: any[];
       row_count: number;
+      total_count?: number | null;
+      truncated?: boolean;
+      has_more?: boolean;
+      complete?: boolean;
+      offset?: number;
+      limit?: number | null;
       sql_rendered?: string;
       firm_no?: string;
       period?: string;
@@ -697,9 +751,12 @@ class ExfinApiClient {
       const exec = await this.executeSql(overrideSql, {
         firm_no: firm,
         period,
+        force_refresh: params?.force_refresh,
       });
       if (exec.success && exec.data) {
         const rows = Array.isArray(exec.data.data) ? exec.data.data : [];
+        const total =
+          (exec.data as QueryResult).total_count ?? exec.data.row_count ?? rows.length;
         return {
           success: true,
           data: {
@@ -707,6 +764,10 @@ class ExfinApiClient {
             query_id: queryId,
             data: rows,
             row_count: exec.data.row_count ?? rows.length,
+            total_count: total,
+            truncated: Boolean((exec.data as QueryResult).truncated),
+            has_more: Boolean((exec.data as QueryResult).has_more),
+            complete: (exec.data as QueryResult).complete !== false,
             sql_rendered: overrideSql,
             firm_no: firm,
             period,
@@ -725,10 +786,217 @@ class ExfinApiClient {
       period,
       ...(params?.date_from ? { date_from: params.date_from } : {}),
       ...(params?.date_to ? { date_to: params.date_to } : {}),
+      ...(params?.force_refresh ? { force_refresh: 'true' } : {}),
+      ...(params?.offset != null ? { offset: String(params.offset) } : {}),
+      ...(params?.limit != null ? { limit: String(params.limit) } : {}),
     }).toString();
-    return this.request(`/queries/${encodeURIComponent(queryId)}/run?${qs}`, {
+    const res = await this.request(`/queries/${encodeURIComponent(queryId)}/run?${qs}`, {
       method: 'GET',
-      signal: AbortSignal.timeout(60000),
+      signal: AbortSignal.timeout(120000),
+    });
+    if (!res.success && res.error && isPoolQueryNotFoundError(res.error)) {
+      return {
+        success: false,
+        error: formatPoolQueryUserError(res.error, queryId),
+      };
+    }
+    return res;
+  }
+
+  /**
+   * Chunked pool fetch — sayfa sayfa birleştirir; progress callback ile UI güncellenir.
+   * pageSize verilmezse tek istek (API TOP lift + total_count).
+   */
+  async runPoolQueryAll(
+    queryId: string,
+    params?: {
+      firm_no?: string;
+      period?: string;
+      date_from?: string;
+      date_to?: string;
+      force_refresh?: boolean;
+      pageSize?: number;
+      maxPages?: number;
+      onProgress?: (p: PoolQueryProgress) => void;
+    }
+  ): Promise<
+    ApiResponse<{
+      status: string;
+      query_id: string;
+      data: any[];
+      row_count: number;
+      total_count: number;
+      truncated: boolean;
+      complete: boolean;
+      sql_rendered?: string;
+      firm_no?: string;
+      period?: string;
+    }>
+  > {
+    const firmForOverride =
+      params?.firm_no ||
+      (typeof window !== 'undefined' ? localStorage.getItem('exfin_firm_no') : null) ||
+      '001';
+    const periodForOverride =
+      params?.period ||
+      (typeof window !== 'undefined' ? localStorage.getItem('exfin_period') : null) ||
+      '01';
+    // İstemci SQL override sayfalama desteklemez — tek çekim (API TOP lift)
+    const hasOverride = Boolean(
+      getQuerySqlOverride(queryId, {
+        firm_no: firmForOverride,
+        period: periodForOverride,
+        date_from: params?.date_from,
+        date_to: params?.date_to,
+      }),
+    );
+    const pageSize = hasOverride ? 0 : params?.pageSize ?? 0;
+    const maxPages = params?.maxPages ?? 50;
+
+    if (!pageSize || pageSize <= 0) {
+      const one = await this.runPoolQuery(queryId, params);
+      if (!one.success || !one.data) return one as any;
+      const rows = Array.isArray(one.data.data) ? one.data.data : [];
+      const total = one.data.total_count ?? one.data.row_count ?? rows.length;
+      params?.onProgress?.({
+        loaded: rows.length,
+        total,
+        page: 1,
+        complete: one.data.complete !== false && !one.data.has_more,
+      });
+      return {
+        success: true,
+        data: {
+          status: one.data.status || 'ok',
+          query_id: queryId,
+          data: rows,
+          row_count: rows.length,
+          total_count: total,
+          truncated: Boolean(one.data.truncated),
+          complete: one.data.complete !== false && !one.data.has_more,
+          sql_rendered: one.data.sql_rendered,
+          firm_no: one.data.firm_no,
+          period: one.data.period,
+        },
+      };
+    }
+
+    const all: any[] = [];
+    let total: number | null = null;
+    let truncated = false;
+    let sqlRendered: string | undefined;
+    let firm = params?.firm_no;
+    let period = params?.period;
+    let page = 0;
+
+    while (page < maxPages) {
+      const offset = page * pageSize;
+      const res = await this.runPoolQuery(queryId, {
+        ...params,
+        offset,
+        limit: pageSize,
+      });
+      if (!res.success || !res.data) {
+        if (all.length) break;
+        return res as any;
+      }
+      const chunk = Array.isArray(res.data.data) ? res.data.data : [];
+      all.push(...chunk);
+      if (res.data.total_count != null) total = res.data.total_count;
+      if (res.data.truncated) truncated = true;
+      sqlRendered = res.data.sql_rendered || sqlRendered;
+      firm = res.data.firm_no || firm;
+      period = res.data.period || period;
+      page += 1;
+      const knownTotal = total ?? (res.data.has_more ? null : all.length);
+      params?.onProgress?.({
+        loaded: all.length,
+        total: knownTotal,
+        page,
+        complete: !res.data.has_more,
+      });
+      if (!res.data.has_more || chunk.length === 0) break;
+    }
+
+    const complete = !truncated && (total == null || all.length >= total);
+    return {
+      success: true,
+      data: {
+        status: 'ok',
+        query_id: queryId,
+        data: all,
+        row_count: all.length,
+        total_count: total ?? all.length,
+        truncated: truncated || (total != null && all.length < total),
+        complete,
+        sql_rendered: sqlRendered,
+        firm_no: firm,
+        period,
+      },
+    };
+  }
+
+  /**
+   * Grid’den bağımsız SQL özet (COUNT + SUM) — tüm veri.
+   */
+  async querySummary(
+    queryId: string,
+    params?: {
+      firm_no?: string;
+      period?: string;
+      date_from?: string;
+      date_to?: string;
+      sum_columns?: string[];
+      force_refresh?: boolean;
+    }
+  ): Promise<ApiResponse<{ summary: Record<string, unknown>; row_total?: number; source?: string }>> {
+    return this.request(`/queries/${encodeURIComponent(queryId)}/summary`, {
+      method: 'POST',
+      body: JSON.stringify({
+        firm_no: params?.firm_no,
+        period: params?.period,
+        date_from: params?.date_from,
+        date_to: params?.date_to,
+        sum_columns: params?.sum_columns || [],
+        force_refresh: params?.force_refresh === true,
+      }),
+      signal: AbortSignal.timeout(120000),
+    });
+  }
+
+  /**
+   * Üretilen SQL’i ortak query pool’a kaydet (pool_nl_saved.yaml).
+   */
+  async saveQueryToPool(body: {
+    sql_template: string;
+    name: string;
+    code?: string;
+    id?: string;
+    category?: string;
+    description_tr?: string;
+  }): Promise<ApiResponse<{ path?: string; query?: Record<string, unknown>; replaced?: boolean }>> {
+    return this.request('/queries/pool/save', {
+      method: 'POST',
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30000),
+    });
+  }
+
+  /**
+   * NL→SQL (API AI). Object DLL SQL üretmez; save_to_pool ile havuza yazılabilir.
+   */
+  async nlToSql(body: {
+    query: string;
+    language?: string;
+    module?: string;
+    firm_no?: string;
+    save_to_pool?: boolean;
+    pool_name?: string;
+  }): Promise<ApiResponse<any>> {
+    return this.request('/ai/nl-to-sql', {
+      method: 'POST',
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(90000),
     });
   }
 
@@ -802,6 +1070,13 @@ class ExfinApiClient {
       Password: connection.password || '',
     };
     return this.post('/database/connections/test', apiConnection);
+  }
+
+  /** LOGO ERP users from MSSQL (for BI sync) */
+  async listLogoUsers(): Promise<
+    ApiResponse<{ success: boolean; users: { usercode: string; name: string; email: string }[]; count: number }>
+  > {
+    return this.get('/logo/users');
   }
 
   // ============================================

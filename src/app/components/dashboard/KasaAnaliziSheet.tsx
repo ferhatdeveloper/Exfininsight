@@ -30,6 +30,7 @@ import {
   ReportFilterChrome,
   ReportMobileFilterTrigger,
 } from './ReportMobileFilters';
+import { useI18n } from '@/i18n';
 
 type Row = Record<string, unknown>;
 
@@ -87,6 +88,12 @@ function matchSel(sel: Set<string>, value: unknown): boolean {
 }
 
 export function KasaAnaliziSheet({ reportId, reportName, rows, columns, loading }: Props) {
+  const { language, catalog, tf } = useI18n();
+  const displayName = catalog.reportName(
+    language,
+    reportId,
+    reportName || tf('sheets.fallbackKasaAnalysis', 'Kasa Analizi'),
+  );
   const [fieldsEditActive, setFieldsEditActive] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [kasaSel, setKasaSel] = useState<Set<string>>(new Set());
@@ -120,17 +127,18 @@ export function KasaAnaliziSheet({ reportId, reportName, rows, columns, loading 
 
   const waterfall = useMemo(
     () => [
-      { name: 'Borç', value: kpi.borc, fill: '#8B3A3A', kind: 'pos' },
-      { name: 'Alacak', value: -kpi.alacak, fill: '#6B4C7A', kind: 'neg' },
-      { name: 'Bakiye', value: kpi.bakiye, fill: '#2F6F6A', kind: 'sub' },
+      { name: tf('sheets.debit', 'Borç'), value: kpi.borc, fill: '#8B3A3A', kind: 'pos' },
+      { name: tf('sheets.credit', 'Alacak'), value: -kpi.alacak, fill: '#6B4C7A', kind: 'neg' },
+      { name: tf('sheets.balance', 'Bakiye'), value: kpi.bakiye, fill: '#2F6F6A', kind: 'sub' },
     ],
-    [kpi],
+    [kpi, tf],
   );
 
   const byKasa = useMemo(() => {
     const map = new Map<string, { name: string; bakiye: number; borc: number; alacak: number }>();
     for (const r of filtered) {
-      const name = String(r.KASA_ADI ?? '(kasa yok)').trim() || '(kasa yok)';
+      const emptyCash = tf('sheets.noCash', '(kasa yok)');
+      const name = String(r.KASA_ADI ?? emptyCash).trim() || emptyCash;
       const cur = map.get(name) || { name, bakiye: 0, borc: 0, alacak: 0 };
       cur.borc += num(r.BORC);
       cur.alacak += num(r.ALACAK);
@@ -138,7 +146,7 @@ export function KasaAnaliziSheet({ reportId, reportName, rows, columns, loading 
       map.set(name, cur);
     }
     return Array.from(map.values()).sort((a, b) => Math.abs(b.bakiye) - Math.abs(a.bakiye));
-  }, [filtered]);
+  }, [filtered, tf]);
 
   const byDoviz = useMemo(() => {
     const map = new Map<string, number>();
@@ -197,8 +205,9 @@ export function KasaAnaliziSheet({ reportId, reportName, rows, columns, loading 
         ACIKLAMA: 'Açıklama',
         CARI: 'Cari',
       },
+      language,
     });
-  }, [columns, filtered]);
+  }, [columns, filtered, language]);
 
   const activeFilterCount =
     kasaSel.size + hareketSel.size + yilSel.size + ceyrekSel.size + aySel.size + dovizSel.size;
@@ -207,38 +216,38 @@ export function KasaAnaliziSheet({ reportId, reportName, rows, columns, loading 
   const filterPanels = (
     <>
       <FilterList
-        title="Kasa Adı"
+        title={tf('sheets.cashName', 'Kasa Adı')}
         items={uniqueSorted(rows, 'KASA_ADI')}
         selected={kasaSel}
         onToggle={(v) => setKasaSel((p) => toggleInSet(p, v))}
         searchable
       />
       <FilterList
-        title="Hareket Türü"
+        title={tf('sheets.movementType', 'Hareket Türü')}
         items={uniqueSorted(rows, 'HAREKET_TURU')}
         selected={hareketSel}
         onToggle={(v) => setHareketSel((p) => toggleInSet(p, v))}
       />
       <FilterList
-        title="Tarih · Yıl"
+        title={tf('sheets.dateYear', 'Tarih · Yıl')}
         items={uniqueSorted(rows, 'YIL')}
         selected={yilSel}
         onToggle={(v) => setYilSel((p) => toggleInSet(p, v))}
       />
       <FilterList
-        title="Tarih · Çeyrek"
+        title={tf('sheets.dateQuarter', 'Tarih · Çeyrek')}
         items={uniqueSorted(rows, 'CEYREK_ETIKET', ['Q1', 'Q2', 'Q3', 'Q4'])}
         selected={ceyrekSel}
         onToggle={(v) => setCeyrekSel((p) => toggleInSet(p, v))}
       />
       <FilterList
-        title="Tarih · Ay"
+        title={tf('sheets.dateMonth', 'Tarih · Ay')}
         items={uniqueSorted(rows, 'AY_ADI', MONTH_ORDER)}
         selected={aySel}
         onToggle={(v) => setAySel((p) => toggleInSet(p, v))}
       />
       <FilterList
-        title="Döviz"
+        title={tf('sheets.currency', 'Döviz')}
         items={uniqueSorted(rows, 'DOVIZ')}
         selected={dovizSel}
         onToggle={(v) => setDovizSel((p) => toggleInSet(p, v))}
@@ -252,11 +261,11 @@ export function KasaAnaliziSheet({ reportId, reportName, rows, columns, loading 
         <div className="corp-header px-2.5 sm:px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="min-w-0 flex-1 basis-[min(100%,10rem)]">
             <div className="text-[13px] font-semibold text-slate-900 whitespace-normal break-words leading-snug">
-              {reportName || 'Kasa Analizi'}
+              {displayName}
             </div>
             <div className="text-[11px] text-slate-500">
-              Genel Durum Analizi · {filtered.length}/{rows.length} satır
-              {loading ? ' · yenileniyor…' : ''}
+              {tf('sheets.kasaAnalysisSubtitle', 'Genel Durum Analizi · {{filtered}}/{{total}} satır', { filtered: filtered.length, total: rows.length })}
+              {loading ? tf('sheets.refreshing', ' · yenileniyor…') : ''}
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
@@ -271,7 +280,7 @@ export function KasaAnaliziSheet({ reportId, reportName, rows, columns, loading 
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-8 text-xs gap-1"
+                className="hidden md:inline-flex h-8 text-xs gap-1"
                 onClick={() => {
                   setKasaSel(new Set());
                   setHareketSel(new Set());
@@ -282,28 +291,28 @@ export function KasaAnaliziSheet({ reportId, reportName, rows, columns, loading 
                 }}
               >
                 <Eraser className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Temizle</span>
+                <span>{tf('sheets.clear', 'Temizle')}</span>
               </Button>
             ) : null}
           </div>
         </div>
 
         <div className="grid grid-cols-1 min-[420px]:grid-cols-3 gap-px bg-slate-200 border-b border-slate-200 shrink-0">
-          <KpiCard label="Bakiye" value={kpi.bakiye} tone="teal" />
-          <KpiCard label="Borç" value={kpi.borc} tone="maroon" />
-          <KpiCard label="Alacak" value={kpi.alacak} tone="purple" />
+          <KpiCard label={tf('sheets.balance', 'Bakiye')} value={kpi.bakiye} tone="teal" />
+          <KpiCard label={tf('sheets.debit', 'Borç')} value={kpi.borc} tone="maroon" />
+          <KpiCard label={tf('sheets.credit', 'Alacak')} value={kpi.alacak} tone="purple" />
         </div>
 
         <Tabs defaultValue="genel" className="flex-1 min-h-0 flex flex-col">
           <div className="px-1.5 sm:px-2 pt-1 border-b border-slate-200 bg-white shrink-0 overflow-x-auto">
             <TabsList className="h-10 sm:h-9 bg-transparent p-0 gap-0 rounded-none w-max">
               {[
-                ['genel', 'Genel'],
-                ['dagilim', 'Dağılım'],
-                ['bakiyeler', 'Bakiyeler'],
-                ['doviz', 'Döviz'],
-                ['aylik', 'Aylık'],
-                ['detay', 'Detay'],
+                ['genel', tf('sheets.tabGeneral', 'Genel')],
+                ['dagilim', tf('sheets.tabDistribution', 'Dağılım')],
+                ['bakiyeler', tf('sheets.tabBalances', 'Bakiyeler')],
+                ['doviz', tf('sheets.tabCurrency', 'Döviz')],
+                ['aylik', tf('sheets.tabMonthly', 'Aylık')],
+                ['detay', tf('sheets.tabDetail', 'Detay')],
               ].map(([id, label]) => (
                 <TabsTrigger
                   key={id}
@@ -331,7 +340,7 @@ export function KasaAnaliziSheet({ reportId, reportName, rows, columns, loading 
                         { value: 'Subtotal', type: 'square', color: '#2F6F6A' },
                       ]}
                     />
-                    <Bar dataKey="value" name="Tutar" radius={[0, 0, 0, 0]}>
+                    <Bar dataKey="value" name={tf('sheets.amount', 'Tutar')} radius={[0, 0, 0, 0]}>
                       {waterfall.map((d) => (
                         <Cell key={d.name} fill={d.fill} />
                       ))}
@@ -436,7 +445,7 @@ export function KasaAnaliziSheet({ reportId, reportName, rows, columns, loading 
                     enableFiltering
                     fieldsEditable={fieldsEditActive}
                     excelFileName={reportName || 'kasa-analizi'}
-                    footerLabel={`${filtered.length} satır · kasa detayı`}
+                    footerLabel={tf('sheets.kasaDetailFooter', '{{count}} satır · kasa detayı', { count: filtered.length })}
                   />
                 </LanguageProvider>
               </div>
@@ -448,7 +457,15 @@ export function KasaAnaliziSheet({ reportId, reportName, rows, columns, loading 
         open={filtersOpen}
         onOpenChange={setFiltersOpen}
         activeCount={activeFilterCount}
-        title="Kasa filtreleri"
+        title={tf('sheets.kasaFilters', 'Kasa filtreleri')}
+        onClear={() => {
+          setKasaSel(new Set());
+          setHareketSel(new Set());
+          setYilSel(new Set());
+          setCeyrekSel(new Set());
+          setAySel(new Set());
+          setDovizSel(new Set());
+        }}
       >
         {filterPanels}
       </ReportFilterChrome>
@@ -483,9 +500,10 @@ function KpiCard({
 }
 
 function EmptyChart() {
+  const { tf } = useI18n();
   return (
     <div className="h-full flex items-center justify-center text-xs text-slate-400">
-      Grafik için satır yok — filtreleri gevşetin
+      {tf('sheets.noChartRows', 'Grafik için satır yok — filtreleri gevşetin')}
     </div>
   );
 }
@@ -503,6 +521,7 @@ function FilterList({
   onToggle: (v: string) => void;
   searchable?: boolean;
 }) {
+  const { tf } = useI18n();
   const [q, setQ] = useState('');
   const visible = searchable
     ? items.filter((i) => i.toLowerCase().includes(q.toLowerCase()))
@@ -521,7 +540,7 @@ function FilterList({
         <div className="px-2 pt-1.5 shrink-0">
           <input
             className="w-full h-9 sm:h-7 px-2 text-sm sm:text-xs border border-slate-200 rounded-sm"
-            placeholder="Ara…"
+            placeholder={tf('sheets.search', 'Ara…')}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -547,7 +566,7 @@ function FilterList({
             </label>
           );
         })}
-        {!visible.length ? <p className="text-xs text-slate-400 px-2 py-2">Kayıt yok</p> : null}
+        {!visible.length ? <p className="text-xs text-slate-400 px-2 py-2">{tf('sheets.noRecords', 'Kayıt yok')}</p> : null}
       </div>
     </div>
   );

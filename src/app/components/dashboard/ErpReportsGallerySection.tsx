@@ -23,6 +23,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
+import { useI18n } from '@/i18n';
 import { Badge } from '@/app/components/ui/badge';
 import { Button } from '@/app/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
@@ -34,6 +35,9 @@ import {
   mergeLogoReports,
   type ErpDashboardGroup,
 } from '@/lib/erp-dashboard-groups';
+import { filterReportsByPermissions, getCachedReportPermissions } from '@/lib/report-permissions';
+import { useTenantCountry } from '@/hooks/useTenantCountry';
+import { filterKdvReportsForCountry } from '@/lib/tenant-country';
 import {
   DASHBOARD_PINS_EVENT,
   ensureCoreFirmPins,
@@ -98,6 +102,8 @@ export function ErpReportsGallerySection({
   onOpenPin,
   onBrowseAllReports,
 }: ErpReportsGallerySectionProps) {
+  const { language, catalog, t } = useI18n();
+  const { country } = useTenantCountry();
   const [poolReports, setPoolReports] = useState<LOGOReport[]>([]);
   const [loading, setLoading] = useState(true);
   const [pins, setPins] = useState<DashboardPin[]>(() => listDashboardPins());
@@ -150,9 +156,16 @@ export function ErpReportsGallerySection({
   }, []);
 
   const groups = useMemo(() => {
-    const merged = mergeLogoReports(poolReports);
+    const perms = getCachedReportPermissions();
+    const allowed = filterReportsByPermissions(poolReports, perms);
+    const merged = mergeLogoReports(allowed);
     return erpGroupsForGallery(buildErpDashboardGroups(merged));
-  }, [poolReports]);
+  }, [poolReports, country]);
+
+  const visiblePins = useMemo(
+    () => filterKdvReportsForCountry(pins.map((p) => ({ ...p, id: p.queryId, name: p.name }))),
+    [pins, country],
+  );
 
   const executiveGroup = useMemo(
     () => groups.find((g) => g.isExecutive) || null,
@@ -173,7 +186,7 @@ export function ErpReportsGallerySection({
             <FileText className="w-3.5 h-3.5 text-slate-500" />
             ERP raporları
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5 hidden sm:block">
             Kategoriye tıklayın — canlı panel açılır
           </p>
         </div>
@@ -186,34 +199,34 @@ export function ErpReportsGallerySection({
               onClick={() => onOpenGroup(executiveGroup)}
             >
               <TrendingUp className="w-3.5 h-3.5" />
-              Yönetici
+              <span className="hidden sm:inline">{t('dashboard.gallery.filterExecutive')}</span>
             </Button>
           ) : null}
           {accountingGroup ? (
             <Button
               size="sm"
               variant="outline"
-              className="h-8 gap-1.5 rounded-sm border-slate-300 text-slate-700"
+              className="h-8 gap-1.5 rounded-sm border-slate-300 text-slate-700 hidden sm:inline-flex"
               onClick={() => onOpenGroup(accountingGroup)}
             >
               <BookOpen className="w-3.5 h-3.5" />
-              Muhasebe
+              {t('dashboard.gallery.filterAccounting')}
             </Button>
           ) : null}
           {analizGroup ? (
             <Button
               size="sm"
               variant="outline"
-              className="h-8 gap-1.5 rounded-sm border-slate-300 text-slate-700"
+              className="h-8 gap-1.5 rounded-sm border-slate-300 text-slate-700 hidden sm:inline-flex"
               onClick={() => onOpenGroup(analizGroup)}
             >
               <BarChart3 className="w-3.5 h-3.5" />
-              Analiz
+              {t('dashboard.gallery.filterAnaliz')}
             </Button>
           ) : null}
           {onBrowseAllReports ? (
             <Button variant="outline" size="sm" className="h-8 rounded-sm" onClick={onBrowseAllReports}>
-              Tümü
+              {t('dashboard.gallery.filterAll')}
             </Button>
           ) : null}
         </div>
@@ -222,12 +235,13 @@ export function ErpReportsGallerySection({
       {loading ? (
         <div className="flex items-center gap-2 text-sm text-slate-500 py-6">
           <Loader2 className="w-4 h-4 animate-spin" />
-          Havuz sorguları yükleniyor…
+          {t('dashboard.gallery.loadingPool')}
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 min-[480px]:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-2 sm:gap-3">
           {groups.map((group) => {
             const Icon = groupIcon(group);
+            const title = catalog.erpGroupName(language, group.key, group.name);
             return (
               <Card
                 key={group.key}
@@ -242,33 +256,66 @@ export function ErpReportsGallerySection({
                 }}
                 className="corp-surface rounded-sm cursor-pointer hover:border-slate-400 transition-colors bg-white shadow-none"
               >
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="rounded-sm p-2 bg-slate-100 text-slate-700">
-                      <Icon className="h-5 w-5" />
+                <CardHeader className="p-2.5 sm:p-4 sm:pb-3 space-y-0">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="rounded-sm p-1.5 sm:p-2 bg-slate-100 text-slate-700 shrink-0">
+                      <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
                     </div>
-                    <Badge
-                      variant="outline"
-                      className="rounded-sm font-normal border-slate-300 text-slate-700"
-                    >
-                      {group.reports.length}
-                    </Badge>
+                    <div className="min-w-0 flex-1">
+                      <CardTitle className="text-[12px] sm:text-sm font-semibold text-slate-900 leading-snug line-clamp-2 flex items-start gap-0.5">
+                        <span className="min-w-0 break-words">{title}</span>
+                        <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                      </CardTitle>
+                      <div className="mt-0.5 flex items-center gap-1.5 min-w-0">
+                        <Badge
+                          variant="outline"
+                          className="rounded-sm font-normal border-slate-300 text-slate-700 text-[10px] sm:text-xs px-1.5 py-0 h-5 tabular-nums"
+                        >
+                          {group.reports.length}
+                        </Badge>
+                        <CardDescription className="hidden sm:block text-xs text-slate-500 truncate min-w-0">
+                          {(() => {
+                            if (group.isExecutive) return t('dashboard.gallery.descExecutive');
+                            if (group.isAccounting) return t('dashboard.gallery.descAccounting');
+                            if (group.isAnaliz) return t('dashboard.gallery.descAnaliz');
+                            if (group.isCustom) return t('dashboard.gallery.descCustom');
+                            const catId =
+                              LOGO_CATEGORIES.find((c) => c.name === group.key || c.id === group.key)
+                                ?.id ?? '';
+                            const catKey =
+                              catId === 'yonetici'
+                                ? 'catYonetici'
+                                : catId === 'cari'
+                                  ? 'catCari'
+                                  : catId === 'stok'
+                                    ? 'catStok'
+                                    : catId === 'satis'
+                                      ? 'catSatis'
+                                      : catId === 'alim'
+                                        ? 'catAlim'
+                                        : catId === 'kasa'
+                                          ? 'catKasa'
+                                          : catId === 'muhasebe'
+                                            ? 'catMuhasebe'
+                                            : catId === 'uretim'
+                                              ? 'catUretim'
+                                              : catId === 'finans'
+                                                ? 'catFinans'
+                                                : catId === 'plasiyer'
+                                                  ? 'catPlasiyer'
+                                                  : catId === 'siparis'
+                                                    ? 'catSiparis'
+                                                    : '';
+                            if (catKey) return t(`dashboard.gallery.${catKey}`);
+                            return (
+                              catalog.erpGroupDescription(language, group.key, '') ||
+                              t('dashboard.gallery.erpQueryCount', { count: group.reports.length })
+                            );
+                          })()}
+                        </CardDescription>
+                      </div>
+                    </div>
                   </div>
-                  <CardTitle className="text-sm mt-3 flex items-center gap-1 font-semibold text-slate-900">
-                    {group.name}
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                  </CardTitle>
-                  <CardDescription className="text-xs line-clamp-2 text-slate-500">
-                    {group.isExecutive
-                      ? 'KPI · trend · top cari · alacak · stok'
-                      : group.isAccounting
-                        ? 'Mizan · bilanço · gelir tablosu · kasa/çek'
-                        : group.isAnaliz
-                          ? 'En çok satılan · hareketsiz · tahsilat · genel analiz'
-                          : group.isCustom
-                            ? 'Saha SQL · canlı widget paneli'
-                            : group.description || `${group.reports.length} ERP sorgusu`}
-                  </CardDescription>
                 </CardHeader>
               </Card>
             );
@@ -277,22 +324,22 @@ export function ErpReportsGallerySection({
       )}
       </div>
 
-      {pins.length > 0 ? (
+      {visiblePins.length > 0 ? (
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-slate-800 flex items-center gap-1.5">
               <Pin className="w-4 h-4 text-amber-600" />
-              Panele eklenen raporlar
+              {t('dashboard.gallery.pinnedReports')}
             </h3>
             <Badge
               variant="outline"
               className="rounded-sm font-normal border-slate-300 text-slate-700"
             >
-              {pins.length}
+              {visiblePins.length}
             </Badge>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-            {pins.map((pin) => {
+          <div className="grid grid-cols-2 min-[480px]:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-2 sm:gap-3">
+            {visiblePins.map((pin) => {
               const Icon = pinIcon(pin);
               return (
                 <Card
@@ -308,34 +355,40 @@ export function ErpReportsGallerySection({
                   }}
                   className="group corp-surface rounded-sm cursor-pointer hover:border-slate-400 transition-colors bg-white shadow-none"
                 >
-                  <CardHeader className="pb-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="rounded-sm p-2 bg-slate-100 text-slate-700">
-                        <Icon className="h-5 w-5" />
+                  <CardHeader className="p-2.5 sm:p-4 sm:pb-3 space-y-0">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="rounded-sm p-1.5 sm:p-2 bg-slate-100 text-slate-700 shrink-0">
+                        <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <CardTitle className="text-[12px] sm:text-sm font-semibold text-slate-900 leading-snug line-clamp-2 flex items-start gap-0.5">
+                          <span className="min-w-0 break-words">
+                            {catalog.reportName(language, pin.queryId, pin.name)}
+                          </span>
+                          <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 shrink-0 mt-0.5" />
+                        </CardTitle>
+                        <CardDescription className="hidden sm:block text-xs text-slate-500 truncate mt-0.5">
+                          {pin.category
+                            ? catalog.reportCategoryName(language, pin.category, pin.category)
+                            : pin.queryId}
+                        </CardDescription>
                       </div>
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7 shrink-0 rounded-sm text-slate-400 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-slate-700 hover:bg-slate-100"
-                        title="Kaldır"
-                        aria-label="Pin kaldır"
+                        className="h-7 w-7 shrink-0 rounded-sm text-slate-400 opacity-100 sm:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-slate-700 hover:bg-slate-100"
+                        title={t('dashboard.gallery.removePin')}
+                        aria-label={t('dashboard.gallery.removePin')}
                         onClick={(e) => {
                           e.stopPropagation();
                           removeDashboardPin(pin.queryId);
                           setPins(listDashboardPins());
-                          toast.success('Pin kaldırıldı');
+                          toast.success(t('dashboard.gallery.pinRemoved'));
                         }}
                       >
                         <X className="w-3.5 h-3.5" />
                       </Button>
                     </div>
-                    <CardTitle className="text-sm mt-3 flex items-center gap-1 font-semibold text-slate-900">
-                      <span className="truncate">{pin.name}</span>
-                      <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    </CardTitle>
-                    <CardDescription className="text-xs line-clamp-2 text-slate-500">
-                      {pin.category || pin.queryId}
-                    </CardDescription>
                   </CardHeader>
                 </Card>
               );

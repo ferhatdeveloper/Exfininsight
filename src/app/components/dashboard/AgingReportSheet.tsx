@@ -34,6 +34,12 @@ import { FieldsEditToggle } from './FieldsEditToggle';
 import { ChartViewPicker } from './ChartViewPicker';
 import { ReportGridLayout } from './ReportGridLayout';
 import type { ReportGridItem } from '@/lib/report-grid-layout';
+import {
+  ReportFilterChrome,
+  ReportMobileFilterTrigger,
+} from './ReportMobileFilters';
+import { useResponsive } from '@/devex/hooks/useResponsive';
+import { useI18n } from '@/i18n';
 
 type Row = Record<string, unknown>;
 
@@ -67,8 +73,13 @@ const COL_LABELS: Record<string, string> = {
   LATE_16_30: '16-30 DAYS (LATE)',
   LATE_31_45: '31-45 DAYS (LATE)',
   LATE_46_PLUS: '46+ DAYS',
-  TOTAL_BALANCE: 'Toplam',
+  TOTAL_BALANCE: 'TOTAL_BALANCE', // i18n via sheets.total
 };
+
+function colLabel(key: string, tf: (k: string, fb: string) => string): string {
+  if (key === 'TOTAL_BALANCE') return tf('sheets.total', 'Toplam');
+  return COL_LABELS[key] || key;
+}
 
 const MONEY_KEYS = new Set([
   'CREDIT_LIMIT',
@@ -340,11 +351,20 @@ export function AgingReportSheet({
   loading,
   schemaNote,
 }: Props) {
+  const { language, catalog, tf } = useI18n();
+  const displayName = catalog.reportName(
+    language,
+    reportId,
+    reportName || tf('sheets.fallbackAging', 'Borç Yaşlandırma'),
+  );
+  const { isMobile } = useResponsive();
   const [fieldsEditActive, setFieldsEditActive] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [branchSel, setBranchSel] = useState<Set<string>>(new Set());
   const [salesSel, setSalesSel] = useState<Set<string>>(new Set());
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [charts, setCharts] = useState<ChartSpec[]>(() => loadCharts(reportId));
+  const activeFilterCount = branchSel.size + salesSel.size;
 
   useEffect(() => {
     setCharts(loadCharts(reportId));
@@ -410,6 +430,7 @@ export function AgingReportSheet({
       preferredOrder: PREFERRED_ORDER,
       labelOverrides: COL_LABELS,
       maxVisible: 32,
+      language,
     });
     return cols.map((c) =>
       MONEY_KEYS.has(c.key)
@@ -421,7 +442,7 @@ export function AgingReportSheet({
           }
         : c,
     );
-  }, [keys, displayRows, filtered]);
+  }, [keys, displayRows, filtered, language]);
 
   const layoutDefaults = useMemo(() => buildLayout(charts.length), [charts.length]);
 
@@ -465,14 +486,18 @@ export function AgingReportSheet({
       <div className="corp-header flex flex-wrap items-center justify-between gap-2 px-2.5 sm:px-3 py-2 sm:py-1.5 shrink-0">
         <div className="min-w-0 flex-1 basis-[min(100%,10rem)]">
           <div className="text-[13px] font-semibold text-slate-900 truncate">
-            {reportName || 'Borç Yaşlandırma'}
+            {displayName}
           </div>
           <div className="text-[11px] text-slate-500">
-            IQD · {filtered.length} satır
-            {loading ? ' · yükleniyor…' : ''}
+            {tf('sheets.agingSubtitle', 'IQD · {{count}} satır', { count: filtered.length })}
+            {loading ? tf('sheets.loadingSuffix', ' · yükleniyor…') : ''}
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+          <ReportMobileFilterTrigger
+            activeCount={activeFilterCount}
+            onClick={() => setFiltersOpen(true)}
+          />
           <FieldsEditToggle active={fieldsEditActive} onChange={setFieldsEditActive} />
           {fieldsEditActive && charts.length < MAX_CHARTS ? (
             <Button
@@ -482,18 +507,18 @@ export function AgingReportSheet({
               onClick={addChart}
             >
               <Plus className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Grafik ekle</span>
+              <span className="hidden sm:inline">{tf('sheets.addChart', 'Grafik ekle')}</span>
             </Button>
           ) : null}
           {hasFilter ? (
             <Button
               variant="outline"
               size="sm"
-              className="h-8 gap-1 text-xs rounded-sm shadow-none"
+              className="hidden md:inline-flex h-8 gap-1 text-xs rounded-sm shadow-none"
               onClick={clearFilters}
             >
               <Eraser className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Temizle</span>
+              <span>{tf('sheets.clear', 'Temizle')}</span>
             </Button>
           ) : null}
         </div>
@@ -506,7 +531,8 @@ export function AgingReportSheet({
         </div>
       ) : null}
 
-      <div className="flex-1 min-h-0 overflow-auto p-2">
+      <div className="flex-1 min-h-0 flex overflow-hidden">
+        <div className="flex-1 min-h-0 overflow-auto p-2">
         <ReportGridLayout
           storageKey={`aging-${reportId}-c${charts.length}`}
           defaults={layoutDefaults}
@@ -517,10 +543,10 @@ export function AgingReportSheet({
           panels={[
             {
               id: 'table',
-              title: 'Yaşlandırma tablosu',
+              title: tf('sheets.agingTable', 'Yaşlandırma tablosu'),
               subtitle: selectedKey
-                ? 'Seçili satır vurgulu · tıklayarak filtrele'
-                : 'Satıra tıkla → şube/plasiyer seçimi',
+                ? tf('sheets.agingRowSelected', 'Seçili satır vurgulu · tıklayarak filtrele')
+                : tf('sheets.agingRowHint', 'Satıra tıkla → şube/plasiyer seçimi'),
               children: (
                 <div className="h-full min-h-[200px]">
                   <LanguageProvider>
@@ -542,45 +568,49 @@ export function AgingReportSheet({
                       }}
                       footerLabel={
                         selectedKey
-                          ? 'Seçili satır vurgulu · tıklayarak filtrele'
-                          : 'Satıra tıkla → şube/plasiyer seçimi'
+                          ? tf('sheets.agingRowSelected', 'Seçili satır vurgulu · tıklayarak filtrele')
+                          : tf('sheets.agingRowHint', 'Satıra tıkla → şube/plasiyer seçimi')
                       }
                     />
                   </LanguageProvider>
                 </div>
               ),
             },
-            {
-              id: 'branch',
-              title: 'Branch',
-              children: (
-                <FilterList
-                  title=""
-                  items={branches}
-                  selected={branchSel}
-                  onToggle={(v) => setBranchSel((prev) => toggleInSet(prev, v))}
-                  bare
-                />
-              ),
-            },
-            {
-              id: 'salesman',
-              title: 'Salesman',
-              children: (
-                <FilterList
-                  title=""
-                  items={salesmen}
-                  selected={salesSel}
-                  onToggle={(v) => setSalesSel((prev) => toggleInSet(prev, v))}
-                  searchable
-                  bare
-                />
-              ),
-            },
+            ...(!isMobile
+              ? [
+                  {
+                    id: 'branch',
+                    title: 'Branch',
+                    children: (
+                      <FilterList
+                        title=""
+                        items={branches}
+                        selected={branchSel}
+                        onToggle={(v) => setBranchSel((prev) => toggleInSet(prev, v))}
+                        bare
+                      />
+                    ),
+                  },
+                  {
+                    id: 'salesman',
+                    title: 'Salesman',
+                    children: (
+                      <FilterList
+                        title=""
+                        items={salesmen}
+                        selected={salesSel}
+                        onToggle={(v) => setSalesSel((prev) => toggleInSet(prev, v))}
+                        searchable
+                        bare
+                      />
+                    ),
+                  },
+                ]
+              : []),
             ...chartSeries.map(({ spec, data, total }) => ({
               id: spec.id,
-              title: `${COL_LABELS[spec.dim] || spec.dim} · ${COL_LABELS[spec.measure] || spec.measure}`,
-              subtitle: fieldsEditActive ? 'Grafik yapısını düzenleyin' : undefined,
+              title: `${colLabel(spec.dim, tf)} · ${colLabel(spec.measure, tf)}`,
+              subtitle: fieldsEditActive ? tf('sheets.editChartStructure', 'Grafik yapısını düzenleyin') : undefined,
               children: (
                 <div className="h-full min-h-[140px] p-2 flex flex-col gap-1.5">
                   {fieldsEditActive ? (
@@ -594,12 +624,12 @@ export function AgingReportSheet({
                         className={selectCls}
                         value={spec.dim}
                         onChange={(e) => patchChart(spec.id, { dim: e.target.value })}
-                        aria-label="Boyut"
-                        title="Boyut"
+                        aria-label={tf('sheets.dimension', 'Boyut')}
+                        title={tf('sheets.dimension', 'Boyut')}
                       >
                         {(availableDims.length ? availableDims : DIM_OPTIONS).map((d) => (
                           <option key={d} value={d}>
-                            {COL_LABELS[d] || d}
+                            {colLabel(d, tf)}
                           </option>
                         ))}
                       </select>
@@ -607,13 +637,13 @@ export function AgingReportSheet({
                         className={selectCls}
                         value={spec.measure}
                         onChange={(e) => patchChart(spec.id, { measure: e.target.value })}
-                        aria-label="Ölçü"
-                        title="Ölçü"
+                        aria-label={tf('sheets.measure', 'Ölçü')}
+                        title={tf('sheets.measure', 'Ölçü')}
                       >
                         {(availableMeasures.length ? availableMeasures : MEASURE_OPTIONS).map(
                           (m) => (
                             <option key={m} value={m}>
-                              {COL_LABELS[m] || m}
+                              {colLabel(m, tf)}
                             </option>
                           ),
                         )}
@@ -638,6 +668,29 @@ export function AgingReportSheet({
             })),
           ]}
         />
+        </div>
+
+        <ReportFilterChrome
+          open={filtersOpen}
+          onOpenChange={setFiltersOpen}
+          activeCount={activeFilterCount}
+          title={tf('sheets.reportFilters', 'Rapor filtreleri')}
+          onClear={clearFilters}
+        >
+          <FilterList
+            title="Branch"
+            items={branches}
+            selected={branchSel}
+            onToggle={(v) => setBranchSel((prev) => toggleInSet(prev, v))}
+          />
+          <FilterList
+            title="Salesman"
+            items={salesmen}
+            selected={salesSel}
+            onToggle={(v) => setSalesSel((prev) => toggleInSet(prev, v))}
+            searchable
+          />
+        </ReportFilterChrome>
       </div>
     </div>
   );
@@ -658,6 +711,7 @@ function FilterList({
   searchable?: boolean;
   bare?: boolean;
 }) {
+  const { tf } = useI18n();
   const [q, setQ] = useState('');
   const visible = searchable
     ? items.filter((v) => !q || v.toLowerCase().includes(q.toLowerCase()))
@@ -674,7 +728,7 @@ function FilterList({
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Ara…"
+          placeholder={tf('sheets.search', 'Ara…')}
           className="mb-1.5 h-7 px-2 text-[12px] border border-slate-200 rounded-none"
         />
       ) : null}
@@ -697,7 +751,7 @@ function FilterList({
           );
         })}
         {!visible.length ? (
-          <p className="text-[11px] text-slate-400 px-1.5 py-2">Kayıt yok</p>
+          <p className="text-[11px] text-slate-400 px-1.5 py-2">{tf('sheets.noRecords', 'Kayıt yok')}</p>
         ) : null}
       </div>
     </div>

@@ -24,6 +24,7 @@ import {
   ReportFilterChrome,
   ReportMobileFilterTrigger,
 } from './ReportMobileFilters';
+import { useI18n } from '@/i18n';
 
 type Row = Record<string, unknown>;
 
@@ -77,6 +78,12 @@ function ayYilSortKey(label: string): number {
 }
 
 export function ZamanAnaliziSheet({ reportName, rows, loading }: Props) {
+  const { language, catalog, tf } = useI18n();
+  const displayName = catalog.reportName(
+    language,
+    reportId,
+    reportName || tf('sheets.fallbackTimeAnalysis', 'Zaman Analizi'),
+  );
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [kasaSel, setKasaSel] = useState<Set<string>>(new Set());
   const [hareketSel, setHareketSel] = useState<Set<string>>(new Set());
@@ -171,32 +178,32 @@ export function ZamanAnaliziSheet({ reportName, rows, loading }: Props) {
   const filterPanels = (
     <>
       <FilterList
-        title="Kasa Adı"
+        title={tf('sheets.cashName', 'Kasa Adı')}
         items={uniqueSorted(rows, 'KASA_ADI')}
         selected={kasaSel}
         onToggle={(v) => setKasaSel((p) => toggleInSet(p, v))}
         searchable
       />
       <FilterList
-        title="Hareket Türü"
+        title={tf('sheets.movementType', 'Hareket Türü')}
         items={uniqueSorted(rows, 'HAREKET_TURU')}
         selected={hareketSel}
         onToggle={(v) => setHareketSel((p) => toggleInSet(p, v))}
       />
       <FilterList
-        title="Tarih · Yıl"
+        title={tf('sheets.dateYear', 'Tarih · Yıl')}
         items={uniqueSorted(rows, 'YIL')}
         selected={yilSel}
         onToggle={(v) => setYilSel((p) => toggleInSet(p, v))}
       />
       <FilterList
-        title="Tarih · Çeyrek"
+        title={tf('sheets.dateQuarter', 'Tarih · Çeyrek')}
         items={uniqueSorted(rows, 'CEYREK_ETIKET', ['Q1', 'Q2', 'Q3', 'Q4'])}
         selected={ceyrekSel}
         onToggle={(v) => setCeyrekSel((p) => toggleInSet(p, v))}
       />
       <FilterList
-        title="Tarih · Ay"
+        title={tf('sheets.dateMonth', 'Tarih · Ay')}
         items={uniqueSorted(rows, 'AY_ADI', MONTH_ORDER)}
         selected={aySel}
         onToggle={(v) => setAySel((p) => toggleInSet(p, v))}
@@ -210,11 +217,11 @@ export function ZamanAnaliziSheet({ reportName, rows, loading }: Props) {
         <div className="corp-header px-2.5 sm:px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="min-w-0 flex-1 basis-[min(100%,10rem)]">
             <div className="text-[13px] font-semibold text-slate-900 whitespace-normal break-words">
-              {reportName || 'Zaman Analizi'}
+              {displayName}
             </div>
             <div className="text-[11px] text-slate-500">
-              Aylık ve kümüle bakiye · {filtered.length}/{rows.length} satır
-              {loading ? ' · yenileniyor…' : ''}
+              {tf('sheets.timeAnalysisSubtitle', 'Aylık ve kümüle bakiye · {{filtered}}/{{total}} satır', { filtered: filtered.length, total: rows.length })}
+              {loading ? tf('sheets.refreshing', ' · yenileniyor…') : ''}
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
@@ -228,7 +235,7 @@ export function ZamanAnaliziSheet({ reportName, rows, loading }: Props) {
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-8 text-xs gap-1"
+                className="hidden md:inline-flex h-8 text-xs gap-1"
                 onClick={() => {
                   setKasaSel(new Set());
                   setHareketSel(new Set());
@@ -238,7 +245,7 @@ export function ZamanAnaliziSheet({ reportName, rows, loading }: Props) {
                 }}
               >
                 <Eraser className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Temizle</span>
+                <span>{tf('sheets.clear', 'Temizle')}</span>
               </Button>
             ) : null}
           </div>
@@ -247,13 +254,13 @@ export function ZamanAnaliziSheet({ reportName, rows, loading }: Props) {
         <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden p-2 gap-2">
           <div className="flex-1 min-h-[200px] sm:min-h-[220px] bg-white border border-slate-200 flex flex-col">
             <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 sm:px-3 py-1.5 border-b border-slate-100">
-              <div className="text-[12px] font-semibold text-slate-700">Zaman Analizi</div>
+              <div className="text-[12px] font-semibold text-slate-700">{tf('sheets.timeAnalysis', 'Zaman Analizi')}</div>
               <div className="flex gap-1">
-                <ModeBtn active={mode === 'toplam'} onClick={() => setMode('toplam')} label="Toplam" />
+                <ModeBtn active={mode === 'toplam'} onClick={() => setMode('toplam')} label={tf('sheets.total', 'Toplam')} />
                 <ModeBtn
                   active={mode === 'kumule'}
                   onClick={() => setMode('kumule')}
-                  label="Kümüle"
+                  label={tf('sheets.cumulative', 'Kümüle')}
                 />
               </div>
             </div>
@@ -274,7 +281,7 @@ export function ZamanAnaliziSheet({ reportName, rows, loading }: Props) {
                     <Line
                       type="monotone"
                       dataKey="value"
-                      name={mode === 'toplam' ? 'Toplam' : 'Kümüle'}
+                      name={mode === 'toplam' ? tf('sheets.total', 'Toplam') : tf('sheets.cumulative', 'Kümüle')}
                       stroke={POS}
                       strokeWidth={2}
                       dot={(props) => {
@@ -304,9 +311,9 @@ export function ZamanAnaliziSheet({ reportName, rows, loading }: Props) {
           </div>
 
           <div className="h-auto min-h-[140px] sm:h-[38%] sm:min-h-[160px] grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <MiniBars title="Çeyrekler" data={byQuarter} />
-            <MiniBars title="Aylar" data={byMonth} />
-            <MiniBars title="Haftalar" data={byWeek} />
+            <MiniBars title={tf('sheets.quarters', 'Çeyrekler')} data={byQuarter} />
+            <MiniBars title={tf('sheets.months', 'Aylar')} data={byMonth} />
+            <MiniBars title={tf('sheets.weeks', 'Haftalar')} data={byWeek} />
           </div>
         </div>
       </div>
@@ -315,7 +322,14 @@ export function ZamanAnaliziSheet({ reportName, rows, loading }: Props) {
         open={filtersOpen}
         onOpenChange={setFiltersOpen}
         activeCount={activeFilterCount}
-        title="Zaman filtreleri"
+        title={tf('sheets.timeFilters', 'Zaman filtreleri')}
+        onClear={() => {
+          setKasaSel(new Set());
+          setHareketSel(new Set());
+          setYilSel(new Set());
+          setCeyrekSel(new Set());
+          setAySel(new Set());
+        }}
       >
         {filterPanels}
       </ReportFilterChrome>
@@ -383,8 +397,11 @@ function MiniBars({
 }
 
 function Empty() {
+  const { tf } = useI18n();
   return (
-    <div className="h-full flex items-center justify-center text-xs text-slate-400">Veri yok</div>
+    <div className="h-full flex items-center justify-center text-xs text-slate-400">
+      {tf('sheets.noData', 'Veri yok')}
+    </div>
   );
 }
 
@@ -401,6 +418,7 @@ function FilterList({
   onToggle: (v: string) => void;
   searchable?: boolean;
 }) {
+  const { tf } = useI18n();
   const [q, setQ] = useState('');
   const visible = searchable
     ? items.filter((i) => i.toLowerCase().includes(q.toLowerCase()))
@@ -419,7 +437,7 @@ function FilterList({
         <div className="px-2 pt-1.5">
           <input
             className="w-full h-7 px-2 text-xs border border-slate-200 rounded-sm"
-            placeholder="Ara…"
+            placeholder={tf('sheets.search', 'Ara…')}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />

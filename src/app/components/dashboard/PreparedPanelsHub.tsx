@@ -24,7 +24,9 @@ import { Input } from '@/app/components/ui/input';
 import type { Dashboard } from '@/types/dashboard';
 import {
   MIND_HUB_APPS,
+  visibleMindHubApps,
   findMindSheet,
+  livePresetForApp,
   type MindHubApp,
   type MindHubSheet,
 } from '@/lib/mind-hub-apps';
@@ -40,6 +42,8 @@ import {
 } from '@/lib/panel-favorites';
 import { ensureCoreFirmPins } from '@/lib/dashboard-pins';
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/i18n';
+import { useTenantCountry } from '@/hooks/useTenantCountry';
 
 type Props = {
   dashboards: Dashboard[];
@@ -140,6 +144,27 @@ function StarButton({
   );
 }
 
+function localizeDashboardLabel(
+  catalog: ReturnType<typeof useI18n>['catalog'],
+  language: string,
+  dashboard: Dashboard,
+): { name: string; description: string } {
+  const raw = dashboard.id.replace(/^sample-/, '');
+  if (raw.startsWith('preset-')) {
+    return {
+      name: catalog.panelName(language, raw, dashboard.name),
+      description: catalog.panelDescription(language, raw, dashboard.description),
+    };
+  }
+  if (raw.startsWith('template-')) {
+    return {
+      name: catalog.templateName(language, raw, dashboard.name),
+      description: catalog.templateDescription(language, raw, dashboard.description),
+    };
+  }
+  return { name: dashboard.name, description: dashboard.description };
+}
+
 export function PreparedPanelsHub({
   dashboards,
   searchQuery = '',
@@ -149,11 +174,34 @@ export function PreparedPanelsHub({
   onCreateNew,
   onToggleDashboardFavorite,
 }: Props) {
+  const { language, catalog, t } = useI18n();
+  const { country } = useTenantCountry();
   const [localQ, setLocalQ] = useState('');
   const [grid, setGrid] = useState(true);
   const [favorites, setFavorites] = useState<PanelFavorite[]>(() => listPanelFavorites());
   const favRailRef = useRef<HTMLDivElement>(null);
   const q = (searchQuery || localQ).trim().toLowerCase();
+
+  const appName = useCallback(
+    (app: MindHubApp) => catalog.mindAppName(language, app.id, app.name),
+    [catalog, language],
+  );
+  const appDesc = useCallback(
+    (app: MindHubApp) => {
+      const fromMind = catalog.mindAppDescription(language, app.id, app.description || '');
+      if (fromMind) return fromMind;
+      const presetId = livePresetForApp(app.id);
+      if (presetId) {
+        return catalog.panelDescription(language, presetId, app.description || '');
+      }
+      return app.description || '';
+    },
+    [catalog, language],
+  );
+  const sheetName = useCallback(
+    (sheet: MindHubSheet) => catalog.mindSheetName(language, sheet.id, sheet.name),
+    [catalog, language],
+  );
 
   useEffect(() => {
     const sync = () => setFavorites(listPanelFavorites());
@@ -190,25 +238,30 @@ export function PreparedPanelsHub({
   const favKeySet = useMemo(() => new Set(favorites.map((f) => f.key)), [favorites]);
 
   const prepared = useMemo(() => {
-    const list = [...MIND_HUB_APPS].sort(
-      (a, b) => (a.priority ?? 99) - (b.priority ?? 99) || a.name.localeCompare(b.name, 'tr'),
+    const list = visibleMindHubApps(MIND_HUB_APPS).sort(
+      (a, b) =>
+        (a.priority ?? 99) - (b.priority ?? 99) ||
+        appName(a).localeCompare(appName(b), language),
     );
     if (!q) return list;
-    return list.filter(
-      (a) =>
-        a.name.toLowerCase().includes(q) ||
-        (a.description || '').toLowerCase().includes(q),
-    );
-  }, [q]);
+    return list.filter((a) => {
+      const name = appName(a).toLowerCase();
+      const desc = appDesc(a).toLowerCase();
+      return name.includes(q) || desc.includes(q) || a.name.toLowerCase().includes(q);
+    });
+  }, [q, appName, appDesc, language, country]);
 
   const saved = useMemo(() => {
     if (!q) return dashboards;
-    return dashboards.filter(
-      (d) =>
-        d.name.toLowerCase().includes(q) ||
-        (d.description || '').toLowerCase().includes(q),
-    );
-  }, [dashboards, q]);
+    return dashboards.filter((d) => {
+      const loc = localizeDashboardLabel(catalog, language, d);
+      return (
+        loc.name.toLowerCase().includes(q) ||
+        (loc.description || '').toLowerCase().includes(q) ||
+        d.name.toLowerCase().includes(q)
+      );
+    });
+  }, [dashboards, q, catalog, language]);
 
   const total = prepared.length + saved.length;
 
@@ -226,7 +279,7 @@ export function PreparedPanelsHub({
         if (!app) continue;
         cards.push({
           key: f.key,
-          title: app.name,
+          title: appName(app),
           subtitle: `${app.sheets.length} sheet`,
           accent: app.accent || 'default',
           onOpen: () => onOpenApp(app),
@@ -236,8 +289,8 @@ export function PreparedPanelsHub({
         if (!hit) continue;
         cards.push({
           key: f.key,
-          title: hit.sheet.name,
-          subtitle: hit.app.name,
+          title: sheetName(hit.sheet),
+          subtitle: appName(hit.app),
           accent: hit.app.accent || 'default',
           onOpen: () => {
             if (onOpenSheet) onOpenSheet(hit.app, hit.sheet);
@@ -249,7 +302,7 @@ export function PreparedPanelsHub({
         if (!dash) continue;
         cards.push({
           key: f.key,
-          title: dash.name,
+          title: localizeDashboardLabel(catalog, language, dash).name,
           subtitle: 'Kayıtlı',
           accent: categoryAccent(dash.category),
           onOpen: () => onOpenDashboard(dash),
@@ -257,7 +310,17 @@ export function PreparedPanelsHub({
       }
     }
     return cards;
-  }, [favorites, dashboards, onOpenApp, onOpenDashboard, onOpenSheet]);
+  }, [
+    favorites,
+    dashboards,
+    onOpenApp,
+    onOpenDashboard,
+    onOpenSheet,
+    appName,
+    sheetName,
+    catalog,
+    language,
+  ]);
 
   const toggleAppFav = useCallback((app: MindHubApp) => {
     setFavorites(
@@ -410,7 +473,7 @@ export function PreparedPanelsHub({
       </div>
 
       {grid ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 min-[480px]:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-2 sm:gap-3">
           {prepared.map((app) => {
             const a = ACCENT[app.accent || 'default'];
             const Icon = a.Icon;
@@ -422,37 +485,37 @@ export function PreparedPanelsHub({
                 onClick={() => onOpenApp(app)}
                 className="group corp-surface text-left overflow-hidden hover:border-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/40 transition-colors"
               >
-                <div className={cn('h-1.5 w-full', a.bar)} />
-                <div className="p-3.5">
-                  <div className="flex items-start gap-3">
+                <div className={cn('h-1 w-full sm:h-1.5', a.bar)} />
+                <div className="p-2.5 sm:p-3.5">
+                  <div className="flex items-center gap-2 sm:items-start sm:gap-3">
                     <div
                       className={cn(
-                        'w-10 h-10 shrink-0 flex items-center justify-center rounded-sm',
+                        'w-8 h-8 sm:w-10 sm:h-10 shrink-0 flex items-center justify-center rounded-sm',
                         a.tint,
                         a.icon,
                       )}
                     >
-                      <Icon className="w-5 h-5" />
+                      <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-1">
-                        <h3 className="text-[13px] font-semibold text-slate-900 leading-snug whitespace-normal break-words group-hover:text-slate-700">
-                          {app.name}
+                        <h3 className="text-[12px] sm:text-[13px] font-semibold text-slate-900 leading-snug line-clamp-2 break-words group-hover:text-slate-700">
+                          {appName(app)}
                         </h3>
                         <StarButton active={fav} onClick={() => toggleAppFav(app)} />
                       </div>
-                      {app.description ? (
-                        <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">
-                          {app.description}
+                      {appDesc(app) ? (
+                        <p className="hidden sm:block text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">
+                          {appDesc(app)}
                         </p>
                       ) : null}
-                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                      <div className="mt-1.5 sm:mt-2.5 flex flex-wrap items-center gap-1 sm:gap-1.5">
                         <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide bg-slate-100 text-slate-600">
-                          {app.sheets.length} sheet
+                          {t('dashboard.gallery.sheetCount', { count: app.sheets.length })}
                         </span>
                         {app.priority === 1 ? (
-                          <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide bg-rose-50 text-rose-800">
-                            Öncelik
+                          <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide bg-rose-50 text-rose-800">
+                            {t('dashboard.gallery.priority')}
                           </span>
                         ) : null}
                       </div>
@@ -468,6 +531,7 @@ export function PreparedPanelsHub({
             const Icon = a.Icon;
             const fav =
               favKeySet.has(dashFavoriteKey(dashboard.id)) || Boolean(dashboard.isFavorite);
+            const loc = localizeDashboardLabel(catalog, language, dashboard);
             return (
               <button
                 key={dashboard.id}
@@ -475,36 +539,38 @@ export function PreparedPanelsHub({
                 onClick={() => onOpenDashboard(dashboard)}
                 className="group corp-surface text-left overflow-hidden hover:border-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/40 transition-colors"
               >
-                <div className={cn('h-1.5 w-full', a.bar)} />
-                <div className="p-3.5">
-                  <div className="flex items-start gap-3">
+                <div className={cn('h-1 w-full sm:h-1.5', a.bar)} />
+                <div className="p-2.5 sm:p-3.5">
+                  <div className="flex items-center gap-2 sm:items-start sm:gap-3">
                     <div
                       className={cn(
-                        'w-10 h-10 shrink-0 flex items-center justify-center rounded-sm',
+                        'w-8 h-8 sm:w-10 sm:h-10 shrink-0 flex items-center justify-center rounded-sm',
                         a.tint,
                         a.icon,
                       )}
                     >
-                      <Icon className="w-5 h-5" />
+                      <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-1">
-                        <h3 className="text-[13px] font-semibold text-slate-900 leading-snug whitespace-normal break-words group-hover:text-slate-700">
-                          {dashboard.name}
+                        <h3 className="text-[12px] sm:text-[13px] font-semibold text-slate-900 leading-snug line-clamp-2 break-words group-hover:text-slate-700">
+                          {loc.name}
                         </h3>
                         <StarButton active={fav} onClick={() => toggleDashFav(dashboard)} />
                       </div>
-                      {dashboard.description ? (
-                        <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">
-                          {dashboard.description}
+                      {loc.description ? (
+                        <p className="hidden sm:block text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">
+                          {loc.description}
                         </p>
                       ) : null}
-                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                      <div className="mt-1.5 sm:mt-2.5 flex flex-wrap items-center gap-1 sm:gap-1.5">
                         <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide bg-slate-100 text-slate-600">
-                          {dashboard.charts?.length || 0} widget
+                          {t('dashboard.gallery.widgetCount', {
+                            count: dashboard.charts?.length || 0,
+                          })}
                         </span>
-                        <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide bg-blue-50 text-blue-800">
-                          Kayıtlı
+                        <span className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide bg-blue-50 text-blue-800">
+                          {t('dashboard.gallery.saved')}
                         </span>
                       </div>
                     </div>
@@ -517,13 +583,13 @@ export function PreparedPanelsHub({
           <button
             type="button"
             onClick={onCreateNew}
-            className="corp-surface border-dashed border-slate-300 bg-slate-50/60 hover:bg-white hover:border-slate-400 min-h-[132px] flex flex-col items-center justify-center gap-2 text-slate-500 hover:text-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/40"
+            className="corp-surface border-dashed border-slate-300 bg-slate-50/60 hover:bg-white hover:border-slate-400 min-h-[88px] sm:min-h-[132px] flex flex-col items-center justify-center gap-1.5 sm:gap-2 p-2.5 text-slate-500 hover:text-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/40"
           >
-            <span className="w-10 h-10 flex items-center justify-center border border-dashed border-slate-300 bg-white text-slate-500">
-              <Plus className="w-5 h-5" />
+            <span className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center border border-dashed border-slate-300 bg-white text-slate-500">
+              <Plus className="w-4 h-4 sm:w-5 sm:h-5" />
             </span>
-            <span className="text-[13px] font-semibold">Yeni panel</span>
-            <span className="text-[11px] text-slate-400">Boş dashboard oluştur</span>
+            <span className="text-[12px] sm:text-[13px] font-semibold">{t('dashboard.gallery.newPanel')}</span>
+            <span className="hidden sm:block text-[11px] text-slate-400">{t('dashboard.gallery.newPanelHint')}</span>
           </button>
         </div>
       ) : (
@@ -546,11 +612,13 @@ export function PreparedPanelsHub({
                     <Icon className="w-4 h-4" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="text-[13px] font-medium text-slate-900 truncate">{app.name}</div>
-                    <div className="text-[11px] text-slate-500 truncate">{app.description}</div>
+                    <div className="text-[13px] font-medium text-slate-900 truncate">
+                      {appName(app)}
+                    </div>
+                    <div className="text-[11px] text-slate-500 truncate">{appDesc(app)}</div>
                   </div>
                   <span className="text-[11px] text-slate-400 tabular-nums shrink-0">
-                    {app.sheets.length} sheet
+                    {t('dashboard.gallery.sheetCount', { count: app.sheets.length })}
                   </span>
                 </button>
                 <StarButton active={fav} onClick={() => toggleAppFav(app)} />
@@ -561,6 +629,7 @@ export function PreparedPanelsHub({
             const a = ACCENT[categoryAccent(d.category)];
             const Icon = a.Icon;
             const fav = favKeySet.has(dashFavoriteKey(d.id)) || Boolean(d.isFavorite);
+            const loc = localizeDashboardLabel(catalog, language, d);
             return (
               <div
                 key={d.id}
@@ -575,8 +644,8 @@ export function PreparedPanelsHub({
                     <Icon className="w-4 h-4" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="text-[13px] font-medium text-slate-900 truncate">{d.name}</div>
-                    <div className="text-[11px] text-slate-500 truncate">{d.description}</div>
+                    <div className="text-[13px] font-medium text-slate-900 truncate">{loc.name}</div>
+                    <div className="text-[11px] text-slate-500 truncate">{loc.description}</div>
                   </div>
                   <span className="text-[11px] text-slate-400 shrink-0">kayıtlı</span>
                 </button>

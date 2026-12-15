@@ -90,7 +90,7 @@ LOGO_DB_PASSWORD=xxx
 LOGO_DB_NAME=LOGO_001_2025
 ```
 - [ ] LOGO database accessible
-- [ ] NEBIM database accessible (if used)
+- [ ] LOGO database accessible
 - [ ] Connection pooling configured
 - [ ] Query timeout set (30s)
 

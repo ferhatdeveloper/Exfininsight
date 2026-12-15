@@ -579,7 +579,7 @@ queries:
     attribution: Yönetici paket — firma/dönem/tarih şablonlandı
     parameters: [firm_no, period, date_from, date_to]
     sql_template: |
-      SELECT TOP 50
+      SELECT TOP 5000
         C.CODE AS CARI_KODU,
         C.DEFINITION_ AS CARI_ADI,
         ISNULL(C.SPECODE, N'') AS CARI_OZEL1,
@@ -622,7 +622,7 @@ queries:
     attribution: Yönetici paket — firma/dönem/tarih şablonlandı
     parameters: [firm_no, period, date_from, date_to]
     sql_template: |
-      SELECT TOP 50
+      SELECT TOP 5000
         ISNULL(NULLIF(LTRIM(RTRIM(I.STGRPCODE)), N''), N'(grupsuz)') AS STOK_GRUP,
         ISNULL(SUM(
           CASE
@@ -669,7 +669,7 @@ queries:
     attribution: Yönetici paket — firma/dönem/tarih şablonlandı
     parameters: [firm_no, period, date_from, date_to]
     sql_template: |
-      SELECT TOP 100
+      SELECT TOP 5000
         ISNULL(SLS.CODE, N'(atanmamış)') AS SATIS_ELEMANI_KODU,
         ISNULL(SLS.DEFINITION_, N'(atanmamış)') AS SATIS_ELEMANI,
         ISNULL(SUM(
@@ -702,7 +702,7 @@ queries:
     attribution: Yönetici paket — firma/dönem şablonlandı
     parameters: [firm_no, period]
     sql_template: |
-      SELECT TOP 100
+      SELECT TOP 5000
         C.CODE AS CARI_KODU,
         C.DEFINITION_ AS CARI_ADI,
         ISNULL(C.TELNRS1, N'') AS TELEFON,

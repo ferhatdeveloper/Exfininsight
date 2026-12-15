@@ -14,7 +14,7 @@
 5. ✅ Auth System (Login, Signup, Logout, Profile)
 6. ✅ User Menu & Settings
 7. ✅ Global Topbar & Navigation
-8. ✅ Report Browser (190+ reports)
+8. ✅ Report Browser (LOGO reports)
 
 ### **SPRINT 2 - Advanced Features (100% ✅)**
 9. ✅ Report Builder (Visual + SQL)
@@ -41,7 +41,7 @@
 1. ❌ **GitHub API Real Integration**
    - Connect to https://github.com/ferhatdeveloper/api_servis
    - Real LOGO DB queries
-   - Real NEBIM DB queries
+   - Real LOGO DB queries
    - Connection pooling
 
 2. ❌ **Report Viewer Component**
@@ -105,7 +105,7 @@ exfin-insight/
 │   │       └── ui/ ✅ (50+ components)
 │   ├── data/
 │   │   ├── logo-reports.ts ✅ (160+ reports)
-│   │   └── nebim-reports.ts ✅ (30+ reports)
+│   │   └── logo-reports ✅ (LOGO raporları)
 │   ├── i18n/ ✅ (TR, EN, AR, Sorani)
 │   ├── lib/
 │   │   ├── crypto.ts ✅ (NEW)
@@ -195,7 +195,7 @@ npm run build
 - [ ] Real data flow ❌
 
 ### **Özellikler (P1)**
-- [x] Report browser (190+ reports)
+- [x] Report browser (LOGO reports)
 - [x] Report builder (visual + SQL)
 - [x] Multi-channel messaging
 - [ ] Report viewer ❌
@@ -323,7 +323,7 @@ npm run build
 - **Components:** 60+
 - **API Endpoints:** 20
 - **Database Tables:** 8
-- **Reports:** 190+ (LOGO + NEBIM)
+- **Reports:** LOGO raporları
 
 ### **Sprint Detayları:**
 - **Sprint 1:** 10 dosya, ~2,000 satır, 2 saat
@@ -337,7 +337,7 @@ npm run build
 ### **1. GitHub API Real Integration** (4 saat)
 - Connect to customer's API service
 - Real LOGO queries
-- Real NEBIM queries
+- Real LOGO queries
 - Error handling
 - Connection pooling
 
@@ -392,7 +392,7 @@ npm run build
 ✅ Login/Signup/Logout sistemi
 ✅ User profile & settings
 ✅ Connection manager (3 tip)
-✅ Report browser (190+ rapor)
+✅ Report browser (LOGO raporları)
 ✅ Report builder (visual + SQL)
 ✅ Multi-channel messaging (WhatsApp, Telegram, Email, SMS)
 ✅ Message scheduling
@@ -406,7 +406,7 @@ npm run build
 ❌ GitHub API real integration
 ❌ Report viewer
 ❌ AI NL-to-SQL
-❌ Real LOGO/NEBIM data
+❌ Real LOGO data
 
 ### **Eksik (İkincil):**
 ❌ Settings page

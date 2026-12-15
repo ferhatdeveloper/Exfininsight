@@ -155,134 +155,6 @@ const logoDemoDashboard: Dashboard = {
   ]
 };
 
-// NEBIM V3 Demo Dashboard
-const nebimDemoDashboard: Dashboard = {
-  id: 'demo-nebim-retail',
-  name: '🛍️ NEBIM Perakende Paneli',
-  description: 'Mağaza satışları, stok ve müşteri analizleri',
-  category: 'sales',
-  dataSource: 'NEBIM',
-  isFavorite: false,
-  isTemplate: false,
-  createdAt: new Date('2025-01-18'),
-  updatedAt: new Date('2025-01-22'),
-  charts: [
-    {
-      id: 'nebim-kpi-daily-sales',
-      type: 'kpi',
-      title: 'Bugünkü Satış',
-      dataSource: 'NEBIM V3',
-      query: 'SELECT SUM(Amount) FROM SaleTransactions WHERE Date = CAST(GETDATE() AS DATE)',
-      color: '#10b981',
-      data: [{ value: 58750, change: 12.4 }]
-    },
-    {
-      id: 'nebim-kpi-transactions',
-      type: 'kpi',
-      title: 'İşlem Sayısı',
-      dataSource: 'NEBIM V3',
-      query: 'SELECT COUNT(*) FROM SaleTransactions WHERE Date = CAST(GETDATE() AS DATE)',
-      color: '#06b6d4',
-      data: [{ value: 234, change: 8.1 }]
-    },
-    {
-      id: 'nebim-kpi-avg-basket',
-      type: 'kpi',
-      title: 'Ortalama Sepet',
-      dataSource: 'NEBIM V3',
-      query: 'SELECT AVG(Amount) FROM SaleTransactions WHERE Date = CAST(GETDATE() AS DATE)',
-      color: '#8b5cf6',
-      data: [{ value: 251, change: 3.7 }]
-    },
-    {
-      id: 'nebim-kpi-loyalty',
-      type: 'kpi',
-      title: 'Sadakat Üyesi',
-      dataSource: 'NEBIM V3',
-      query: 'SELECT COUNT(*) FROM Customers WHERE LoyaltyCard = 1',
-      color: '#f59e0b',
-      data: [{ value: 4582, change: 15.8 }]
-    },
-    {
-      id: 'nebim-hourly-sales',
-      type: 'line',
-      title: 'Saatlik Satış Trendi (Bugün)',
-      dataSource: 'NEBIM V3',
-      query: 'SELECT DATEPART(HOUR, Time) AS Hour, SUM(Amount) FROM SaleTransactions GROUP BY DATEPART(HOUR, Time)',
-      color: '#06b6d4',
-      data: [
-        { name: '09:00', value: 2100 },
-        { name: '10:00', value: 3500 },
-        { name: '11:00', value: 4200 },
-        { name: '12:00', value: 5800 },
-        { name: '13:00', value: 6500 },
-        { name: '14:00', value: 7200 },
-        { name: '15:00', value: 6800 },
-        { name: '16:00', value: 7500 },
-        { name: '17:00', value: 8200 },
-        { name: '18:00', value: 6900 }
-      ]
-    },
-    {
-      id: 'nebim-store-performance',
-      type: 'bar',
-      title: 'Mağaza Performansı',
-      dataSource: 'NEBIM V3',
-      query: 'SELECT StoreName, SUM(Amount) FROM SaleTransactions GROUP BY StoreName',
-      color: '#1e3a8a',
-      data: [
-        { name: 'Merkez Mağaza', value: 185000 },
-        { name: 'AVM Şubesi', value: 152000 },
-        { name: 'Cadde Mağazası', value: 138000 },
-        { name: 'Online', value: 125000 },
-        { name: 'Outlet', value: 89000 }
-      ]
-    },
-    {
-      id: 'nebim-payment-types',
-      type: 'pie',
-      title: 'Ödeme Türleri',
-      dataSource: 'NEBIM V3',
-      query: 'SELECT PaymentType, COUNT(*) FROM Payments GROUP BY PaymentType',
-      color: '#10b981',
-      data: [
-        { name: 'Kredi Kartı', value: 45 },
-        { name: 'Nakit', value: 30 },
-        { name: 'Mobil Ödeme', value: 15 },
-        { name: 'Hediye Çeki', value: 7 },
-        { name: 'Diğer', value: 3 }
-      ]
-    },
-    {
-      id: 'nebim-stock-alerts',
-      type: 'bar',
-      title: 'Kritik Stok Uyarıları (Mağaza Bazlı)',
-      dataSource: 'NEBIM V3',
-      query: 'SELECT StoreName, COUNT(*) FROM Inventory WHERE Qty < MinQty GROUP BY StoreName',
-      color: '#ef4444',
-      data: [
-        { name: 'Merkez', value: 23 },
-        { name: 'AVM', value: 18 },
-        { name: 'Cadde', value: 15 },
-        { name: 'Outlet', value: 12 },
-        { name: 'Depo', value: 8 }
-      ]
-    }
-  ],
-  layouts: [
-    // KPI Row
-    { i: 'nebim-kpi-daily-sales', x: 0, y: 0, w: 3, h: 2, minW: 2, minH: 2 },
-    { i: 'nebim-kpi-transactions', x: 3, y: 0, w: 3, h: 2, minW: 2, minH: 2 },
-    { i: 'nebim-kpi-avg-basket', x: 6, y: 0, w: 3, h: 2, minW: 2, minH: 2 },
-    { i: 'nebim-kpi-loyalty', x: 9, y: 0, w: 3, h: 2, minW: 2, minH: 2 },
-    // Charts
-    { i: 'nebim-hourly-sales', x: 0, y: 2, w: 8, h: 4, minW: 4, minH: 3 },
-    { i: 'nebim-payment-types', x: 8, y: 2, w: 4, h: 4, minW: 3, minH: 3 },
-    { i: 'nebim-store-performance', x: 0, y: 6, w: 6, h: 4, minW: 4, minH: 3 },
-    { i: 'nebim-stock-alerts', x: 6, y: 6, w: 6, h: 4, minW: 4, minH: 3 }
-  ]
-};
-
 // Financial Analysis Dashboard
 const financeDemoDashboard: Dashboard = {
   id: 'demo-finance-analysis',
@@ -514,7 +386,6 @@ const inventoryDemoDashboard: Dashboard = {
 export function loadDemoData(): number {
   const demoDashboards = [
     logoDemoDashboard,
-    nebimDemoDashboard,
     financeDemoDashboard,
     inventoryDemoDashboard
   ];
@@ -550,7 +421,6 @@ export function loadDemoData(): number {
 export function clearDemoData(): void {
   const demoIds = [
     'demo-logo-executive',
-    'demo-nebim-retail',
     'demo-finance-analysis',
     'demo-inventory'
   ];
@@ -584,7 +454,6 @@ export function isDemoDataLoaded(): boolean {
 
 export const demoDashboards = {
   logo: logoDemoDashboard,
-  nebim: nebimDemoDashboard,
   finance: financeDemoDashboard,
   inventory: inventoryDemoDashboard
 };

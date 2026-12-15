@@ -8,6 +8,12 @@ const BYPASS_FIRM_CODE = import.meta.env.VITE_BYPASS_FIRM_CODE || 'DEMO';
 const BYPASS_TENANT_ID =
   import.meta.env.VITE_BYPASS_TENANT_ID || '10000000-0000-0000-0000-000000000001';
 
+export interface ReportPermissions {
+  allowed_categories: string[];
+  allowed_report_ids: string[];
+  all_reports?: boolean;
+}
+
 export interface AuthUser {
   id: string;
   email: string;
@@ -17,6 +23,40 @@ export interface AuthUser {
   tenant_id?: string;
   firm_code?: string | null;
   tenant_name?: string | null;
+  is_active?: boolean;
+  logo_usercode?: string | null;
+  source?: string;
+  report_role_id?: string | null;
+  report_role_code?: string | null;
+  report_role_name?: string | null;
+  report_permissions?: ReportPermissions;
+}
+
+export interface ManagedUser {
+  id: string;
+  email: string;
+  name?: string | null;
+  role: string;
+  firm_no?: string;
+  tenant_id?: string;
+  is_active: boolean;
+  logo_usercode?: string | null;
+  source?: string;
+  report_role_id?: string | null;
+  report_role_code?: string | null;
+  report_role_name?: string | null;
+  created_at?: string;
+}
+
+export interface ReportRole {
+  id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+  all_reports: boolean;
+  is_system: boolean;
+  allowed_categories: string[];
+  allowed_report_ids: string[];
 }
 
 export interface AuthTenant {
@@ -50,6 +90,8 @@ function bypassUser(): AuthUser {
     tenant_id: BYPASS_TENANT_ID,
     firm_code: BYPASS_FIRM_CODE,
     tenant_name: 'Demo Firma',
+    is_active: true,
+    report_permissions: { allowed_categories: [], allowed_report_ids: [], all_reports: true },
   };
 }
 
@@ -191,24 +233,50 @@ export const authClient = {
     }
   },
 
+  async authFetch(path: string, init: RequestInit = {}) {
+    const token = this.getToken();
+    if (!token || token === 'bypass_token') {
+      throw new Error('Auth required');
+    }
+    const headers: Record<string, string> = {
+      ...(init.headers as Record<string, string>),
+      Authorization: `Bearer ${token}`,
+    };
+    if (init.body && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
+    const tenant = this.getTenant();
+    if (tenant?.code) {
+      headers['X-Tenant-Code'] = tenant.code;
+      headers['X-Firm-Code'] = tenant.code;
+    }
+    return fetch(`${AUTH_URL}${path}`, { ...init, headers });
+  },
+
+  async listUsers(): Promise<{ users: ManagedUser[]; error?: string }> {
+    try {
+      const res = await this.authFetch('/auth/users');
+      const data = await res.json();
+      if (!res.ok) return { users: [], error: data.error || 'List failed' };
+      return { users: data.users || [] };
+    } catch (e: any) {
+      return { users: [], error: e.message || 'Network error' };
+    }
+  },
+
   async createUser(input: {
     email: string;
-    password: string;
+    password?: string;
     name?: string;
     role?: string;
     firm_no?: string;
-  }): Promise<{ data: AuthUser | null; error?: string }> {
-    const token = this.getToken();
-    if (!token || token === 'bypass_token') {
-      return { data: null, error: 'Auth required' };
-    }
+    logo_usercode?: string;
+    is_active?: boolean;
+    source?: string;
+  }): Promise<{ data: ManagedUser | null; error?: string }> {
     try {
-      const res = await fetch(`${AUTH_URL}/auth/users`, {
+      const res = await this.authFetch('/auth/users', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
         body: JSON.stringify(input),
       });
       const data = await res.json();
@@ -216,6 +284,156 @@ export const authClient = {
       return { data };
     } catch (e: any) {
       return { data: null, error: e.message || 'Network error' };
+    }
+  },
+
+  async patchUser(
+    id: string,
+    patch: {
+      is_active?: boolean;
+      name?: string;
+      role?: string;
+      reset_password?: boolean;
+      report_role_id?: string | null;
+    },
+  ): Promise<{ data: ManagedUser | null; error?: string }> {
+    try {
+      const res = await this.authFetch(`/auth/users/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+      const data = await res.json();
+      if (!res.ok) return { data: null, error: data.error || 'Update failed' };
+      return { data };
+    } catch (e: any) {
+      return { data: null, error: e.message || 'Network error' };
+    }
+  },
+
+  async syncLogoUsers(opts?: {
+    users?: { usercode: string; name?: string; email?: string }[];
+    reset_passwords?: boolean;
+  }): Promise<{
+    success?: boolean;
+    created?: number;
+    updated?: number;
+    skipped?: number;
+    error?: string;
+    note?: string;
+  }> {
+    try {
+      const res = await this.authFetch('/auth/users/sync-logo', {
+        method: 'POST',
+        body: JSON.stringify(opts || {}),
+      });
+      const data = await res.json();
+      if (!res.ok) return { error: data.error || data.detail || 'Sync failed' };
+      return data;
+    } catch (e: any) {
+      return { error: e.message || 'Network error' };
+    }
+  },
+
+  async getReportPermissions(userId: string): Promise<{
+    allowed_categories: string[];
+    allowed_report_ids: string[];
+    error?: string;
+  }> {
+    try {
+      const res = await this.authFetch(`/auth/users/${userId}/report-permissions`);
+      const data = await res.json();
+      if (!res.ok) {
+        return { allowed_categories: [], allowed_report_ids: [], error: data.error };
+      }
+      return {
+        allowed_categories: data.allowed_categories || [],
+        allowed_report_ids: data.allowed_report_ids || [],
+      };
+    } catch (e: any) {
+      return { allowed_categories: [], allowed_report_ids: [], error: e.message };
+    }
+  },
+
+  async setReportPermissions(
+    userId: string,
+    input: { allowed_categories: string[]; allowed_report_ids: string[] },
+  ): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const res = await this.authFetch(`/auth/users/${userId}/report-permissions`, {
+        method: 'PUT',
+        body: JSON.stringify(input),
+      });
+      const data = await res.json();
+      if (!res.ok) return { ok: false, error: data.error || 'Save failed' };
+      return { ok: true };
+    } catch (e: any) {
+      return { ok: false, error: e.message || 'Network error' };
+    }
+  },
+
+  async listReportRoles(): Promise<{ roles: ReportRole[]; error?: string }> {
+    try {
+      const res = await this.authFetch('/auth/report-roles');
+      const data = await res.json();
+      if (!res.ok) return { roles: [], error: data.error || 'List roles failed' };
+      return { roles: data.roles || [] };
+    } catch (e: any) {
+      return { roles: [], error: e.message || 'Network error' };
+    }
+  },
+
+  async createReportRole(input: {
+    code: string;
+    name: string;
+    description?: string;
+    all_reports?: boolean;
+    allowed_categories?: string[];
+    allowed_report_ids?: string[];
+  }): Promise<{ data: ReportRole | null; error?: string }> {
+    try {
+      const res = await this.authFetch('/auth/report-roles', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+      const data = await res.json();
+      if (!res.ok) return { data: null, error: data.error || 'Create role failed' };
+      return { data };
+    } catch (e: any) {
+      return { data: null, error: e.message || 'Network error' };
+    }
+  },
+
+  async updateReportRole(
+    id: string,
+    input: {
+      name?: string;
+      description?: string;
+      all_reports?: boolean;
+      allowed_categories?: string[];
+      allowed_report_ids?: string[];
+    },
+  ): Promise<{ data: ReportRole | null; error?: string }> {
+    try {
+      const res = await this.authFetch(`/auth/report-roles/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(input),
+      });
+      const data = await res.json();
+      if (!res.ok) return { data: null, error: data.error || 'Update role failed' };
+      return { data };
+    } catch (e: any) {
+      return { data: null, error: e.message || 'Network error' };
+    }
+  },
+
+  async deleteReportRole(id: string): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const res = await this.authFetch(`/auth/report-roles/${id}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return { ok: false, error: data.error || 'Delete failed' };
+      return { ok: true };
+    } catch (e: any) {
+      return { ok: false, error: e.message || 'Network error' };
     }
   },
 

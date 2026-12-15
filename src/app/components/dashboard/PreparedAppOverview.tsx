@@ -26,6 +26,7 @@ import {
   togglePanelFavorite,
 } from '@/lib/panel-favorites';
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/i18n';
 
 type Props = {
   app: MindHubApp;
@@ -86,10 +87,23 @@ export function PreparedAppOverview({
   onCreateSheet,
   onOpenLivePreset,
 }: Props) {
+  const { language, catalog, t } = useI18n();
   const [tab, setTab] = useState<'sheets' | 'bookmarks' | 'stories'>('sheets');
   const [q, setQ] = useState('');
   const [favTick, setFavTick] = useState(0);
   const livePresetId = livePresetForApp(app.id);
+  const localizedAppName = catalog.mindAppName(language, app.id, app.name);
+  const localizedAppDesc =
+    catalog.mindAppDescription(language, app.id, app.description || '') ||
+    (livePresetId
+      ? catalog.panelDescription(language, livePresetId, app.description || '')
+      : app.description || '');
+  const sheetLabel = (sheet: MindHubSheet) => ({
+    name: catalog.mindSheetName(language, sheet.id, sheet.name),
+    subtitle: sheet.subtitle
+      ? catalog.mindSheetSubtitle(language, sheet.id, sheet.subtitle)
+      : undefined,
+  });
 
   useEffect(() => {
     const sync = () => setFavTick((n) => n + 1);
@@ -111,16 +125,23 @@ export function PreparedAppOverview({
   }, [app.id, favTick]);
 
   const sheets = useMemo(() => {
-    const filtered = app.sheets.filter((s) =>
-      !q.trim() ? true : s.name.toLowerCase().includes(q.trim().toLowerCase()),
-    );
+    const qq = q.trim().toLowerCase();
+    const filtered = app.sheets.filter((s) => {
+      if (!qq) return true;
+      const loc = sheetLabel(s);
+      return (
+        loc.name.toLowerCase().includes(qq) ||
+        (loc.subtitle || '').toLowerCase().includes(qq) ||
+        s.name.toLowerCase().includes(qq)
+      );
+    });
     return [...filtered].sort((a, b) => {
       const af = favKeys.has(sheetFavoriteKey(app.id, a.id)) ? 1 : 0;
       const bf = favKeys.has(sheetFavoriteKey(app.id, b.id)) ? 1 : 0;
       if (bf !== af) return bf - af;
-      return a.name.localeCompare(b.name, 'tr');
+      return sheetLabel(a).name.localeCompare(sheetLabel(b).name, language);
     });
-  }, [app.sheets, app.id, q, favKeys]);
+  }, [app.sheets, app.id, q, favKeys, language, catalog]);
 
   const bookmarkedSheets = useMemo(() => {
     void favTick;
@@ -152,7 +173,7 @@ export function PreparedAppOverview({
               size="icon"
               className="h-9 w-9 sm:h-8 sm:w-8 shrink-0 rounded-sm border-slate-200 shadow-none"
               onClick={onBack}
-              title="Panellere dön"
+              title={t('dashboard.gallery.backToPanels')}
             >
               <ArrowLeft className="w-4 h-4" />
             </Button>
@@ -164,14 +185,14 @@ export function PreparedAppOverview({
               )}
               aria-hidden
             >
-              {(app.name.replace(/[^A-Za-zÇĞİÖŞÜçğıöşü0-9]/g, '').slice(0, 3) || 'APP').toUpperCase()}
+              {(localizedAppName.replace(/[^A-Za-zÇĞİÖŞÜçğıöşü0-9]/g, '').slice(0, 3) || 'APP').toUpperCase()}
             </div>
             <div className="min-w-0 flex-1">
               <div className="text-[10px] sm:text-[11px] font-medium uppercase tracking-wide text-slate-400">
-                Hazır panel
+                {t('dashboard.gallery.preparedPanel')}
               </div>
               <h1 className="text-[15px] sm:text-xl font-semibold text-slate-900 tracking-tight leading-snug whitespace-normal break-words">
-                {app.name}
+                {localizedAppName}
               </h1>
             </div>
             {livePresetId && onOpenLivePreset ? (
@@ -181,23 +202,23 @@ export function PreparedAppOverview({
                 variant="outline"
                 className="shrink-0 h-9 sm:h-8 rounded-sm border-slate-200 shadow-none text-xs gap-1.5 px-2.5"
                 onClick={() => onOpenLivePreset(livePresetId)}
-                title="KPI + grafik canlı özet"
+                title={t('dashboard.gallery.liveSummary')}
               >
                 <Activity className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Canlı özet</span>
+                <span className="hidden sm:inline">{t('dashboard.gallery.liveSummary')}</span>
               </Button>
             ) : null}
           </div>
 
           <div className="sm:pl-14 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[11px] text-slate-500 min-w-0">
             <span className="min-w-0 whitespace-normal break-words">
-              {app.description || 'Analiz paneli'}
+              {localizedAppDesc || t('dashboard.gallery.analysisPanel')}
             </span>
             <span className="text-slate-300 shrink-0" aria-hidden>
               ·
             </span>
             <span className="shrink-0 tabular-nums text-slate-600">
-              {app.sheets.length} sayfa
+              {t('dashboard.gallery.pageCount', { count: app.sheets.length })}
             </span>
           </div>
         </div>
@@ -205,11 +226,11 @@ export function PreparedAppOverview({
         <div className="flex items-center gap-0 px-1.5 sm:px-3 border-t border-slate-100 overflow-x-auto">
           {(
             [
-              ['sheets', 'Sheets', LayoutGrid],
-              ['bookmarks', 'Bookmarks', Bookmark],
-              ['stories', 'Stories', BookOpen],
+              ['sheets', 'dashboard.gallery.sheets', LayoutGrid],
+              ['bookmarks', 'dashboard.gallery.bookmarks', Bookmark],
+              ['stories', 'dashboard.gallery.stories', BookOpen],
             ] as const
-          ).map(([id, label, Icon]) => (
+          ).map(([id, labelKey, Icon]) => (
             <button
               key={id}
               type="button"
@@ -222,7 +243,7 @@ export function PreparedAppOverview({
               )}
             >
               <Icon className="w-3.5 h-3.5 shrink-0" />
-              {label}
+              {t(labelKey)}
             </button>
           ))}
         </div>
@@ -233,7 +254,7 @@ export function PreparedAppOverview({
           <>
             <div className="flex flex-wrap items-center gap-2 mb-3">
               <div className="text-[13px] font-semibold text-slate-800 mr-auto">
-                Sheets
+                {t('dashboard.gallery.sheets')}
                 <span className="ml-1.5 text-slate-400 font-normal tabular-nums">
                   ({sheets.length})
                 </span>
@@ -243,7 +264,7 @@ export function PreparedAppOverview({
                 <Input
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
-                  placeholder="Sheet ara…"
+                  placeholder={t('dashboard.gallery.searchSheet')}
                   className="h-8 w-[160px] pl-8 text-xs rounded-sm border-slate-200 shadow-none bg-white"
                 />
               </div>
@@ -255,7 +276,7 @@ export function PreparedAppOverview({
                   onClick={onCreateSheet}
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  Yeni sheet
+                  {t('dashboard.gallery.newSheet')}
                 </Button>
               ) : null}
             </div>
@@ -263,6 +284,7 @@ export function PreparedAppOverview({
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
               {sheets.map((sheet) => {
                 const fav = favKeys.has(sheetFavoriteKey(app.id, sheet.id));
+                const loc = sheetLabel(sheet);
                 return (
                   <div
                     key={sheet.id}
@@ -306,15 +328,17 @@ export function PreparedAppOverview({
                           {fav ? (
                             <Star className="w-3 h-3 fill-amber-400 text-amber-400 shrink-0 mt-0.5" />
                           ) : null}
-                          <span>{sheet.name}</span>
+                          <span>{loc.name}</span>
                         </div>
-                        {sheet.subtitle ? (
+                        {loc.subtitle ? (
                           <div className="text-[11px] text-slate-500 mt-0.5 whitespace-normal break-words">
-                            {sheet.subtitle}
+                            {loc.subtitle}
                           </div>
                         ) : null}
                         {!sheet.queryId ? (
-                          <div className="text-[11px] text-amber-700 mt-1">Bağlı sorgu yok</div>
+                          <div className="text-[11px] text-amber-700 mt-1">
+                            {t('dashboard.gallery.noLinkedQuery')}
+                          </div>
                         ) : (
                           <div className="text-[10px] uppercase tracking-wide text-slate-400 mt-1.5">
                             {sheet.queryId}
@@ -335,7 +359,7 @@ export function PreparedAppOverview({
                 <span className="w-10 h-10 flex items-center justify-center border border-dashed border-slate-300 bg-white">
                   <Plus className="w-5 h-5" />
                 </span>
-                <span className="text-[13px] font-semibold">Yeni sheet</span>
+                <span className="text-[13px] font-semibold">{t('dashboard.gallery.newSheet')}</span>
               </button>
             </div>
           </>
@@ -345,13 +369,15 @@ export function PreparedAppOverview({
           bookmarkedSheets.length ? (
             <div className="space-y-3">
               <div className="text-[13px] font-semibold text-slate-800">
-                Favori sheet’ler
+                {t('dashboard.gallery.favoriteSheets')}
                 <span className="ml-1.5 text-slate-400 font-normal tabular-nums">
                   ({bookmarkedSheets.length})
                 </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                {bookmarkedSheets.map((sheet) => (
+                {bookmarkedSheets.map((sheet) => {
+                  const loc = sheetLabel(sheet);
+                  return (
                   <button
                     key={sheet.id}
                     type="button"
@@ -362,14 +388,15 @@ export function PreparedAppOverview({
                     <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0 mt-0.5" />
                     <div className="min-w-0">
                       <div className="text-[13px] font-semibold text-slate-900 truncate">
-                        {sheet.name}
+                        {loc.name}
                       </div>
                       <div className="text-[11px] text-slate-500 truncate">
-                        {sheet.subtitle || sheet.queryId || 'Sheet'}
+                        {loc.subtitle || sheet.queryId || 'Sheet'}
                       </div>
                     </div>
                   </button>
-                ))}
+                  );
+                })}
               </div>
             </div>
           ) : (

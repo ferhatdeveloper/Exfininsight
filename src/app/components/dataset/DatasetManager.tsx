@@ -647,7 +647,6 @@ function CreateDatasetDialog({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="LOGO_ERP_PROD">LOGO ERP PROD</SelectItem>
-                  <SelectItem value="NEBIM_V3">NEBIM V3</SelectItem>
                   <SelectItem value="DEMO_DB">Demo Database</SelectItem>
                 </SelectContent>
               </Select>

@@ -26,12 +26,6 @@ LOGO_DB_USER=sa
 LOGO_DB_PASSWORD=your-password
 LOGO_DB_NAME=LOGO_001_2025
 
-# NEBIM V3 Database
-NEBIM_DB_HOST=192.168.1.51
-NEBIM_DB_PORT=1433
-NEBIM_DB_USER=sa
-NEBIM_DB_PASSWORD=your-password
-NEBIM_DB_NAME=NEBIM_V3_PROD
 
 # API Configuration
 API_PORT=8080
@@ -261,7 +255,6 @@ tail -f /var/log/exfin-api/error.log
 ┌──────▼──────────────────────────────┐
 │   ERP Database                      │
 │   - LOGO ERP (MSSQL)                │
-│   - NEBIM V3 (MSSQL)                │
 └─────────────────────────────────────┘
 ```
 
@@ -342,7 +335,7 @@ Your EXFIN Insight platform is now production-ready.
 - Password: demo123
 
 **Features Enabled:**
-- ✅ 190+ LOGO/NEBIM reports
+- ✅ LOGO reports
 - ✅ AI NL-to-SQL query generation
 - ✅ Real-time dashboard refresh
 - ✅ Multi-channel messaging (WhatsApp/Telegram/Email/SMS)

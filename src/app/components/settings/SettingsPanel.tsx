@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useI18n } from '@/i18n';
+import { useI18n, languageMetadata, type Language } from '@/i18n';
 import {
   Settings,
   User,
@@ -24,6 +24,8 @@ import { Switch } from '@/app/components/ui/switch';
 import { Separator } from '@/app/components/ui/separator';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { toast } from 'sonner';
+import { useTenantCountry } from '@/hooks/useTenantCountry';
+import type { TenantCountry } from '@/lib/tenant-country';
 
 interface SettingsPanelProps {
   onClose: () => void;
@@ -66,6 +68,7 @@ interface NotificationSettings {
 
 export function SettingsPanel({ onClose }: SettingsPanelProps) {
   const { t, language, setLanguage } = useI18n();
+  const { country, setCountry } = useTenantCountry();
 
   const [userSettings, setUserSettings] = useState<UserSettings>({
     name: 'Demo User',
@@ -383,7 +386,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                         })
                       }
                     />
-                    <p className="text-xs text-muted-foreground">Milliseconds</p>
+                    <p className="text-xs text-muted-foreground">{t('settings.milliseconds')}</p>
                   </div>
 
                   <div className="space-y-2">
@@ -549,12 +552,32 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="tr">🇹🇷 Türkçe</SelectItem>
-                      <SelectItem value="en">🇬🇧 English</SelectItem>
-                      <SelectItem value="ar">🇸🇦 العربية</SelectItem>
-                      <SelectItem value="ckb">🇮🇶 سۆرانی (Sorani)</SelectItem>
+                      {(Object.keys(languageMetadata) as Language[]).map((code) => (
+                        <SelectItem key={code} value={code}>
+                          {languageMetadata[code].flag} {languageMetadata[code].nativeName}
+                        </SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Ülke / bölge</Label>
+                  <Select
+                    value={country}
+                    onValueChange={(value) => setCountry(value as TenantCountry)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="IQ">Irak (varsayılan)</SelectItem>
+                      <SelectItem value="TR">Türkiye</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    Türkiye dışında vergi paket raporları menüde gizlenir.
+                  </p>
                 </div>
 
                 <div className="space-y-2">

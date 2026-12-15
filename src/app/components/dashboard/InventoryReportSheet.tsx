@@ -28,6 +28,7 @@ import {
   ReportFilterChrome,
   ReportMobileFilterTrigger,
 } from './ReportMobileFilters';
+import { useI18n } from '@/i18n';
 
 function roundRowNums(r: Row): Row {
   const out: Row = { ...r };
@@ -90,6 +91,12 @@ export function InventoryReportSheet({
   loading,
   schemaNote,
 }: Props) {
+  const { language, catalog, tf } = useI18n();
+  const displayName = catalog.reportName(
+    language,
+    reportId,
+    reportName || tf('sheets.fallbackInventory', 'Envanter Raporu'),
+  );
   const [fieldsEditActive, setFieldsEditActive] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [locSel, setLocSel] = useState<Set<string>>(new Set());
@@ -199,11 +206,11 @@ export function InventoryReportSheet({
         <div className="corp-header flex flex-wrap items-center justify-between gap-2 px-2 sm:px-3 py-1.5 shrink-0">
           <div className="min-w-0 flex-1 basis-[min(100%,12rem)]">
             <div className="text-[13px] font-semibold text-slate-900 truncate">
-              {reportName || 'Envanter Raporu'}
+              {displayName}
             </div>
             <div className="text-[11px] text-slate-500">
-              {filtered.length} satır
-              {loading ? ' · yükleniyor…' : ''}
+              {tf('sheets.rowsCount', '{{count}} satır', { count: filtered.length })}
+              {loading ? tf('sheets.loadingSuffix', ' · yükleniyor…') : ''}
             </div>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap justify-end">
@@ -216,11 +223,11 @@ export function InventoryReportSheet({
               <Button
                 variant="outline"
                 size="sm"
-                className="h-8 gap-1 text-xs rounded-sm shadow-none"
+                className="hidden md:inline-flex h-8 gap-1 text-xs rounded-sm shadow-none"
                 onClick={clearFilters}
               >
                 <Eraser className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Temizle</span>
+                <span>{tf('sheets.clear', 'Temizle')}</span>
               </Button>
             ) : null}
           </div>
@@ -242,7 +249,7 @@ export function InventoryReportSheet({
               </div>
               {barData.length === 0 ? (
                 <div className="h-full flex items-center justify-center text-xs text-slate-400">
-                  Veri yok
+                  {tf('sheets.noData', 'Veri yok')}
                 </div>
               ) : (
                 <ResponsiveContainer width="100%" height="90%">
@@ -271,7 +278,7 @@ export function InventoryReportSheet({
                   storageNamespace={`inv-wh-${reportId}`}
                   enableGrouping={false}
                   fieldsEditable={fieldsEditActive}
-                  footerLabel="Ambar özeti"
+                  footerLabel={tf('sheets.warehouseSummary', 'Ambar özeti')}
                 />
               </LanguageProvider>
             </div>
@@ -300,7 +307,7 @@ export function InventoryReportSheet({
                 storageNamespace={`inv-prod-${reportId}`}
                 enableGrouping={fieldsEditActive}
                 fieldsEditable={fieldsEditActive}
-                footerLabel="Ürün pivot"
+                footerLabel={tf('sheets.productPivot', 'Ürün pivot')}
               />
             </LanguageProvider>
           </div>
@@ -311,7 +318,8 @@ export function InventoryReportSheet({
         open={filtersOpen}
         onOpenChange={setFiltersOpen}
         activeCount={locSel.size + whSel.size}
-        title="Envanter filtreleri"
+        title={tf('sheets.inventoryFilters', 'Envanter filtreleri')}
+        onClear={clearFilters}
       >
         <FilterList
           title="LOCATION"
@@ -344,6 +352,7 @@ function ChipFilter({
   selected: Set<string>;
   onToggle: (v: string) => void;
 }) {
+  const { tf } = useI18n();
   if (!items.length) return null;
   return (
     <div className="min-w-0">
@@ -365,7 +374,7 @@ function ChipFilter({
                   : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400',
               ].join(' ')}
             >
-              {item || '(boş)'}
+              {item || tf('sheets.emptyParen', '(boş)')}
             </button>
           );
         })}
@@ -389,6 +398,7 @@ function FilterList({
   searchable?: boolean;
   className?: string;
 }) {
+  const { tf } = useI18n();
   const [q, setQ] = useState('');
   const visible = searchable
     ? items.filter((i) => i.toLowerCase().includes(q.toLowerCase()))
@@ -405,7 +415,7 @@ function FilterList({
       {searchable ? (
         <input
           className="mx-2 mb-1 h-9 sm:h-7 px-2 text-sm sm:text-xs border border-slate-200 rounded-sm"
-          placeholder="Ara…"
+          placeholder={tf('sheets.search', 'Ara…')}
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
@@ -427,7 +437,7 @@ function FilterList({
             </label>
           );
         })}
-        {!visible.length ? <p className="text-xs text-slate-400 px-2 py-2">Kayıt yok</p> : null}
+        {!visible.length ? <p className="text-xs text-slate-400 px-2 py-2">{tf('sheets.noRecords', 'Kayıt yok')}</p> : null}
       </div>
     </div>
   );

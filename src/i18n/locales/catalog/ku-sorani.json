@@ -1,0 +1,1113 @@
+{
+  "reports": {
+    "logo-001": {
+      "name": "لیستی حسابی مشتەری",
+      "description": "لیستی هەموو حسابەکانی مشتەری/دابینکەر"
+    },
+    "logo-002": {
+      "name": "باڵانسی حسابەکان",
+      "description": "باڵانسی قەرز/قەرزدەر بەپێی حساب"
+    },
+    "logo-003": {
+      "name": "جووڵەی حساب",
+      "description": "وردەکاری جووڵەی حساب"
+    },
+    "logo-004": {
+      "name": "ڕاپۆرتی تەمەنی وەرگرتنەوە",
+      "description": "شیکاری تەمەنی وەرگرتنەوە بەپێی وادە"
+    },
+    "logo-005": {
+      "name": "شیکاری مەترسی حساب",
+      "description": "سنووری مەترسی قەرز (DBSLIMIT1) و ڕێژەی بەکارهێنان"
+    },
+    "logo-006": {
+      "name": "لیستی کارتی کۆگا",
+      "description": "لیستی هەموو کارتەکانی کۆگا"
+    },
+    "logo-007": {
+      "name": "بڕی کۆگا بەپێی کۆگاخانە",
+      "description": "بڕی کۆگا بەپێی کۆگاخانە"
+    },
+    "logo-008": {
+      "name": "جووڵەی چوونەژوورەوە/دەرچوونی کۆگا",
+      "description": "وردەکاری جووڵەی چوونەژوورەوە و دەرچوونی کۆگا"
+    },
+    "logo-009": {
+      "name": "ئاستی کۆگای گرنگ",
+      "description": "کاڵاکانی خوار ئاستی کەمترین"
+    },
+    "logo-010": {
+      "name": "خێرایی سووڕی کۆگا",
+      "description": "شیکاری خێرایی سووڕی کۆگا"
+    },
+    "logo-011": {
+      "name": "فاکتۆرەکانی فرۆشتن",
+      "description": "لیستی فاکتۆرەکانی فرۆشتن"
+    },
+    "logo-012": {
+      "name": "وردەکاری فاکتۆری فرۆشتن",
+      "description": "وردەکاری هێڵەکانی فاکتۆری فرۆشتن"
+    },
+    "logo-013": {
+      "name": "شیکاری فرۆشتن بەپێی حساب",
+      "description": "شیکاری فرۆشتن بەپێی حسابی مشتەری"
+    },
+    "logo-014": {
+      "name": "شیکاری فرۆشتن بەپێی بەرهەم",
+      "description": "شیکاری فرۆشتن بەپێی بەرهەم"
+    },
+    "logo-015": {
+      "name": "ڕەوتی فرۆشتنی مانگانە",
+      "description": "شیکاری ڕەوتی فرۆشتنی مانگانە"
+    },
+    "logo-016": {
+      "name": "فاکتۆرەکانی کڕین",
+      "description": "لیستی فاکتۆرەکانی کڕین"
+    },
+    "logo-017": {
+      "name": "شیکاری کڕین بەپێی دابینکەر",
+      "description": "شیکاری کڕین بەپێی دابینکەر"
+    },
+    "logo-018": {
+      "name": "جووڵەی قاسە",
+      "description": "جووڵەی چوونەژوورەوە و دەرچوونی قاسە"
+    },
+    "logo-019": {
+      "name": "جووڵەی بانک",
+      "description": "جووڵەی حسابەکانی بانک"
+    },
+    "logo-020": {
+      "name": "باڵانسی قاسە/بانک",
+      "description": "باڵانسی حسابەکانی قاسە و بانک"
+    },
+    "logo-021": {
+      "name": "فەرمانی بەرهەمهێنان",
+      "description": "لیستی فەرمانەکانی بەرهەمهێنان"
+    },
+    "logo-051": {
+      "name": "زۆرترین فرۆشراوی کۆگا",
+      "description": "EncokSatilanStok — ڕیزبەندی بڕ/بڕی پارەی فرۆشتنی ماوە"
+    },
+    "logo-052": {
+      "name": "زۆرترین کڕدراوی کۆگا",
+      "description": "EncokAlinanStok — ڕیزبەندی بڕ/بڕی پارەی کڕینی ماوە"
+    },
+    "logo-053": {
+      "name": "زۆرترین فرۆشتنی حساب",
+      "description": "EncokSatisYapilanCari — کۆی فرۆشتن بەپێی حساب"
+    },
+    "logo-054": {
+      "name": "زۆرترین کڕینی حساب",
+      "description": "EncokAlimYapilanCari — کۆی کڕین بەپێی دابینکەر"
+    },
+    "logo-055": {
+      "name": "حسابی بێ جووڵە",
+      "description": "HareketGormeyenCariler — حسابی چالاک بێ CLFLINE لە ماوەدا"
+    },
+    "logo-056": {
+      "name": "کۆگای بێ جووڵە",
+      "description": "HareketGormeyenStoklar — کاڵای چالاک بێ STLINE لە ماوەدا"
+    },
+    "logo-057": {
+      "name": "لیستی فاکتۆری خزمەت",
+      "description": "HizmetFaturaListesi — فاکتۆر بە هێڵی خزمەت LINETYPE=4"
+    },
+    "logo-058": {
+      "name": "ئێکسترەی حساب لەگەڵ کۆگا",
+      "description": "StokluCariExtre — جووڵەی حساب + هێڵی کۆگای پەیوەندیدار (ئەگەر هەبێت)"
+    },
+    "logo-059": {
+      "name": "شیکاری گشتی (کڕین/فرۆشتنی مانگانە)",
+      "description": "GenelAnaliz — کۆی خاڵی کڕین/فرۆشتن/گەڕاندنەوەی مانگانە (تاگی XML)"
+    },
+    "logo-060": {
+      "name": "لیستی وەرگرتنەوە",
+      "description": "وەرگرتنەوەی CLFLINE — حساب · فرۆشیار · شوێن · IQD/USD"
+    },
+    "logo-061": {
+      "name": "ڕاپۆرتی فرۆشتنی ڕۆژانەی فرۆشیار",
+      "description": "SaticiGunlukRapor — پوختەی فاکتۆری ڕۆژانە بەپێی فرۆشیار"
+    },
+    "logo-062": {
+      "name": "پوختەی تێچووی فیش",
+      "description": "FisMaliyet — پوختەی تێچووی فیش/هێڵی کۆگا (PRICE*AMOUNT)؛ مۆتۆری تێچووی تەواو نییە"
+    },
+    "logo-063": {
+      "name": "هێڵی فرۆشتنی مانگانە بەپێی حساب",
+      "description": "هێڵی فرۆشتن/گەڕاندنەوە بەپێی حساب، کۆگا، فرۆشیار و مانگ"
+    },
+    "logo-064": {
+      "name": "هێڵی فرۆشتن و قازانجی مانگانە",
+      "description": "بڕی خاڵ، تێچوو و قازانج لە هێڵی فرۆشتن/گەڕاندنەوە"
+    },
+    "logo-065": {
+      "name": "وردەکاری فاکتۆری خزمەتی وەرگیراو",
+      "description": "هێڵی فاکتۆری خزمەتی وەرگیراو — حساب، پڕۆژە، ژمێریاری، کۆگاخانە"
+    },
+    "logo-066": {
+      "name": "بڕ و بەهای کۆگای کۆگاخانە",
+      "description": "بڕی لەدەست، ناوەند و بەهای کۆ بەپێی کۆگاخانە"
+    },
+    "logo-067": {
+      "name": "جووڵەی فرۆشتن بەپێی حساب",
+      "description": "پوختەی فرۆشتن بەپێی حساب + کۆگا + کۆگاخانە + فرۆشیار"
+    },
+    "logo-068": {
+      "name": "جووڵەی گواستنەوەی نێوان کۆگاخانە",
+      "description": "فیشی گواستنەوەی کۆگاخانە — لە/بۆ و بڕ"
+    },
+    "logo-069": {
+      "name": "دۆخی وەرگرتنەوەی فرۆشیار",
+      "description": "دوا فاکتۆر، دوا وەرگرتنەوە و کۆی قەرز بەپێی فرۆشیار"
+    },
+    "logo-070": {
+      "name": "پوختەی دۆخی حساب",
+      "description": "دوا جووڵە، دوا فاکتۆری فرۆشتن، دوا وەرگرتنەوە و باڵانسی ماوە"
+    },
+    "logo-071": {
+      "name": "بەراوردکردنی باڵانسی حساب و ژمێریاری",
+      "description": "قەرز/قەرزدەری حساب لەگەڵ باڵانسی حسابی ژمێریاری پەیوەندیدار بەراورد دەکات"
+    },
+    "logo-072": {
+      "name": "پوختەی KPIی ماوەی بەڕێوەبەر",
+      "description": "فرۆشتن، گەڕاندنەوە، داهاتی خاڵ، قازانجی خەملێنراو و وەرگرتنەوەی کراوە — پوختەی یەک ڕیز"
+    },
+    "logo-073": {
+      "name": "فرۆشتن و قازانجی مانگانەی بەڕێوەبەر",
+      "description": "داهاتی خاڵ، گەڕاندنەوە و قازانجی خەملێنراو بەپێی مانگ"
+    },
+    "logo-074": {
+      "name": "زۆرترین فرۆشتنی حسابی بەڕێوەبەر",
+      "description": "بەرزترین ٥٠ حساب بەپێی داهاتی خاڵ"
+    },
+    "logo-075": {
+      "name": "فرۆشتنی گرووپی کۆگای بەڕێوەبەر",
+      "description": "داهاتی خاڵ و قازانج بەپێی گرووپی کۆگا"
+    },
+    "logo-076": {
+      "name": "ئەدای فرۆشیاری بەڕێوەبەر",
+      "description": "داهاتی خاڵ، گەڕاندنەوە و ژمارەی فاکتۆر بەپێی فرۆشیار"
+    },
+    "logo-077": {
+      "name": "پوختەی وەرگرتنەوەی کراوەی بەڕێوەبەر",
+      "description": "حسابەکانی باڵانسی ئەرێنی — بەرزترین وەرگرتنەوەکان"
+    },
+    "logo-078": {
+      "name": "بەهای کۆگای کۆگاخانەی بەڕێوەبەر",
+      "description": "بڕی لەدەست و بەهای کۆگا بەپێی کۆگاخانە"
+    },
+    "logo-079": {
+      "name": "میزان (باڵانسی حسابەکان)",
+      "description": "قەرز/قەرزدەر و باڵانس بەپێی کۆدی حساب (EMFLINE DEBIT/CREDIT)"
+    },
+    "logo-080": {
+      "name": "پوختەی بیلانچۆ (پۆلی حساب)",
+      "description": "حسابەکانی پۆلی ١–٥ — پوختەی سامان / سەرچاوە"
+    },
+    "logo-081": {
+      "name": "پوختەی خشتەی داهات",
+      "description": "پوختەی حسابی داهات/خەرجی پۆلی ٦–٧"
+    },
+    "logo-082": {
+      "name": "باڵانسی حسابەکانی ژمێریاری",
+      "description": "پلانی حساب + قەرز/قەرزدەر/باڵانسی ماوە"
+    },
+    "logo-083": {
+      "name": "بەراوردکردنی ماوە (فرۆشتنی مانگانە)",
+      "description": "داهاتی خاڵی مانگانە — بەراوردکردنی ماوە"
+    },
+    "logo-084": {
+      "name": "باڵانسی قاسە",
+      "description": "باڵانس بەپێی کارتی قاسە بە SIGN/AMOUNT"
+    },
+    "logo-085": {
+      "name": "تەمەنی وادەی چەک/بەڵگەنامە",
+      "description": "پۆرتفۆلیۆی چەک/بەڵگەنامە — بەشی وادە"
+    },
+    "logo-086": {
+      "name": "باڵانسی بانک (SIGN/AMOUNT)",
+      "description": "باڵانسی حسابی بانک — هێڵکاری BNFLINE SIGN/AMOUNT"
+    },
+    "logo-087": {
+      "name": "تەمەنی قەرز (Mind AGING)",
+      "description": "Mind AGING REPORT — Customer/Branch/Salesman + بەشی TODAY…٣١-٤٥ ڕۆژ (IQD)"
+    },
+    "logo-088": {
+      "name": "INVENTORY REPORT (Mind)",
+      "description": "Mind INVENTORY — LOCATION × تەن، پوختەی کۆگاخانە، پیڤۆتی بەرهەم (SPECODE2/3/5)؛ TON≈ONHAND/1000"
+    },
+    "logo-089": {
+      "name": "فرۆشتنی هەرێمی (بەرهەم × هەرێم)",
+      "description": "داهاتی خاڵی بەرهەم بەپێی هەرێم — ناوەند / دهۆک / زاخۆ"
+    },
+    "logo-090": {
+      "name": "ئەدای فرۆشیار (خاڵ / بەرهەم / قازانج)",
+      "description": "فرۆشیار — خاڵی جیاواز، بەرهەمی جیاواز، قازانجی گەورە"
+    },
+    "logo-091": {
+      "name": "فرۆشتنی بەرهەمی فرۆشیار",
+      "description": "بەرهەم × فرۆشیار × هەرێم داهاتی خاڵ"
+    },
+    "logo-092": {
+      "name": "دۆخی بانک (لق / دراو)",
+      "description": "باڵانسی حسابی بانک — لق، جۆری حساب، دراو"
+    },
+    "logo-093": {
+      "name": "لیستی جووڵەی بانک",
+      "description": "هێڵی مامەڵەی بانک — بەروار، جۆر، حساب، بڕ"
+    },
+    "logo-094": {
+      "name": "قەرز قەرزدەر (بەپێی هەرێم)",
+      "description": "قەرز/قەرزدەری حساب، هەرێم، دوا وەرگرتنەوە"
+    },
+    "logo-095": {
+      "name": "ئێکسترەی قاسە (لەگەڵ فرۆشیار)",
+      "description": "جووڵەی قاسە — کۆدی دەسەڵات، وەرگرتنەوە/پارەدان"
+    },
+    "logo-096": {
+      "name": "قازانجی وردەکاری فرۆشتن",
+      "description": "بەرهەم × حساب × کۆگاخانە × فرۆشیار — تێچوو، قازانج، ڕێژە"
+    },
+    "logo-097": {
+      "name": "بەهای کۆگا و فرۆشتنی مانگانە",
+      "description": "بەهای کۆگای کۆگاخانە + بڕی فرۆشتنی کانوون–کانوون"
+    },
+    "logo-098": {
+      "name": "فرۆشتنی مانگانە بەپێی مشتەری",
+      "description": "پیڤۆتی فرۆشتنی مانگانەی حساب + باڵانسی قەرز"
+    },
+    "logo-099": {
+      "name": "شیکاری ئامانجی فرۆشیار",
+      "description": "بڕ/پارەی ڕاستەقینە؛ ٪ سەرکەوتن ئەگەر ئامانجی SPECODE ژمارەیی بێت"
+    },
+    "logo-100": {
+      "name": "شیکاری قاسە (دۆخی گشتی)",
+      "description": "Qlik شیکاری قاسە — قاسە/جووڵە/ساڵ-مانگ؛ قەرز · قەرزدەر · باڵانس"
+    },
+    "logo-101": {
+      "name": "دۆخی قاسە لە نێوان دوو بەروار",
+      "description": "باڵانسی سەرەتا / ناوەوە / کۆتایی ماوە — کارتەکانی قاسە"
+    },
+    "logo-102": {
+      "name": "پوختەی باج (فرۆشتن / کڕین / گەڕاندنەوە)",
+      "description": "بنەما / بڕی باجی فرۆشتن و کڕینی ماوە — ئامادەکردنی ڕاگەیاندن"
+    },
+    "logo-103": {
+      "name": "باڵانسی حسابی باج (١٩١ / ٣٩١)",
+      "description": "حسابەکانی باجی دەرکەوتوو / حسابکراو — قەرز/قەرزدەر/باڵانسی ماوە"
+    },
+    "logo-104": {
+      "name": "تێپەڕاندنی سنووری مەترسی",
+      "description": "حسابەکانی DBSLIMIT1 — باڵانس، سنووری ماوە، بڕی تێپەڕاندن"
+    },
+    "logo-105": {
+      "name": "دۆخی نەقد (قاسە + بانک)",
+      "description": "باڵانسی قاسە و بانک لە یەک لیست — پوختەی دۆخی نەقد"
+    },
+    "logo-106": {
+      "name": "پوختەی تێچووی کۆگا (گرووپ)",
+      "description": "بڕی لەدەست، ناوەند و بەهای کۆگا بەپێی گرووپی کۆگا"
+    },
+    "logo-107": {
+      "name": "پوختەی موئاڤین (حسابی چڕ)",
+      "description": "چڕترین حسابەکانی ژمێریاری لە ماوەدا — کۆنترۆڵی کۆتایی ماوە"
+    },
+    "logo-108": {
+      "name": "KPIی قازانجی ماوە",
+      "description": "داهاتی خاڵ، تێچووی دەرچوون، قازانجی گەورە و ڕێژە — KPIی یەک ڕیز"
+    },
+    "logo-109": {
+      "name": "ڕاپۆرتی وەرگرتنەوە (Mind)",
+      "description": "Mind ڕاپۆرتی وەرگرتنەوە — مشتەری / فرۆشیار+شوێن / ڕۆژانە؛ IQD+USD"
+    },
+    "logo-114": {
+      "name": "پلانی وادە (بەشی وەرگرتنەوە)",
+      "description": "هێڵی وادەی کراوە — حساب، وادە، ماوە، بەش؛ حسابی باڵانسی قەرز"
+    },
+    "logo-115": {
+      "name": "پوختەی ڕێکخستنی بانک",
+      "description": "قەرز/قەرزدەر/خاڵ و ژمارەی فیش بەپێی حسابی بانک بۆ ماوەی بەروار"
+    },
+    "logo-116": {
+      "name": "شیکاری گەڕاندنەوەی فرۆشتن",
+      "description": "گەڕاندنەوەی فرۆشتن TRCODE 2/3 — حساب، کۆگا، فرۆشیار، مانگ؛ بڕ/پارە"
+    },
+    "logo-117": {
+      "name": "لیستی پارەدان",
+      "description": "پارەدانی حساب TRCODE 2/21 — حساب، بڕ، بەروار، دراو"
+    },
+    "logo-110": {
+      "name": "وردەکاری پۆرتفۆلیۆی چەک/بەڵگەنامە",
+      "description": "لیستی هێڵی پۆرتفۆلیۆی چەک/بەڵگەنامە — حساب، ڕۆژی وادە، دۆخ (وردتر لە logo-085)"
+    },
+    "logo-111": {
+      "name": "ئێکسترەی حسابی دراوی بیانی",
+      "description": "ئێکسترەی CLFLINE + CLCARD بە دراو — SIGN/AMOUNT، نرخ، TRNET، CURCODE"
+    },
+    "logo-112": {
+      "name": "دۆخی فەرمانی کراوە",
+      "description": "هێڵی فەرمانی کراوە — بڕ، ناردن، ماوە؛ STATUS کراوە و ماوە > ٠"
+    },
+    "logo-113": {
+      "name": "پەیوەندی ناردن / فاکتۆری فەرمان",
+      "description": "فەرمان → وەسڵ / فاکتۆر پوختە (ORFLINE→STLINE→STFICHE/INVOICE)"
+    },
+    "logo-118": {
+      "name": "شوێنکەوتنی کۆگای زنجیرە / لۆت",
+      "description": "جووڵەی زنجیرە/لۆت — STLINE.SPECODE باشترین هەوڵ ئەگەر SLTRANS نەبێت"
+    },
+    "logo-119": {
+      "name": "کۆگای ئەمانەت / سپاردە",
+      "description": "فیشی ئەمانەت/سپاردە (TRCODE 12/13) — حساب، کۆگا، بڕ، پارە"
+    },
+    "logo-120": {
+      "name": "لادانی داشکاندنی فرۆشتن",
+      "description": "فرۆشتن (٧/٨) — PRICEی لیست vs LINENET، DISTDISC، ٪ داشکاندن"
+    },
+    "logo-121": {
+      "name": "جیاوازی ژماردن و گواستنەوەی کۆگاخانە",
+      "description": "گواستنەوەی کۆگاخانە (٢٥) + ژماردن (٥٠/٥١)؛ ناوی کۆگاخانە L_CAPIWHOUSE"
+    },
+    "logo-122": {
+      "name": "وردەکاری موئاڤین (جووڵەی حساب)",
+      "description": "هێڵی EMFLINE+EMUHACC — حساب، بەروار، فیش، DEBIT/CREDIT، LINEEXP، حساب"
+    },
+    "logo-123": {
+      "name": "پوختەی ناوەندی خەرجی / پڕۆژە",
+      "description": "بڕی خاڵ و پوختەی تێچوو بەپێی ناوەندی خەرجی + پڕۆژە (GROUP BY)"
+    },
+    "logo-124": {
+      "name": "کۆنترۆڵی داخستنی ماوە",
+      "description": "میزان قەرز=قەرزدەر · حساب vs ١٢٠/٣٢٠ · نەقد قاسە+بانک — باج نییە"
+    },
+    "logo-125": {
+      "name": "فیرەی بەرهەمهێنان / WIP",
+      "description": "بڕی پلان/ڕاستەقینەی فەرمانی بەرهەمهێنان و فیرە (PLN-ACT)"
+    },
+    "logo-126": {
+      "name": "پوختەی سامانەی جێگیر / حسابی ٢٥x",
+      "description": "DEMIRBAS/FAREG نییە — پوختەی باڵانسی حسابی EMUHACC 25x"
+    },
+    "logo-127": {
+      "name": "وردەکاری هێڵی باج",
+      "description": "بنەما و بڕی باجی هێڵی فاکتۆر/کۆگا — حساب · کۆگا · ڕێژە"
+    },
+    "logo-128": {
+      "name": "ڕەوتی باجی مانگانە",
+      "description": "مانگ × گرووپی مامەڵە × ڕێژەی باج — بنەما و بڕی باج"
+    },
+    "logo-129": {
+      "name": "کۆنترۆڵی ڕاگەیاندنی باج",
+      "description": "باجی STLINE vs EMFLINE 191/391 — هێڵی کۆنترۆڵی ماوە"
+    },
+    "__ozellestirilmis__": {
+      "name": "ڕاپۆرتی تایبەتکراو",
+      "description": "ڕاپۆرتی تایبەت لە SQLی مەیدان زیادکراو"
+    },
+    "__yonetici__": {
+      "name": "ڕاپۆرتی بەڕێوەبەر",
+      "description": "KPI، ڕەوتی مانگانە، باشترین حساب/کۆگا، فرۆشیار، وەرگرتنەوە، بەهای کۆگا"
+    },
+    "__analiz__": {
+      "name": "ڕاپۆرتی شیکاری",
+      "description": "زۆرترین فرۆشراو، حساب/کۆگای بێ جووڵە، وەرگرتنەوە، شیکاری گشتی (١٢ پرسیار)"
+    },
+    "__muhasebe_std__": {
+      "name": "ڕاپۆرتی ستانداردی ژمێریاری",
+      "description": "میزان، بیلانچۆ، خشتەی داهات، باڵانسی حساب، بەراوردکردنی ماوە، قاسە/چەک"
+    },
+    "yonetici": {
+      "name": "بەڕێوەبەر"
+    },
+    "cari": {
+      "name": "حسابی مشتەری"
+    },
+    "stok": {
+      "name": "بەڕێوەبردنی کۆگا"
+    },
+    "satis": {
+      "name": "فرۆشتن"
+    },
+    "alim": {
+      "name": "کڕین"
+    },
+    "kasa": {
+      "name": "قاسە/بانک"
+    },
+    "muhasebe": {
+      "name": "ژمێریاری"
+    },
+    "uretim": {
+      "name": "بەرهەمهێنان"
+    },
+    "finans": {
+      "name": "دارایی"
+    },
+    "plasiyer": {
+      "name": "فرۆشیار"
+    },
+    "siparis": {
+      "name": "فەرمان"
+    },
+    "logo-130": {
+      "name": "Command center pulse",
+      "description": "Net sales · margin · AR · stock · active accounts in one row"
+    },
+    "logo-131": {
+      "name": "Daily sales pulse",
+      "description": "Day-by-day net sales and invoice trend"
+    },
+    "logo-132": {
+      "name": "Customer Pareto 80/20",
+      "description": "Cumulative revenue share — core vs long tail"
+    },
+    "logo-133": {
+      "name": "Receivables risk radar",
+      "description": "Aging buckets with risk score"
+    },
+    "logo-134": {
+      "name": "Product margin matrix",
+      "description": "Stars · niche · volume traps · loss makers"
+    },
+    "logo-135": {
+      "name": "Sales league table",
+      "description": "Rep revenue · profit · outlets · avg invoice"
+    },
+    "logo-136": {
+      "name": "Dead stock capital trap",
+      "description": "High on-hand value with no period sales"
+    },
+    "logo-137": {
+      "name": "Collection velocity vs sales",
+      "description": "Monthly sales vs collections cash gap"
+    },
+    "logo-138": {
+      "name": "Weekday power days",
+      "description": "Which weekday drives revenue"
+    },
+    "logo-139": {
+      "name": "Brand battlefield",
+      "description": "Brand revenue · margin · share"
+    },
+    "logo-140": {
+      "name": "Half-period war room",
+      "description": "First half vs second half"
+    },
+    "logo-141": {
+      "name": "City power map",
+      "description": "City revenue density"
+    },
+    "logo-142": {
+      "name": "Invoice size buckets",
+      "description": "Micro→Jumbo invoice buckets"
+    },
+    "logo-143": {
+      "name": "Silent customer churn",
+      "description": "Silent accounts fire list"
+    },
+    "logo-144": {
+      "name": "Monthly growth engine",
+      "description": "Month-over-month growth %"
+    },
+    "logo-145": {
+      "name": "Company health score",
+      "description": "0–100 composite health score"
+    }
+  },
+  "reportCategories": {
+    "cari_hesap": "حسابی مشتەری",
+    "finans": "دارایی",
+    "kasa_banka": "قاسە/بانک",
+    "malzeme_yonetimi": "بەڕێوەبردنی ماددە",
+    "muhasebe": "ژمێریاری",
+    "plasiyer": "فرۆشیار",
+    "satin_alma": "کڕین",
+    "satis": "فرۆشتن",
+    "siparis": "فەرمان",
+    "stok_yonetimi": "بەڕێوەبردنی کۆگا",
+    "yonetici": "بەڕێوەبەر",
+    "uretim": "بەرهەمهێنان"
+  },
+  "logoCategories": {
+    "yonetici": "بەڕێوەبەر",
+    "cari": "حسابی مشتەری",
+    "stok": "بەڕێوەبردنی کۆگا",
+    "satis": "فرۆشتن",
+    "alim": "کڕین",
+    "kasa": "قاسە/بانک",
+    "muhasebe": "ژمێریاری",
+    "uretim": "بەرهەمهێنان",
+    "finans": "دارایی",
+    "plasiyer": "فرۆشیار",
+    "siparis": "فەرمان"
+  },
+  "reportGroups": {},
+  "panels": {
+    "preset-yonetici-ozet": {
+      "name": "پوختەی بەڕێوەبەر",
+      "description": "KPI · فرۆشتن · نەقد · مەترسی — پوختەی بەڕێوەبردن (APIی زیندوو)"
+    },
+    "preset-donem-ozet": {
+      "name": "پانێڵی ماوە",
+      "description": "میزان · بیلانچۆ · داهات · باج — کۆتایی ماوە (APIی زیندوو)"
+    },
+    "preset-cari-risk": {
+      "name": "مەترسی حساب / تەمەن",
+      "description": "تێپەڕاندنی سنوور · وەرگرتنەوەی کراوە · قەرز/قەرزدەر (APIی زیندوو)"
+    },
+    "preset-nakit": {
+      "name": "نەقد (قاسە + بانک)",
+      "description": "دۆخی نەقد · قاسە · باڵانسی بانک (APIی زیندوو)"
+    },
+    "preset-stok-maliyet": {
+      "name": "کۆگا و تێچوو",
+      "description": "بەهای کۆگا · گرووپی تێچوو · قازانج (APIی زیندوو)"
+    },
+    "preset-plasiyer": {
+      "name": "ئەدای فرۆشیار / مەیدان",
+      "description": "داهاتی فرۆشیار · ئامانج · هەرێم (APIی زیندوو)"
+    },
+    "preset-tahsilat": {
+      "name": "ڕاپۆرتی وەرگرتنەوە",
+      "description": "وەرگرتنەوە IQD/USD · مشتەری · فرۆشیار (APIی زیندوو، نوێکردنەوەی نەرم)"
+    }
+  },
+  "widgets": {
+    "kpi-net-ciro": "داهاتی خاڵ",
+    "kpi-brut-kar": "قازانجی گەورە",
+    "kpi-acik-alacak": "وەرگرتنەوەی کراوە (ڕیز)",
+    "kpi-risk": "حسابی سنووری مەترسی",
+    "chart-aylik": "فرۆشتنی مانگانە",
+    "chart-nakit": "دۆخی نەقد",
+    "table-top-cari": "باشترین حساب",
+    "chart-bilanco": "پوختەی بیلانچۆ",
+    "chart-gelir": "گرووپی داهات / خەرجی",
+    "chart-kdv": "پوختەی باج",
+    "table-mizan": "میزان (نموونە)",
+    "table-kdv-hesap": "حسابەکانی باج",
+    "table-muavin": "پوختەی موئاڤین",
+    "kpi-risk-count": "بە سنووری مەترسی",
+    "kpi-acik": "وەرگرتنەوەی کراوە",
+    "chart-risk": "باڵانسی مەترسی",
+    "table-risk": "تێپەڕاندنی سنووری مەترسی",
+    "table-alacak": "وەرگرتنەوەی کراوە",
+    "kpi-nakit-satir": "بڕگەی نەقد",
+    "kpi-kasa": "کارتی قاسە",
+    "kpi-banka": "حسابی بانک",
+    "table-nakit": "لیستی نەقد",
+    "table-cek": "وادەی چەک/بەڵگەنامە",
+    "kpi-karlilik": "داهاتی خاڵ",
+    "kpi-maliyet": "تێچووی دەرچوون",
+    "kpi-stok-grup": "گرووپی کۆگا",
+    "chart-stok-deger": "بەهای کۆگا (گرووپ)",
+    "chart-ambar": "بەهای کۆگای کۆگاخانە",
+    "table-maliyet": "تێچووی کۆگا",
+    "kpi-plasiyer": "ژمارەی فرۆشیار",
+    "chart-pl-ciro": "داهاتی خاڵی فرۆشیار",
+    "chart-pl-kar": "قازانجی گەورەی فرۆشیار",
+    "table-hedef": "شیکاری ئامانج",
+    "table-bolge": "فرۆشتنی هەرێمی",
+    "kpi-tahsilat-satir": "ڕیزی وەرگرتنەوە",
+    "kpi-iqd": "کۆی IQD",
+    "kpi-usd": "کۆی USD",
+    "chart-lokasyon": "وەرگرتنەوەی شوێن (IQD)",
+    "table-tahsilat": "هێڵی وەرگرتنەوە"
+  },
+  "templates": {
+    "template-executive-overview": {
+      "name": "داشبۆردی پوختەی بەڕێوەبەر",
+      "description": "بینینی کۆی نیشانەکانی فرۆشتن، کۆگا و دارایی"
+    },
+    "template-sales-performance": {
+      "name": "داشبۆردی ئەدای فرۆشتن",
+      "description": "شیکاری وردی فرۆشتن و پێوەرەکانی ئەدا"
+    },
+    "template-inventory-control": {
+      "name": "داشبۆردی کۆنترۆڵی کۆگا",
+      "description": "ئاستی کۆگا، جووڵە و ئاگاداری کۆگای گرنگ"
+    },
+    "template-financial-overview": {
+      "name": "داشبۆردی دۆخی دارایی",
+      "description": "حسابی مشتەری، ڕۆیشتنی نەقد و نیشانەکانی تەندروستی دارایی"
+    }
+  },
+  "templateCharts": {
+    "exec-sales-kpi": "کۆی فرۆشتن",
+    "exec-profit-kpi": "قازانجی خاڵ",
+    "exec-inventory-kpi": "بەهای کۆگا",
+    "exec-receivables-kpi": "وەرگرتنەوەکان",
+    "exec-monthly-trend": "ڕەوتی فرۆشتنی مانگانە",
+    "exec-category-sales": "فرۆشتنی پۆل",
+    "sales-daily": "ئەدای فرۆشتنی ڕۆژانە",
+    "sales-rep": "ئەدای فرۆشیار",
+    "sales-channel": "دابەشکردنی کەناڵی فرۆشتن",
+    "sales-target-kpi": "بەدیهاتنی ئامانج",
+    "inv-levels": "ئاستی کۆگای کۆگاخانە",
+    "inv-movement": "ڕەوتی جووڵەی کۆگا",
+    "inv-critical": "کاڵاکانی کۆگای گرنگ",
+    "inv-turnover": "خێرایی سووڕی کۆگا",
+    "inv-category": "دابەشکردنی پۆلی کۆگا",
+    "fin-receivables": "کۆی وەرگرتنەوە",
+    "fin-payables": "کۆی قەرز",
+    "fin-cashflow": "ڕۆیشتنی نەقد",
+    "fin-aging": "تەمەنی وەرگرتنەوە"
+  },
+  "mindApps": {
+    "app-yonetici-ozet": {
+      "name": "پوختەی بەڕێوەبەر",
+      "description": "KPI · فرۆشتن · پارە · مەترسی — پوختەی بەڕێوەبردن (API زیندوو)"
+    },
+    "app-donem-ozet": {
+      "name": "پانێڵی خول",
+      "description": "میزان · بیلان · داهات · VAT — کۆتایی خول (API زیندوو)"
+    },
+    "app-cari-risk": {
+      "name": "مەترسی کڕیار / تەمەن",
+      "description": "تێپەڕینی سنوور · قەرزی کراوە · قەرز/کرێ (API زیندوو)"
+    },
+    "app-nakit": {
+      "name": "پارە (سندوق + بانک)",
+      "description": "دۆخی پارە · سندوق · باڵانسی بانک (API زیندوو)"
+    },
+    "app-stok-maliyet": {
+      "name": "کۆگا و تێچوو",
+      "description": "بەهای کۆگا · گروپی تێچوو · قازانج (API زیندوو)"
+    },
+    "app-plasiyer": {
+      "name": "ئەدای فرۆشیار",
+      "description": "فرۆشی فرۆشیار · ئامانج · ناوچە (API زیندوو)"
+    },
+    "app-uretim": {
+      "name": "بەرهەمهێنان",
+      "description": "فەرمان · زیان / WIP"
+    },
+    "app-tahsilat-raporu": {
+      "name": "ڕاپۆرتی وەرگرتن",
+      "description": "وەرگرتن IQD/USD · کڕیار · فرۆشیار (API زیندوو)"
+    },
+    "app-siparis": {
+      "name": "داواکاری",
+      "description": "داواکاریی کراوە · ناردن · پەیوەندی پسوولە"
+    }
+  },
+  "mindSheets": {
+    "app-yonetici-ozet": {
+      "name": "پوختەی بەڕێوەبەر"
+    },
+    "sheet-yon-kpi": {
+      "name": "KPIی بەڕێوەبەر",
+      "subtitle": "داهات · قازانج · وەرگرتنەوە · حساب"
+    },
+    "sheet-karlilik-kpi": {
+      "name": "KPIی قازانجی ماوە",
+      "subtitle": "داهاتی خاڵ / تێچوو / قازانجی گەورە"
+    },
+    "sheet-aylik-satis": {
+      "name": "ڕەوتی فرۆشتنی مانگانە",
+      "subtitle": "داهاتی خاڵ بەپێی مانگ"
+    },
+    "sheet-donem-karsilastir": {
+      "name": "بەراوردکردنی ماوە",
+      "subtitle": "فرۆشتن / فاکتۆری مانگانە"
+    },
+    "sheet-top-cari": {
+      "name": "زۆرترین فرۆشتنی حساب",
+      "subtitle": "بەرزترین داهاتی حساب"
+    },
+    "sheet-acik-alacak": {
+      "name": "وەرگرتنەوەی کراوە",
+      "subtitle": "حسابی باڵانسی قەرز"
+    },
+    "sheet-nakit-ozet": {
+      "name": "دۆخی نەقد",
+      "subtitle": "قاسە + بانک"
+    },
+    "sheet-risk-ozet": {
+      "name": "تێپەڕاندنی سنووری مەترسی",
+      "subtitle": "سنوور / تێپەڕاندن"
+    },
+    "app-donem-ozet": {
+      "name": "پانێڵی ماوە"
+    },
+    "sheet-finans-ozet": {
+      "name": "پوختە",
+      "subtitle": "KPI · باڵانسی میزان"
+    },
+    "sheet-mizan": {
+      "name": "میزان",
+      "subtitle": "باڵانسی حسابەکان"
+    },
+    "sheet-bilanco": {
+      "name": "بیلانچۆ",
+      "subtitle": "پوختەی پۆلی ١–٥"
+    },
+    "sheet-gelir": {
+      "name": "خشتەی داهات",
+      "subtitle": "داهات/خەرجی پۆلی ٦–٧"
+    },
+    "sheet-hesap-bakiye": {
+      "name": "باڵانسی حسابەکان",
+      "subtitle": "پلانی حساب + ماوە"
+    },
+    "sheet-kdv-ozet": {
+      "name": "پوختەی باج",
+      "subtitle": "بنەمای فرۆشتن / کڕین / گەڕاندنەوە"
+    },
+    "sheet-kdv-hesap": {
+      "name": "حسابەکانی باج (١٩١/٣٩١)",
+      "subtitle": "دەرکەوتوو / حسابکراو"
+    },
+    "sheet-kdv-satir": {
+      "name": "وردەکاری هێڵی باج",
+      "subtitle": "حساب · کۆگا · بنەما"
+    },
+    "sheet-kdv-aylik": {
+      "name": "ڕەوتی باجی مانگانە",
+      "subtitle": "مانگ × ڕێژە × مامەڵە"
+    },
+    "sheet-kdv-kontrol": {
+      "name": "کۆنترۆڵی ڕاگەیاندنی باج",
+      "subtitle": "STLINE vs 191/391"
+    },
+    "sheet-muavin": {
+      "name": "پوختەی موئاڤین",
+      "subtitle": "حسابی چڕ"
+    },
+    "sheet-muavin-detay": {
+      "name": "وردەکاری موئاڤین",
+      "subtitle": "هێڵی جووڵەی حساب"
+    },
+    "sheet-masraf-merkezi": {
+      "name": "ناوەندی خەرجی / پڕۆژە",
+      "subtitle": "بڕی خاڵ · پوختەی تێچوو"
+    },
+    "sheet-donem-kapanis": {
+      "name": "کۆنترۆڵی داخستنی ماوە",
+      "subtitle": "میزان · حساب ١٢٠/٣٢٠ · نەقد"
+    },
+    "sheet-sabit-kiymet": {
+      "name": "سامانەی جێگیر (٢٥x)",
+      "subtitle": "پوختەی باڵانسی EMUHACC 25x"
+    },
+    "sheet-cek-vade": {
+      "name": "وادەی چەک/بەڵگەنامە"
+    },
+    "sheet-likidite": {
+      "name": "ڕێژەی شلە",
+      "subtitle": "وەرگیراو لە بیلانچۆ"
+    },
+    "sheet-karlilik-oran": {
+      "name": "ڕێژەی قازانج",
+      "subtitle": "وەرگیراو لە خشتەی داهات"
+    },
+    "app-cari-risk": {
+      "name": "مەترسی حساب / تەمەن"
+    },
+    "sheet-aging-report": {
+      "name": "AGING REPORT",
+      "subtitle": "بەشی ڕۆژ · Branch · Salesman"
+    },
+    "sheet-risk-asim": {
+      "name": "تێپەڕاندنی سنووری مەترسی",
+      "subtitle": "سنوور · ماوە · تێپەڕاندن"
+    },
+    "sheet-risk-analiz": {
+      "name": "شیکاری مەترسی حساب",
+      "subtitle": "بەکارهێنانی RISKLIMIT"
+    },
+    "sheet-yaslandirma": {
+      "name": "تەمەنی وەرگرتنەوە",
+      "subtitle": "٠-٣٠ / ٣١-٦٠ / ٦١-٩٠ / ٩٠+"
+    },
+    "sheet-borc-alacak": {
+      "name": "قەرز قەرزدەر (بەپێی هەرێم)",
+      "subtitle": "باڵانس · دوا وەرگرتنەوە"
+    },
+    "sheet-cari-bakiye": {
+      "name": "باڵانسی حسابەکان",
+      "subtitle": "لیستی باڵانسی هەموو حسابەکان"
+    },
+    "sheet-vade-plani": {
+      "name": "پلانی وادە",
+      "subtitle": "بەش · بڕی ماوە"
+    },
+    "sheet-dovizli-cari-ekstre": {
+      "name": "ئێکسترەی حسابی دراوی بیانی",
+      "subtitle": "CLFLINE · نرخ · CURCODE"
+    },
+    "app-nakit": {
+      "name": "نەقد (قاسە + بانک)"
+    },
+    "sheet-nakit-pozisyon": {
+      "name": "دۆخی نەقد",
+      "subtitle": "قاسە + بانکی یەکگرتوو"
+    },
+    "sheet-kasa-ozet": {
+      "name": "پوختەی قاسە",
+      "subtitle": "KPI + کارتەکانی قاسە"
+    },
+    "sheet-kasa-analiz": {
+      "name": "دۆخی گشتی قاسە",
+      "subtitle": "قەرز · قەرزدەر · باڵانس"
+    },
+    "sheet-kasa-zaman": {
+      "name": "شیکاری کاتی قاسە",
+      "subtitle": "مانگانە / چارەک / هەفتە"
+    },
+    "sheet-kasa-iki-tarih": {
+      "name": "قاسە لە نێوان دوو بەروار",
+      "subtitle": "سەرەتا / ناوەوە / کۆتایی"
+    },
+    "sheet-kasa-bakiye": {
+      "name": "باڵانسی قاسە"
+    },
+    "sheet-kasa-ekstre": {
+      "name": "ئێکسترەی قاسە"
+    },
+    "sheet-banka-bakiye": {
+      "name": "باڵانسی بانک"
+    },
+    "sheet-banka-durum": {
+      "name": "دۆخی بانک"
+    },
+    "sheet-banka-hareket": {
+      "name": "جووڵەی بانک"
+    },
+    "sheet-banka-mutabakat": {
+      "name": "ڕێکخستنی بانک",
+      "subtitle": "قەرز · قەرزدەر · خاڵ · فیش"
+    },
+    "sheet-cek-portfoy-detay": {
+      "name": "وردەکاری پۆرتفۆلیۆی چەک/بەڵگەنامە",
+      "subtitle": "هێڵ · حساب · ڕۆژی وادە"
+    },
+    "app-stok-maliyet": {
+      "name": "کۆگا و تێچوو"
+    },
+    "sheet-inv": {
+      "name": "Inventory report",
+      "subtitle": "LOCATION × تەن · کۆگاخانە · بەرهەم"
+    },
+    "sheet-stok-maliyet": {
+      "name": "پوختەی تێچووی کۆگا",
+      "subtitle": "بەهای کۆگا بەپێی گرووپ"
+    },
+    "sheet-stok-deger": {
+      "name": "بەهای کۆگای کۆگاخانە",
+      "subtitle": "بەها بەپێی کۆگاخانە"
+    },
+    "sheet-stok-aylik": {
+      "name": "بەهای کۆگای مانگانە",
+      "subtitle": "بەهای کۆگا + بڕی فرۆشتن"
+    },
+    "sheet-satis-karlilik": {
+      "name": "قازانجی وردەکاری فرۆشتن",
+      "subtitle": "تێچوو · قازانج · ڕێژە"
+    },
+    "sheet-stok-grup": {
+      "name": "فرۆشتنی گرووپی کۆگا",
+      "subtitle": "داهاتی خاڵی گرووپ"
+    },
+    "sheet-seri-lot": {
+      "name": "کۆگای زنجیرە / لۆت",
+      "subtitle": "لۆت/زنجیرە · بڕ · کۆگاخانە"
+    },
+    "sheet-konsinye": {
+      "name": "ئەمانەت / سپاردە",
+      "subtitle": "TRCODE 12/13 · حساب · کۆگا"
+    },
+    "sheet-iskonto-sapma": {
+      "name": "لادانی داشکاندن",
+      "subtitle": "نرخی لیست vs خاڵ · DISTDISC"
+    },
+    "sheet-sayim-transfer": {
+      "name": "جیاوازی ژماردن / گواستنەوە",
+      "subtitle": "TRCODE 25 · 50/51 · کۆگاخانە"
+    },
+    "app-plasiyer": {
+      "name": "ئەدای فرۆشیار / مەیدان"
+    },
+    "sheet-pl-performans": {
+      "name": "ئەدای فرۆشیار",
+      "subtitle": "خاڵ · بەرهەم · قازانجی گەورە"
+    },
+    "sheet-pl-hedef": {
+      "name": "شیکاری ئامانجی فرۆشیار",
+      "subtitle": "ڕاستەقینە / ٪ بەدیهاتنی ئامانج"
+    },
+    "sheet-pl-urun": {
+      "name": "فرۆشتنی بەرهەمی فرۆشیار",
+      "subtitle": "بەرهەم × فرۆشیار × هەرێم"
+    },
+    "sheet-satis-elemani": {
+      "name": "پوختەی فرۆشیار",
+      "subtitle": "داهاتی فرۆشیاری بەڕێوەبەر"
+    },
+    "sheet-bolgesel": {
+      "name": "فرۆشتنی هەرێمی",
+      "subtitle": "بەرهەم × هەرێم داهاتی خاڵ"
+    },
+    "sheet-musteri-aylik": {
+      "name": "فرۆشتنی مانگانەی مشتەری"
+    },
+    "sheet-iade-analiz": {
+      "name": "شیکاری گەڕاندنەوەی فرۆشتن",
+      "subtitle": "حساب · کۆگا · فرۆشیار · مانگ"
+    },
+    "app-uretim": {
+      "name": "بەرهەمهێنان"
+    },
+    "sheet-uretim-fire": {
+      "name": "فیرەی بەرهەمهێنان / WIP",
+      "subtitle": "پلان · ڕاستەقینە · فیرە"
+    },
+    "sheet-uretim-emir": {
+      "name": "فەرمانی بەرهەمهێنان",
+      "subtitle": "لیستی فەرمان"
+    },
+    "app-tahsilat-raporu": {
+      "name": "ڕاپۆرتی وەرگرتنەوە"
+    },
+    "sheet-tahsilat-raporu": {
+      "name": "ڕاپۆرتی وەرگرتنەوە",
+      "subtitle": "مشتەری · فرۆشیار · ڕۆژانە · فلتەر"
+    },
+    "sheet-tahsilat-liste": {
+      "name": "لیستی وەرگرتنەوە",
+      "subtitle": "لیستی هێڵی CLFLINE"
+    },
+    "sheet-odeme-listesi": {
+      "name": "لیستی پارەدان",
+      "subtitle": "پارەدانی نەقد · گواستنەوەی دەرچوو"
+    },
+    "app-siparis": {
+      "name": "فەرمان"
+    },
+    "sheet-acik-siparis": {
+      "name": "دۆخی فەرمانی کراوە",
+      "subtitle": "ماوە > ٠ · STATUS کراوە"
+    },
+    "sheet-siparis-sevk-fatura": {
+      "name": "ناردن / فاکتۆری فەرمان",
+      "subtitle": "ORFLINE → وەسڵ / فاکتۆر"
+    }
+  },
+  "fields": {
+    "PLASIYER": "فرۆشیار",
+    "PLASIYER_KODU": "Sales rep code",
+    "SATIS_ELEMANI": "Salesperson",
+    "SATIS_ELEMANI_KODU": "Salesperson code",
+    "STOK_KODU": "کۆدی کاڵا",
+    "STOK_ADI": "ناوی کاڵا",
+    "MALZEME_ADI": "Material",
+    "CARI_KODU": "کۆدی هەژمار",
+    "CARI_ADI": "ناوی هەژمار",
+    "BOLGE": "Region",
+    "MARKA": "Brand",
+    "AMBAR_ADI": "Warehouse",
+    "NET_CIRO": "Net revenue",
+    "NET_MIKTAR": "Net quantity",
+    "BRUT_KAR": "Gross profit",
+    "FARKLI_NOKTA": "Distinct outlets",
+    "FARKLI_URUN": "Distinct items",
+    "TUTAR_HEDEFI": "Amount target",
+    "GERCEK_MIKTAR": "Actual qty",
+    "GERCEK_TUTAR": "Actual amount",
+    "GERCEK_INDIRIM": "Actual discount",
+    "GERCEK_MASRAF": "Actual expense",
+    "BASARI_ORANI": "Success rate",
+    "KASA_ADI": "Cashbox name",
+    "KASA_KODU": "Cashbox code",
+    "HAREKET_TURU": "Movement type",
+    "ISLEM_TURU": "Transaction type",
+    "BORC": "قەرز",
+    "ALACAK": "کرێ",
+    "BAKIYE": "باڵانس",
+    "HESAP_KODU": "Account code",
+    "HESAP_ADI": "Account name",
+    "SATIR_SAYISI": "Row count",
+    "TARIH": "بەروار",
+    "YIL": "Year",
+    "AY": "Month",
+    "AY_ADI": "Month",
+    "AY_YIL": "Month / year",
+    "CEYREK": "Quarter",
+    "CEYREK_ETIKET": "Quarter",
+    "HAFTA": "Week",
+    "DOVIZ": "Currency",
+    "DONEM_BASI_BAKIYE": "Opening balance",
+    "DONEM_ICI_BORC": "Period debit",
+    "DONEM_ICI_ALACAK": "Period credit",
+    "DONEM_ICI_BAKIYE": "Period balance",
+    "DONEM_SONU_BAKIYE": "Closing balance",
+    "TOPLAM_SATIS": "Total sales",
+    "KAR": "Profit",
+    "KAR_ORANI": "Profit margin",
+    "CIKIS_MIKTARI": "Issue qty",
+    "CIKIS_MALIYETI": "Issue cost",
+    "CIKIS_MAL_TUTARI": "Issue amount",
+    "BIRIM_FIYAT": "Unit price",
+    "ACIKLAMA": "Description",
+    "CARI": "Account",
+    "BRANCH": "Branch",
+    "SALESMAN": "Sales rep",
+    "CUSTOMER": "Customer",
+    "CUSTOMER_CODE": "Customer code",
+    "CREDIT_LIMIT": "Credit limit",
+    "TOTAL_BALANCE": "Total balance",
+    "TOPLAM_BORC": "کۆی قەرز",
+    "TOPLAM_ALACAK": "کۆی کرێ",
+    "SON_HAREKET_TARIH": "دوا جووڵە",
+    "SON_HAREKET_TARIHI": "Last movement date",
+    "NET_ETKI": "Net effect",
+    "COUNT": "ژمارە",
+    "KAR_MARJI": "Profit margin",
+    "SATIS_FATURA": "Sales invoices",
+    "AKTIF_CARI": "Active accounts",
+    "ACIK_ALACAK": "Open receivables",
+    "BORCLU_CARI": "Debtor accounts",
+    "STOK_DEGERI": "Stock value",
+    "STOK_KALEM": "Stock SKUs",
+    "GUN": "Day",
+    "FATURA": "Invoices",
+    "SIRA": "Rank",
+    "PAY": "Share",
+    "KUMULE_PAY": "Cumulative share",
+    "SEGMENT": "Segment",
+    "CARI_ADET": "Account count",
+    "GUN_GECIKME": "Days overdue",
+    "RISK_KOVA": "Risk bucket",
+    "RISK_SKOR": "Risk score",
+    "MATRIS": "Matrix",
+    "ORT_FATURA": "Avg invoice",
+    "ELDEKI_MIKTAR": "On hand qty",
+    "DURUM": "Status",
+    "NET_SATIS": "Net sales",
+    "TAHSILAT": "Collections",
+    "NAKIT_ACIGI": "Cash gap",
+    "TAHSILAT_ORANI": "Collection ratio",
+    "HAFTA_GUNU": "Weekday",
+    "HAFTA_GUN_NO": "Hafta Gun No",
+    "CIRO_PAYI": "Revenue share",
+    "URUN_ADET": "Urun Adet",
+    "DONEM_YARI": "Period half",
+    "SEHIR": "City",
+    "NOKTA": "Nokta",
+    "CIRO_PER_NOKTA": "Ciro Per Nokta",
+    "KOVA": "Bucket",
+    "FATURA_ADET": "Fatura Adet",
+    "TOPLAM_CIRO": "Toplam Ciro",
+    "ORT_TUTAR": "Ort Tutar",
+    "MIN_TUTAR": "Min Tutar",
+    "MAX_TUTAR": "Max Tutar",
+    "ILK_YARI_CIRO": "Ilk Yari Ciro",
+    "ONCEKI_AY_CIRO": "Onceki Ay Ciro",
+    "BUYUME_ORANI": "Growth rate",
+    "SAGLIK_SKORU": "Health score",
+    "SKOR_KAR": "Skor Kar",
+    "SKOR_TAHSILAT": "Skor Tahsilat",
+    "SKOR_YOGUNLUK": "Skor Yogunluk",
+    "SKOR_RISK": "Skor Risk",
+    "SEVIYE": "Level"
+  }
+}

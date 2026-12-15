@@ -61,9 +61,14 @@ export function DashboardFilters({
           />
         </div>
 
-        <Button variant="outline" className="gap-2">
+        <Button
+          variant="outline"
+          className="h-9 w-9 md:w-auto md:gap-2 p-0 md:px-4"
+          aria-label="Yenile"
+          title="Yenile"
+        >
           <RefreshCw className="w-4 h-4" />
-          Yenile
+          <span className="hidden md:inline">Yenile</span>
         </Button>
       </div>
     </Card>

@@ -1,0 +1,5 @@
+# NL→SQL ile kaydedilen ortak havuz sorguları (API AI; Object DLL değil)
+# POST /api/v1/queries/pool/save veya AI save_to_pool=true ile dolar
+version: 1
+description: NL→SQL saved queries — shared pool
+queries: []

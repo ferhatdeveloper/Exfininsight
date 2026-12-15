@@ -5,20 +5,44 @@ import { Input } from '@/app/components/ui/input';
 import { Badge } from '@/app/components/ui/badge';
 import { Search, Sparkles, Database, BarChart3 } from 'lucide-react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/app/components/ui/select';
+import { useI18n } from '@/i18n';
 
 interface TemplateGalleryProps {
   templates: DashboardTemplate[];
   onSelectTemplate: (template: DashboardTemplate) => void;
 }
 
+function localizeTemplate(
+  catalog: ReturnType<typeof useI18n>['catalog'],
+  language: string,
+  template: DashboardTemplate,
+): { name: string; description: string } {
+  if (template.id.startsWith('preset-')) {
+    return {
+      name: catalog.panelName(language, template.id, template.name),
+      description: catalog.panelDescription(language, template.id, template.description),
+    };
+  }
+  return {
+    name: catalog.templateName(language, template.id, template.name),
+    description: catalog.templateDescription(language, template.id, template.description),
+  };
+}
+
 export function TemplateGallery({ templates, onSelectTemplate }: TemplateGalleryProps) {
+  const { language, catalog } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
   const [filterDataSource, setFilterDataSource] = useState<string>('all');
 
-  const filteredTemplates = templates.filter(t => {
-    const matchesSearch = t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         t.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                         t.category.toLowerCase().includes(searchQuery.toLowerCase());
+  const filteredTemplates = templates.filter((t) => {
+    const loc = localizeTemplate(catalog, language, t);
+    const q = searchQuery.toLowerCase();
+    const matchesSearch =
+      loc.name.toLowerCase().includes(q) ||
+      loc.description.toLowerCase().includes(q) ||
+      t.name.toLowerCase().includes(q) ||
+      t.description.toLowerCase().includes(q) ||
+      t.category.toLowerCase().includes(q);
     const matchesDataSource = filterDataSource === 'all' || t.dataSource === filterDataSource;
     return matchesSearch && matchesDataSource;
   });
@@ -56,7 +80,6 @@ export function TemplateGallery({ templates, onSelectTemplate }: TemplateGallery
             <SelectContent>
               <SelectItem value="all">Tüm Veri Kaynakları</SelectItem>
               <SelectItem value="LOGO">LOGO ERP</SelectItem>
-              <SelectItem value="NEBIM">NEBIM V3</SelectItem>
               <SelectItem value="MIXED">Karma</SelectItem>
             </SelectContent>
           </Select>
@@ -66,7 +89,9 @@ export function TemplateGallery({ templates, onSelectTemplate }: TemplateGallery
       {/* Template Grid */}
       <div className="flex-1 overflow-auto p-6">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredTemplates.map((template) => (
+          {filteredTemplates.map((template) => {
+            const loc = localizeTemplate(catalog, language, template);
+            return (
             <div
               key={template.id}
               className="bg-white rounded-lg border border-slate-200 hover:border-blue-300 hover:shadow-lg transition-all group overflow-hidden"
@@ -76,7 +101,7 @@ export function TemplateGallery({ templates, onSelectTemplate }: TemplateGallery
                 {template.thumbnail ? (
                   <img 
                     src={template.thumbnail} 
-                    alt={template.name} 
+                    alt={loc.name} 
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                 ) : (
@@ -116,10 +141,10 @@ export function TemplateGallery({ templates, onSelectTemplate }: TemplateGallery
               <div className="p-5">
                 <div className="mb-3">
                   <h3 className="font-semibold text-slate-900 mb-1 line-clamp-1">
-                    {template.name}
+                    {loc.name}
                   </h3>
                   <p className="text-sm text-slate-500 line-clamp-2">
-                    {template.description}
+                    {loc.description}
                   </p>
                 </div>
 
@@ -141,7 +166,8 @@ export function TemplateGallery({ templates, onSelectTemplate }: TemplateGallery
                 </Button>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
 
         {filteredTemplates.length === 0 && (

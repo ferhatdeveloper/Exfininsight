@@ -4,6 +4,7 @@ import { Edit, Trash2, GripVertical, TrendingUp, TrendingDown } from 'lucide-rea
 import { LineChart, Line, BarChart, Bar, PieChart, Pie, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell } from 'recharts';
 import { ChartConfig } from '@/types/dashboard';
 import { PivotTable } from '@/app/components/pivot/PivotTable';
+import { useI18n } from '@/i18n';
 
 interface ChartWidgetProps {
   chart: ChartConfig;
@@ -14,6 +15,12 @@ interface ChartWidgetProps {
 const COLORS = ['#1e3a8a', '#06b6d4', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444'];
 
 export function ChartWidget({ chart, onEdit, onDelete }: ChartWidgetProps) {
+  const { language, catalog, tf } = useI18n();
+  const title = catalog.widgetTitle(
+    language,
+    chart.id,
+    catalog.templateChartTitle(language, chart.id, chart.title),
+  );
   const renderChart = () => {
     if (chart.type === 'kpi') {
       const kpiData = chart.data[0];
@@ -26,7 +33,10 @@ export function ChartWidget({ chart, onEdit, onDelete }: ChartWidgetProps) {
           </div>
           <div className={`flex items-center gap-1 text-sm ${isPositive ? 'text-success' : 'text-destructive'}`}>
             {isPositive ? <TrendingUp className="w-4 h-4" /> : <TrendingDown className="w-4 h-4" />}
-            <span>{isPositive ? '+' : ''}{kpiData.change}% (Bu ay)</span>
+            <span>
+              {isPositive ? '+' : ''}
+              {kpiData.change}% {tf('sheets.thisMonth', '(Bu ay)')}
+            </span>
           </div>
         </div>
       );
@@ -52,8 +62,10 @@ export function ChartWidget({ chart, onEdit, onDelete }: ChartWidgetProps) {
       return (
         <div className="flex items-center justify-center h-full text-muted-foreground">
           <div className="text-center">
-            <p>Veri yok</p>
-            <p className="text-xs mt-1">Grafik ayarlarından veri kaynağı ekleyin</p>
+            <p>{tf('sheets.noData', 'Veri yok')}</p>
+            <p className="text-xs mt-1">
+              {tf('sheets.noChartDataHint', 'Grafik ayarlarından veri kaynağı ekleyin')}
+            </p>
           </div>
         </div>
       );
@@ -123,7 +135,7 @@ export function ChartWidget({ chart, onEdit, onDelete }: ChartWidgetProps) {
             <GripVertical className="w-4 h-4 text-slate-400" />
           </div>
           <div className="flex-1 min-w-0">
-            <h3 className="truncate text-sm">{chart.title}</h3>
+            <h3 className="truncate text-sm">{title}</h3>
             <p className="text-xs text-muted-foreground truncate">{chart.dataSource}</p>
           </div>
         </div>

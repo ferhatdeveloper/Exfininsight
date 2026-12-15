@@ -63,7 +63,35 @@ function normalizeFirmCode(code) {
     .replace(/[^A-Z0-9_-]/g, '');
 }
 
-function publicUser(row, tenant) {
+const DEFAULT_BI_PASSWORD = '142536';
+
+function isAdminRole(appRole, jwtRole) {
+  return (
+    ['tenant_admin', 'platform_superadmin', 'admin'].includes(appRole || '') ||
+    jwtRole === 'exfin_admin'
+  );
+}
+
+function requireAdmin(req, res) {
+  const appRole = req.user.app_role || '';
+  if (!isAdminRole(appRole, req.user.role)) {
+    res.status(403).json({ error: 'Admin only' });
+    return false;
+  }
+  return true;
+}
+
+function normalizeLogoEmail(usercode, email) {
+  const raw = String(email || '').trim().toLowerCase();
+  if (raw && raw.includes('@')) return raw;
+  const code = String(usercode || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '_');
+  return `${code || 'user'}@logo.local`;
+}
+
+function publicUser(row, tenant, extras = {}) {
   return {
     id: row.id,
     email: row.email,
@@ -73,6 +101,121 @@ function publicUser(row, tenant) {
     tenant_id: row.tenant_id,
     firm_code: tenant?.code || row.firm_code || null,
     tenant_name: tenant?.name || row.tenant_name || null,
+    is_active: row.is_active !== false,
+    logo_usercode: row.logo_usercode || null,
+    source: row.source || 'manual',
+    report_role_id: row.report_role_id || null,
+    report_role_code: row.report_role_code || null,
+    report_role_name: row.report_role_name || null,
+    ...extras,
+  };
+}
+
+function uniqStrings(arr) {
+  return [...new Set((arr || []).map(String).filter(Boolean))];
+}
+
+async function ensureTenantReportRoles(tenantId) {
+  const seeds = [
+    ['viewer', 'İzleyici', 'Sınırlı görünüm', false],
+    ['analyst', 'Analist', 'Operasyonel raporlar', false],
+    ['manager', 'Yönetici (rapor)', 'Geniş kategori erişimi', false],
+    ['full', 'Tam erişim', 'Tüm raporlar', true],
+  ];
+  for (const [code, name, description, allReports] of seeds) {
+    await pool.query(
+      `INSERT INTO report_roles (tenant_id, code, name, description, all_reports, is_system)
+       VALUES ($1, $2, $3, $4, $5, true)
+       ON CONFLICT (tenant_id, code) DO NOTHING`,
+      [tenantId, code, name, description, allReports]
+    );
+  }
+  await pool.query(
+    `INSERT INTO report_role_permissions (role_id, allowed_categories, allowed_report_ids)
+     SELECT r.id, ARRAY['Cari','Stok','Satış','Kasa/Banka']::text[], '{}'::text[]
+     FROM report_roles r
+     WHERE r.tenant_id = $1 AND r.code = 'analyst'
+     ON CONFLICT (role_id) DO NOTHING`,
+    [tenantId]
+  );
+  await pool.query(
+    `INSERT INTO report_role_permissions (role_id, allowed_categories, allowed_report_ids)
+     SELECT r.id,
+       ARRAY['Cari','Stok','Satış','Satın Alma','Kasa/Banka','Muhasebe','Finans','Yönetici']::text[],
+       '{}'::text[]
+     FROM report_roles r
+     WHERE r.tenant_id = $1 AND r.code = 'manager'
+     ON CONFLICT (role_id) DO NOTHING`,
+    [tenantId]
+  );
+  await pool.query(
+    `INSERT INTO report_role_permissions (role_id, allowed_categories, allowed_report_ids)
+     SELECT r.id, '{}'::text[], '{}'::text[]
+     FROM report_roles r
+     WHERE r.tenant_id = $1 AND r.code IN ('viewer','full')
+     ON CONFLICT (role_id) DO NOTHING`,
+    [tenantId]
+  );
+}
+
+async function resolveEffectivePermissions(userId, appRole) {
+  if (isAdminRole(appRole, mapDbRoleToJwtRole(appRole))) {
+    return {
+      allowed_categories: [],
+      allowed_report_ids: [],
+      all_reports: true,
+      from_role: null,
+      from_user_override: false,
+    };
+  }
+
+  const { rows } = await pool.query(
+    `SELECT u.report_role_id,
+            rr.code AS report_role_code,
+            rr.name AS report_role_name,
+            rr.all_reports AS role_all_reports,
+            COALESCE(rrp.allowed_categories, '{}') AS role_categories,
+            COALESCE(rrp.allowed_report_ids, '{}') AS role_report_ids,
+            COALESCE(urp.allowed_categories, '{}') AS user_categories,
+            COALESCE(urp.allowed_report_ids, '{}') AS user_report_ids
+     FROM users u
+     LEFT JOIN report_roles rr ON rr.id = u.report_role_id
+     LEFT JOIN report_role_permissions rrp ON rrp.role_id = rr.id
+     LEFT JOIN user_report_permissions urp ON urp.user_id = u.id
+     WHERE u.id = $1`,
+    [userId]
+  );
+  const row = rows[0];
+  if (!row) {
+    return {
+      allowed_categories: [],
+      allowed_report_ids: [],
+      all_reports: false,
+      from_role: null,
+      from_user_override: false,
+    };
+  }
+  if (row.role_all_reports) {
+    return {
+      allowed_categories: [],
+      allowed_report_ids: [],
+      all_reports: true,
+      from_role: row.report_role_code
+        ? { id: row.report_role_id, code: row.report_role_code, name: row.report_role_name }
+        : null,
+      from_user_override: false,
+    };
+  }
+  const cats = uniqStrings([...(row.role_categories || []), ...(row.user_categories || [])]);
+  const ids = uniqStrings([...(row.role_report_ids || []), ...(row.user_report_ids || [])]);
+  return {
+    allowed_categories: cats,
+    allowed_report_ids: ids,
+    all_reports: false,
+    from_role: row.report_role_code
+      ? { id: row.report_role_id, code: row.report_role_code, name: row.report_role_name }
+      : null,
+    from_user_override: (row.user_categories || []).length + (row.user_report_ids || []).length > 0,
   };
 }
 
@@ -291,15 +434,45 @@ app.post('/auth/register-tenant', async (req, res) => {
   }
 });
 
-/** Tenant admin: create user in own tenant */
-app.post('/auth/users', authMiddleware, async (req, res) => {
-  const appRole = req.user.app_role || '';
-  if (!['tenant_admin', 'platform_superadmin'].includes(appRole) && req.user.role !== 'exfin_admin') {
-    return res.status(403).json({ error: 'Admin only' });
+/** Tenant admin: list users in own tenant */
+app.get('/auth/users', authMiddleware, async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const tenantId = req.user.tenant_id;
+  if (!tenantId) return res.status(400).json({ error: 'tenant_id missing in token' });
+  try {
+    await ensureTenantReportRoles(tenantId);
+    const { rows } = await pool.query(
+      `SELECT u.id, u.email, u.name, u.role, u.firm_no, u.tenant_id, u.is_active,
+              u.logo_usercode, u.source, u.report_role_id, u.created_at, u.updated_at,
+              rr.code AS report_role_code, rr.name AS report_role_name
+       FROM users u
+       LEFT JOIN report_roles rr ON rr.id = u.report_role_id
+       WHERE u.tenant_id = $1
+       ORDER BY u.is_active DESC, u.name NULLS LAST, u.email`,
+      [tenantId]
+    );
+    res.json({ users: rows });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
   }
+});
 
-  const { email, password, name, role = 'user', firm_no: firmNo } = req.body || {};
-  if (!email || !password) return res.status(400).json({ error: 'email and password required' });
+/** Tenant admin: create user — default inactive + password 142536 */
+app.post('/auth/users', authMiddleware, async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const appRole = req.user.app_role || '';
+
+  const {
+    email,
+    password,
+    name,
+    role = 'user',
+    firm_no: firmNo,
+    logo_usercode: logoUsercode,
+    is_active: isActive,
+    source = 'manual',
+  } = req.body || {};
+  if (!email) return res.status(400).json({ error: 'email required' });
 
   const allowedRoles = ['user', 'tenant_admin'];
   if (appRole === 'platform_superadmin') allowedRoles.push('platform_superadmin');
@@ -310,12 +483,16 @@ app.post('/auth/users', authMiddleware, async (req, res) => {
   const tenantId = req.user.tenant_id;
   if (!tenantId) return res.status(400).json({ error: 'tenant_id missing in token' });
 
+  const pwd = password && String(password).length ? String(password) : DEFAULT_BI_PASSWORD;
+  const active = isActive === true; // default passive
+
   try {
-    const passwordHash = await bcrypt.hash(password, 10);
+    const passwordHash = await bcrypt.hash(pwd, 10);
     const { rows } = await pool.query(
-      `INSERT INTO users (email, password_hash, name, role, firm_no, tenant_id, is_active)
-       VALUES ($1, $2, $3, $4, $5, $6, true)
-       RETURNING id, email, name, role, firm_no, tenant_id, is_active, created_at`,
+      `INSERT INTO users (
+         email, password_hash, name, role, firm_no, tenant_id, is_active, logo_usercode, source
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       RETURNING id, email, name, role, firm_no, tenant_id, is_active, logo_usercode, source, created_at`,
       [
         String(email).trim().toLowerCase(),
         passwordHash,
@@ -323,6 +500,9 @@ app.post('/auth/users', authMiddleware, async (req, res) => {
         role,
         firmNo || req.user.firm_no || '001',
         tenantId,
+        active,
+        logoUsercode ? String(logoUsercode).trim() : null,
+        source === 'logo_sync' ? 'logo_sync' : 'manual',
       ]
     );
     res.status(201).json(rows[0]);
@@ -332,22 +512,411 @@ app.post('/auth/users', authMiddleware, async (req, res) => {
   }
 });
 
+/** Patch user: is_active, name, role, reset password */
+app.patch('/auth/users/:id', authMiddleware, async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const tenantId = req.user.tenant_id;
+  const userId = req.params.id;
+  const { is_active, name, role, reset_password, report_role_id: reportRoleId } = req.body || {};
+
+  const sets = [];
+  const vals = [];
+  let i = 1;
+  if (typeof is_active === 'boolean') {
+    sets.push(`is_active = $${i++}`);
+    vals.push(is_active);
+  }
+  if (name !== undefined) {
+    sets.push(`name = $${i++}`);
+    vals.push(name || null);
+  }
+  if (role) {
+    const allowed = ['user', 'tenant_admin'];
+    if (req.user.app_role === 'platform_superadmin') allowed.push('platform_superadmin');
+    if (!allowed.includes(role)) return res.status(400).json({ error: 'Invalid role' });
+    sets.push(`role = $${i++}`);
+    vals.push(role);
+  }
+  if (reportRoleId !== undefined) {
+    if (reportRoleId === null || reportRoleId === '') {
+      sets.push(`report_role_id = $${i++}`);
+      vals.push(null);
+    } else {
+      const ok = await pool.query(
+        `SELECT id FROM report_roles WHERE id = $1 AND tenant_id = $2`,
+        [reportRoleId, tenantId]
+      );
+      if (!ok.rows[0]) return res.status(400).json({ error: 'Invalid report_role_id' });
+      sets.push(`report_role_id = $${i++}`);
+      vals.push(reportRoleId);
+    }
+  }
+  if (reset_password === true) {
+    const hash = await bcrypt.hash(DEFAULT_BI_PASSWORD, 10);
+    sets.push(`password_hash = $${i++}`);
+    vals.push(hash);
+  }
+  if (!sets.length) return res.status(400).json({ error: 'No fields to update' });
+  sets.push('updated_at = NOW()');
+  vals.push(userId, tenantId);
+
+  try {
+    const { rows } = await pool.query(
+      `UPDATE users SET ${sets.join(', ')}
+       WHERE id = $${i++} AND tenant_id = $${i}
+       RETURNING id, email, name, role, firm_no, tenant_id, is_active, logo_usercode, source, report_role_id`,
+      vals
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'User not found' });
+    res.json(rows[0]);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+/** Sync LOGO users → PG (new = inactive + password 142536) */
+app.post('/auth/users/sync-logo', authMiddleware, async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const tenantId = req.user.tenant_id;
+  if (!tenantId) return res.status(400).json({ error: 'tenant_id missing in token' });
+
+  let logoUsers = Array.isArray(req.body?.users) ? req.body.users : null;
+  const resetPasswords = req.body?.reset_passwords === true;
+
+  if (!logoUsers) {
+    try {
+      const base = EXFIN_API_URL;
+      if (!base) {
+        return res.status(503).json({
+          error: 'EXFIN_API_URL not set on auth service — pass users[] or configure EXFIN_API_URL',
+        });
+      }
+      const headers = {
+        Authorization: req.headers.authorization || '',
+        'Content-Type': 'application/json',
+      };
+      if (req.headers['x-tenant-code']) headers['X-Tenant-Code'] = req.headers['x-tenant-code'];
+      if (req.headers['x-firm-code']) headers['X-Firm-Code'] = req.headers['x-firm-code'];
+      if (req.user.firm_code) headers['X-Tenant-Code'] = headers['X-Tenant-Code'] || req.user.firm_code;
+      const remote = await fetch(`${base}/api/v1/logo/users`, {
+        headers,
+        signal: AbortSignal.timeout(60000),
+      });
+      const data = await remote.json().catch(() => ({}));
+      if (!remote.ok) {
+        return res.status(remote.status).json({
+          error: data.detail || data.error || data.message || 'LOGO users fetch failed',
+        });
+      }
+      logoUsers = data.users || [];
+    } catch (e) {
+      return res.status(502).json({ error: e.message || 'Failed to fetch LOGO users' });
+    }
+  }
+
+  const passwordHash = await bcrypt.hash(DEFAULT_BI_PASSWORD, 10);
+  let created = 0;
+  let updated = 0;
+  let skipped = 0;
+  const results = [];
+
+  for (const u of logoUsers) {
+    const code = String(u.usercode || u.code || '').trim();
+    if (!code) {
+      skipped += 1;
+      continue;
+    }
+    const email = normalizeLogoEmail(code, u.email);
+    const name = String(u.name || code).trim();
+    try {
+      const existing = await pool.query(
+        `SELECT id, logo_usercode FROM users
+         WHERE tenant_id = $1 AND (
+           lower(logo_usercode) = lower($2)
+           OR lower(email) = lower($3)
+         )
+         LIMIT 1`,
+        [tenantId, code, email]
+      );
+      if (existing.rows[0]) {
+        const sets = ['name = $1', 'logo_usercode = $2', "source = 'logo_sync'", 'updated_at = NOW()'];
+        const vals = [name, code];
+        let n = 3;
+        if (resetPasswords) {
+          sets.push(`password_hash = $${n++}`);
+          vals.push(passwordHash);
+        }
+        vals.push(existing.rows[0].id, tenantId);
+        await pool.query(
+          `UPDATE users SET ${sets.join(', ')}
+           WHERE id = $${n++} AND tenant_id = $${n}`,
+          vals
+        );
+        updated += 1;
+        results.push({ usercode: code, action: 'updated', id: existing.rows[0].id });
+      } else {
+        const { rows } = await pool.query(
+          `INSERT INTO users (
+             email, password_hash, name, role, firm_no, tenant_id, is_active, logo_usercode, source
+           ) VALUES ($1, $2, $3, 'user', $4, $5, false, $6, 'logo_sync')
+           RETURNING id`,
+          [email, passwordHash, name, req.user.firm_no || '001', tenantId, code]
+        );
+        created += 1;
+        results.push({ usercode: code, action: 'created', id: rows[0].id, is_active: false });
+      }
+    } catch (e) {
+      skipped += 1;
+      results.push({ usercode: code, action: 'error', error: e.message });
+    }
+  }
+
+  res.json({
+    success: true,
+    created,
+    updated,
+    skipped,
+    default_password: DEFAULT_BI_PASSWORD,
+    note: 'Yeni kullanıcılar pasif; admin aktif etmeli. Varsayılan şifre 142536.',
+    results,
+  });
+});
+
+app.get('/auth/users/:id/report-permissions', authMiddleware, async (req, res) => {
+  const self = req.user.sub === req.params.id;
+  if (!self && !isAdminRole(req.user.app_role, req.user.role)) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  try {
+    const { rows } = await pool.query(
+      `SELECT allowed_categories, allowed_report_ids, updated_at
+       FROM user_report_permissions WHERE user_id = $1`,
+      [req.params.id]
+    );
+    if (!rows[0]) {
+      return res.json({
+        allowed_categories: [],
+        allowed_report_ids: [],
+        updated_at: null,
+      });
+    }
+    res.json(rows[0]);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.put('/auth/users/:id/report-permissions', authMiddleware, async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const tenantId = req.user.tenant_id;
+  const userId = req.params.id;
+  const categories = Array.isArray(req.body?.allowed_categories)
+    ? req.body.allowed_categories.map(String)
+    : [];
+  const reportIds = Array.isArray(req.body?.allowed_report_ids)
+    ? req.body.allowed_report_ids.map(String)
+    : [];
+
+  try {
+    const own = await pool.query(
+      `SELECT id FROM users WHERE id = $1 AND tenant_id = $2`,
+      [userId, tenantId]
+    );
+    if (!own.rows[0]) return res.status(404).json({ error: 'User not found' });
+
+    const { rows } = await pool.query(
+      `INSERT INTO user_report_permissions (user_id, allowed_categories, allowed_report_ids, updated_at)
+       VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (user_id) DO UPDATE SET
+         allowed_categories = EXCLUDED.allowed_categories,
+         allowed_report_ids = EXCLUDED.allowed_report_ids,
+         updated_at = NOW()
+       RETURNING allowed_categories, allowed_report_ids, updated_at`,
+      [userId, categories, reportIds]
+    );
+    res.json(rows[0]);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+/** List report roles for tenant */
+app.get('/auth/report-roles', authMiddleware, async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const tenantId = req.user.tenant_id;
+  try {
+    await ensureTenantReportRoles(tenantId);
+    const { rows } = await pool.query(
+      `SELECT r.id, r.code, r.name, r.description, r.all_reports, r.is_system, r.created_at, r.updated_at,
+              COALESCE(p.allowed_categories, '{}') AS allowed_categories,
+              COALESCE(p.allowed_report_ids, '{}') AS allowed_report_ids
+       FROM report_roles r
+       LEFT JOIN report_role_permissions p ON p.role_id = r.id
+       WHERE r.tenant_id = $1
+       ORDER BY r.is_system DESC, r.name`,
+      [tenantId]
+    );
+    res.json({ roles: rows });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post('/auth/report-roles', authMiddleware, async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const tenantId = req.user.tenant_id;
+  const {
+    code,
+    name,
+    description,
+    all_reports: allReports = false,
+    allowed_categories: categories = [],
+    allowed_report_ids: reportIds = [],
+  } = req.body || {};
+  if (!code || !name) return res.status(400).json({ error: 'code and name required' });
+  const safeCode = String(code)
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '_');
+  try {
+    const { rows } = await pool.query(
+      `INSERT INTO report_roles (tenant_id, code, name, description, all_reports, is_system)
+       VALUES ($1, $2, $3, $4, $5, false)
+       RETURNING id, code, name, description, all_reports, is_system`,
+      [tenantId, safeCode, String(name).trim(), description || null, !!allReports]
+    );
+    const role = rows[0];
+    await pool.query(
+      `INSERT INTO report_role_permissions (role_id, allowed_categories, allowed_report_ids)
+       VALUES ($1, $2, $3)`,
+      [role.id, uniqStrings(categories), uniqStrings(reportIds)]
+    );
+    res.status(201).json({
+      ...role,
+      allowed_categories: uniqStrings(categories),
+      allowed_report_ids: uniqStrings(reportIds),
+    });
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ error: 'Role code already exists' });
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.put('/auth/report-roles/:id', authMiddleware, async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const tenantId = req.user.tenant_id;
+  const roleId = req.params.id;
+  const {
+    name,
+    description,
+    all_reports: allReports,
+    allowed_categories: categories,
+    allowed_report_ids: reportIds,
+  } = req.body || {};
+  try {
+    const sets = ['updated_at = NOW()'];
+    const vals = [];
+    let i = 1;
+    if (name !== undefined) {
+      sets.push(`name = $${i++}`);
+      vals.push(String(name).trim());
+    }
+    if (description !== undefined) {
+      sets.push(`description = $${i++}`);
+      vals.push(description || null);
+    }
+    if (typeof allReports === 'boolean') {
+      sets.push(`all_reports = $${i++}`);
+      vals.push(allReports);
+    }
+    vals.push(roleId, tenantId);
+    const { rows } = await pool.query(
+      `UPDATE report_roles SET ${sets.join(', ')}
+       WHERE id = $${i++} AND tenant_id = $${i}
+       RETURNING id, code, name, description, all_reports, is_system`,
+      vals
+    );
+    if (!rows[0]) return res.status(404).json({ error: 'Role not found' });
+
+    if (categories !== undefined || reportIds !== undefined) {
+      const cur = await pool.query(
+        `SELECT allowed_categories, allowed_report_ids FROM report_role_permissions WHERE role_id = $1`,
+        [roleId]
+      );
+      const nextCats =
+        categories !== undefined
+          ? uniqStrings(categories)
+          : cur.rows[0]?.allowed_categories || [];
+      const nextIds =
+        reportIds !== undefined ? uniqStrings(reportIds) : cur.rows[0]?.allowed_report_ids || [];
+      await pool.query(
+        `INSERT INTO report_role_permissions (role_id, allowed_categories, allowed_report_ids, updated_at)
+         VALUES ($1, $2, $3, NOW())
+         ON CONFLICT (role_id) DO UPDATE SET
+           allowed_categories = EXCLUDED.allowed_categories,
+           allowed_report_ids = EXCLUDED.allowed_report_ids,
+           updated_at = NOW()`,
+        [roleId, nextCats, nextIds]
+      );
+      return res.json({
+        ...rows[0],
+        allowed_categories: nextCats,
+        allowed_report_ids: nextIds,
+      });
+    }
+    res.json(rows[0]);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.delete('/auth/report-roles/:id', authMiddleware, async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const tenantId = req.user.tenant_id;
+  try {
+    const { rows } = await pool.query(
+      `DELETE FROM report_roles
+       WHERE id = $1 AND tenant_id = $2 AND is_system = false
+       RETURNING id`,
+      [req.params.id, tenantId]
+    );
+    if (!rows[0]) {
+      return res.status(404).json({ error: 'Role not found or system role cannot be deleted' });
+    }
+    res.json({ success: true });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 app.get('/auth/me', authMiddleware, async (req, res) => {
   const result = await pool.query(
-    `SELECT u.id, u.email, u.name, u.role, u.firm_no, u.tenant_id,
+    `SELECT u.id, u.email, u.name, u.role, u.firm_no, u.tenant_id, u.is_active,
+            u.logo_usercode, u.source, u.report_role_id,
+            rr.code AS report_role_code, rr.name AS report_role_name,
             t.code AS firm_code, t.name AS tenant_name, t.logo_firm_no, t.default_period, t.plan
      FROM users u
      JOIN tenants t ON t.id = u.tenant_id
+     LEFT JOIN report_roles rr ON rr.id = u.report_role_id
      WHERE u.id = $1 AND u.is_active = true`,
     [req.user.sub]
   );
   const row = result.rows[0];
   if (!row) return res.json(null);
-  res.json(publicUser(row, {
-    code: row.firm_code,
-    name: row.tenant_name,
-    logo_firm_no: row.logo_firm_no,
-  }));
+
+  const permissions = await resolveEffectivePermissions(row.id, row.role);
+
+  res.json(
+    publicUser(
+      row,
+      {
+        code: row.firm_code,
+        name: row.tenant_name,
+        logo_firm_no: row.logo_firm_no,
+      },
+      { report_permissions: permissions }
+    )
+  );
 });
 
 async function callLogo(path, options = {}) {

@@ -21,7 +21,7 @@
 - ✅ **Şablon Galerisi** - Hazır şablonlardan oluştur
 - ✅ **Favoriler** - Favori dashboard'lar
 - ✅ **Son Açılanlar** - Son kullanılan dashboard'lar
-- ✅ **ERP Raporları** - LOGO & NEBIM raporları
+- ✅ **ERP Raporları** - LOGO raporları
 - ✅ **SQL Profiler** - Yeni eklenen özellik
 
 #### Widget Türleri:
@@ -39,7 +39,7 @@
 
 #### Ana Özellikler:
 - ✅ **SQL Query Editor** - Syntax highlighted editor
-- ✅ **Veritabanı Seçimi** - LOGO/NEBIM veritabanları
+- ✅ **Veritabanı Seçimi** - LOGO veritabanları
 - ✅ **SQL Şablonları** - Hazır SQL sorgu şablonları
   - Cari Bakiye Sorgusu
   - Aylık Satış Analizi
@@ -83,7 +83,7 @@
 ### Senaryo 2: SQL Profiler ile Rapor
 ```
 1. "SQL Profiler" sekmesine git
-2. Veritabanı seç (LOGO/NEBIM)
+2. Veritabanı seç (LOGO)
 3. Şablon yükle veya SQL yaz
 4. "Sorguyu Çalıştır"
 5. Tablo/Grafik görüntüle

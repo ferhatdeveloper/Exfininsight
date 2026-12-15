@@ -44,7 +44,7 @@ const DB_TYPES = [
   {
     value: 'mssql',
     label: 'MS SQL Server',
-    hint: 'LOGO / NEBIM birincil',
+    hint: 'LOGO birincil',
     defaultPort: 1433,
     accent: 'from-[#1e3a8a]/10 to-transparent',
   },

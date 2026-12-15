@@ -68,6 +68,21 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 120
     max_concurrent_logo_calls: int = 3
     query_cache_ttl_sec: int = 300
+    # Redis query cache — boşsa bellek TTL. örn. redis://127.0.0.1:6379/0
+    redis_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("REDIS_URL", "EXFIN_REDIS_URL"),
+    )
+    # RabbitMQ — opsiyonel ağır iş kuyruğu (rapor job). Boşsa kapalı; Redis/SSE’yi değiştirmez.
+    # örn. amqp://guest:guest@127.0.0.1:5672/
+    rabbitmq_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("RABBITMQ_URL", "EXFIN_RABBITMQ_URL", "AMQP_URL"),
+    )
+    rabbitmq_report_queue: str = Field(
+        default="exfin.report.jobs",
+        validation_alias=AliasChoices("RABBITMQ_REPORT_QUEUE", "EXFIN_RABBITMQ_REPORT_QUEUE"),
+    )
 
     # Realtime: SSE + cache invalidation (no local ERP/SQLite mirror)
     realtime_heartbeat_sec: int = 15
@@ -104,7 +119,10 @@ class Settings(BaseSettings):
     mssql_encrypt: bool = False
     mssql_trust_server_certificate: bool = True
     mssql_query_timeout_sec: int = 60
-    mssql_max_rows: int = 5000
+    # Güvenlik tavanı — sessiz TOP 5000 YOK; kesilirse truncated=true + total_count döner
+    mssql_max_rows: int = 100000
+    # Sayfalı çekimde varsayılan sayfa boyutu (istemci chunked fetch)
+    mssql_page_size: int = 2000
 
     # Postgres (katalog + logo_connections multi-firma)
     postgres_url: str = ""
@@ -129,6 +147,15 @@ class Settings(BaseSettings):
 
     # İlk kurulum tamamlandı mı? (UI setup wizard)
     setup_completed: bool = False
+    # WinForms / Setup: bir kez kaydedilen firma
+    tenant_code: str = Field(
+        default="",
+        validation_alias=AliasChoices("TENANT_CODE", "FIRM_CODE"),
+    )
+    tenant_name: str = Field(
+        default="",
+        validation_alias=AliasChoices("TENANT_NAME", "FIRM_NAME"),
+    )
 
     # Logo Object — varsayılan KAPALI (eski ENABLE_OBJECT_DESIGNER alias)
     logo_object_enabled: bool = Field(

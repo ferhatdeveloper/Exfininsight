@@ -34,7 +34,7 @@ export function WelcomeStep({ onNext }: WelcomeStepProps) {
           <BarChart3 className="w-8 h-8 text-accent mb-3" />
           <h4 className="mb-2">ERP Entegrasyonu</h4>
           <p className="text-sm text-muted-foreground">
-            LOGO, NEBIM ve custom ERP sistemleri desteği
+            LOGO ve custom ERP sistemleri desteği
           </p>
         </div>
         <div className="p-4 bg-slate-50 rounded-lg border border-slate-200">

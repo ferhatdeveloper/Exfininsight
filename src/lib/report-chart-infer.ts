@@ -2,6 +2,8 @@
  * Satır verisinden grafik görünümü çıkarır — düz tablo yerine görsel öncelik.
  */
 
+import { reportColumnLabel } from '@/lib/report-table-columns';
+
 export type ChartKind = 'kpi' | 'bar' | 'hbar' | 'line' | 'pie' | 'area';
 
 export type InferredChart = {
@@ -64,26 +66,39 @@ function isLabelCol(rows: Record<string, unknown>[], key: string): boolean {
   return true;
 }
 
-function humanLabel(key: string): string {
-  return key
-    .replace(/_/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase())
-    .trim();
+function humanLabel(key: string, language = 'tr'): string {
+  return reportColumnLabel(key, undefined, language);
 }
 
 /** Bilinen yönetici rapor id → tercih edilen grafik */
 export function preferredKindForQuery(queryId: string): ChartKind | null {
   switch (queryId) {
     case 'logo-072':
+    case 'logo-130':
+    case 'logo-145':
       return 'kpi';
     case 'logo-073':
+    case 'logo-131':
+    case 'logo-137':
+    case 'logo-144':
       return 'line';
     case 'logo-074':
     case 'logo-076':
     case 'logo-077':
+    case 'logo-133':
+    case 'logo-135':
+    case 'logo-141':
+    case 'logo-143':
       return 'hbar';
     case 'logo-075':
     case 'logo-078':
+    case 'logo-132':
+    case 'logo-134':
+    case 'logo-136':
+    case 'logo-138':
+    case 'logo-139':
+    case 'logo-140':
+    case 'logo-142':
       return 'bar';
     default:
       return null;

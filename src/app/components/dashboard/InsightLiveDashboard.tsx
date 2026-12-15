@@ -25,6 +25,7 @@ import {
   Pencil,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useI18n } from '@/i18n';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { Badge } from '@/app/components/ui/badge';
 import { FirmPeriodBar } from './FirmPeriodBar';
@@ -278,6 +279,7 @@ function ChartOrTableShell({
 }
 
 export function InsightLiveDashboard() {
+  const { language, catalog } = useI18n();
   const { firmNo, periodCode, dateFrom, dateTo } = useFirmPeriod();
   const [refreshKey, setRefreshKey] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -501,7 +503,7 @@ export function InsightLiveDashboard() {
           panels={[
             {
               id: 'kpi-cari',
-              title: 'Cari kayıt',
+              title: catalog.widgetTitle(language, 'kpi-cari', 'Cari kayıt'),
               subtitle: 'ornek_cariler',
               children: (
                 <LiveKpiBody
@@ -514,7 +516,7 @@ export function InsightLiveDashboard() {
             },
             {
               id: 'kpi-stok',
-              title: 'Stok kartı',
+              title: catalog.widgetTitle(language, 'kpi-stok', 'Stok kartı'),
               subtitle: 'logo-006',
               children: (
                 <LiveKpiBody
@@ -527,7 +529,7 @@ export function InsightLiveDashboard() {
             },
             {
               id: 'kpi-hareketsiz',
-              title: 'Hareketsiz stok',
+              title: catalog.widgetTitle(language, 'kpi-hareketsiz', 'Hareketsiz stok'),
               subtitle: 'logo-056',
               children: (
                 <LiveKpiBody
@@ -540,7 +542,7 @@ export function InsightLiveDashboard() {
             },
             {
               id: 'kpi-hesap',
-              title: 'Hesap planı',
+              title: catalog.widgetTitle(language, 'kpi-hesap', 'Hesap planı'),
               subtitle: 'logo-031',
               children: (
                 <LiveKpiBody
@@ -553,7 +555,7 @@ export function InsightLiveDashboard() {
             },
             {
               id: 'chart-specode',
-              title: 'Stok özel kod dağılımı',
+              title: catalog.widgetTitle(language, 'chart-specode', 'Stok özel kod dağılımı'),
               subtitle: 'logo-006 · SPECODE2 üst 8',
               children: (
                 <div className="h-full min-h-[180px] p-2">
@@ -587,7 +589,7 @@ export function InsightLiveDashboard() {
             },
             {
               id: 'chart-stgrp',
-              title: 'Stok grup dağılımı',
+              title: catalog.widgetTitle(language, 'chart-stgrp', 'Stok grup dağılımı'),
               subtitle: 'logo-006 · STGRPCODE',
               children: (
                 <div className="h-full min-h-[180px] p-2">
@@ -622,7 +624,7 @@ export function InsightLiveDashboard() {
             },
             {
               id: 'chart-cari-city',
-              title: 'Cari dağılım',
+              title: catalog.widgetTitle(language, 'chart-cari-city', 'Cari dağılım'),
               subtitle: `Şehir / özel kod · üst 10${
                 !cariler.initial ? ` · ${cariler.rowCount} kayıt` : ''
               }`,
@@ -666,7 +668,7 @@ export function InsightLiveDashboard() {
             },
             {
               id: 'chart-stok-panel',
-              title: 'Stok kart özeti',
+              title: catalog.widgetTitle(language, 'chart-stok-panel', 'Stok kart özeti'),
               subtitle: 'logo-006 · otomatik grafik',
               children: (
                 <div className="h-full min-h-[180px] p-2">
@@ -719,10 +721,17 @@ export function InsightLiveDashboard() {
                     <Card key={pin.queryId} className="corp-surface rounded-sm shadow-none">
                       <CardHeader className="pb-2 flex flex-row items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <CardTitle className="text-base truncate">{pin.name}</CardTitle>
+                          <CardTitle className="text-base truncate">
+                            {catalog.reportName(language, pin.queryId, pin.name)}
+                          </CardTitle>
                           <CardDescription className="truncate">
-                            {pin.description ||
-                              `${snap?.groupColumnLabel || 'Grup'} · ${kind}`}
+                            {pin.description
+                              ? catalog.reportDescription(
+                                  language,
+                                  pin.queryId,
+                                  pin.description,
+                                )
+                              : `${snap?.groupColumnLabel || 'Grup'} · ${kind}`}
                           </CardDescription>
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
@@ -841,7 +850,9 @@ export function InsightLiveDashboard() {
                   <Card key={pin.queryId} className="corp-surface rounded-sm shadow-none">
                     <CardHeader className="pb-2 flex flex-row items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <CardTitle className="text-base truncate">{pin.name}</CardTitle>
+                        <CardTitle className="text-base truncate">
+                          {catalog.reportName(language, pin.queryId, pin.name)}
+                        </CardTitle>
                         <CardDescription className="truncate">Canlı grafik</CardDescription>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">

@@ -10,7 +10,7 @@
 2. Sağ üstte **"Demo Verileri Yükle"** butonuna tıklayın (Sparkles ✨ ikonu)
 3. 4 hazır dashboard otomatik olarak yüklenecek:
    - 📊 LOGO Yönetici Paneli
-   - 🛍️ NEBIM Perakende Paneli
+   - 🛍️ LOGO Perakende Paneli
    - 💰 Finans Analiz Paneli
    - 📦 Stok Yönetim Paneli
 
@@ -35,7 +35,7 @@ Dashboards → "Yeni Dashboard" butonu → Dashboard Builder açılır
 - **Dashboard Adı**: Üst toolbar'da inline edit
 - **Açıklama**: Settings → Açıklama alanı
 - **Kategori**: Satış, Stok, Finans, Müşteri, Özel
-- **Veri Kaynağı**: LOGO ERP, NEBIM V3, Karma
+- **Veri Kaynağı**: LOGO ERP
 
 #### 3. Widget Ekleme
 
@@ -232,9 +232,9 @@ Dashboard Card → ⋮ → "Sil"
 
 ---
 
-### 2. 🛍️ NEBIM Perakende Paneli
+### 2. 🛍️ LOGO Perakende Paneli
 **Kategori**: Sales  
-**Veri Kaynağı**: NEBIM V3  
+**Veri Kaynağı**: LOGO ERP  
 
 **İçerik**:
 - 4 KPI Card (Günlük satış, İşlem, Sepet, Sadakat)

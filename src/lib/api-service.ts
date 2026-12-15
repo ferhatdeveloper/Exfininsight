@@ -3,7 +3,7 @@
  * Repository: https://github.com/ferhatdeveloper/api_servis
  * 
  * This service handles integration with your external API service
- * for LOGO ERP and NEBIM V3 data operations.
+ * for LOGO ERP data operations.
  */
 
 import { projectId, publicAnonKey } from '/utils/supabase/info';
@@ -116,18 +116,6 @@ export async function getLogoReports(): Promise<ApiResponse<{
 }
 
 /**
- * Get NEBIM V3 reports
- */
-export async function getNebimReports(): Promise<ApiResponse<{
-  categories: Array<{ id: string; name: string; count: number }>;
-  total: number;
-}>> {
-  return apiRequest('/nebim-reports', {
-    method: 'GET',
-  });
-}
-
-/**
  * Initialize demo user (one-time setup)
  */
 export async function initializeDemoUser(): Promise<ApiResponse> {
@@ -141,6 +129,5 @@ export const ApiService = {
   testConnection,
   executeQuery,
   getLogoReports,
-  getNebimReports,
   initializeDemoUser,
 };

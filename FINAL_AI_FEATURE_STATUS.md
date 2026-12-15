@@ -472,7 +472,7 @@ const [copiedId, setCopiedId] = useState<string | null>(null);
 ### v25.0.0 (Önceki)
 - SupersetTopbar entegrasyonu
 - DashboardManager 7 tab
-- ReportBrowser 190+ rapor
+- ReportBrowser LOGO raporları
 - Login/Logout sistemi
 - I18n çok dilli destek
 - NotificationCenter
@@ -498,6 +498,6 @@ const [copiedId, setCopiedId] = useState<string | null>(null);
 
 ---
 
-**EXFIN Insight** - Enterprise BI Platform for LOGO & NEBIM ERP  
+**EXFIN Insight** - Enterprise BI Platform for LOGO ERP  
 *Made with ❤️ by EXFIN Team*  
 *© 2025 All Rights Reserved*

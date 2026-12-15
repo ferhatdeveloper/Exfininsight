@@ -284,14 +284,6 @@ export const CORE_FIRM_SHEET_FAVORITES: Omit<PanelFavorite, 'addedAt'>[] = [
     accent: 'sales',
   },
   {
-    key: sheetFavoriteKey('app-donem-ozet', 'sheet-kdv-ozet'),
-    kind: 'sheet',
-    id: 'sheet-kdv-ozet',
-    parentId: 'app-donem-ozet',
-    name: 'KDV özeti',
-    accent: 'finance',
-  },
-  {
     key: appFavoriteKey('app-yonetici-ozet'),
     kind: 'app',
     id: 'app-yonetici-ozet',

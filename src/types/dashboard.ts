@@ -34,7 +34,7 @@ export interface Dashboard {
   name: string;
   description: string;
   category: 'sales' | 'inventory' | 'finance' | 'customer' | 'custom';
-  dataSource: 'LOGO' | 'NEBIM' | 'MIXED';
+  dataSource: 'LOGO' | 'MIXED';
   charts: ChartConfig[];
   layouts: LayoutItem[];
   createdAt: Date;
@@ -53,7 +53,7 @@ export interface DashboardTemplate {
   thumbnail: string;
   charts: ChartConfig[];
   layouts: LayoutItem[];
-  dataSource: 'LOGO' | 'NEBIM' | 'MIXED';
+  dataSource: 'LOGO' | 'MIXED';
   /** true → OperationalDashboard (canlı API), mock şablon değil */
   live?: boolean;
 }

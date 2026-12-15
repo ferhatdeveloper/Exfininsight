@@ -736,7 +736,7 @@ TOPLAM İLERLEME: %10
 | **Embedded** | 🔴 Yok | 🟢 Var | 🟢 Var | 🟢 Var | 🟢 Var |
 | **Row-Level Security** | 🔴 Yok | 🟢 Var | 🟢 Var | 🟢 Var | 🟢 Var |
 | **Türkçe Destek** | 🟢 Tam | 🔴 Yok | 🟡 Kısmi | 🔴 Yok | 🔴 Yok |
-| **LOGO/NEBIM Entegrasyon** | 🟢 Özel | 🔴 Yok | 🔴 Yok | 🔴 Yok | 🔴 Yok |
+| **LOGO Entegrasyon** | 🟢 Özel | 🔴 Yok | 🔴 Yok | 🔴 Yok | 🔴 Yok |
 
 **Sonuç:** Şu anda %10 hazırız, %100'e ulaşmak için 6-12 ay gerekiyor.
 

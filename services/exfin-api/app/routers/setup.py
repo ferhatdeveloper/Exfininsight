@@ -54,10 +54,15 @@ _ENV_KEYS = (
     "DEFAULT_PERIOD",
     "FIRM_NO",
     "PERIOD",
+    "TENANT_CODE",
+    "TENANT_NAME",
     "POSTGRES_URL",
     "AUTH_AI_URL",
     "ALLOW_ENV_CONNECTION_FALLBACK",
     "SETUP_COMPLETED",
+    "REDIS_URL",
+    "RABBITMQ_URL",
+    "RABBITMQ_REPORT_QUEUE",
 )
 
 
@@ -73,6 +78,10 @@ class SetupPayload(BaseModel):
     jwt_secret: str = ""
     api_key: str = ""
 
+    # Firma (bir kez)
+    tenant_code: str = ""
+    tenant_name: str = ""
+
     # MSSQL
     mssql_host: str = ""
     mssql_port: int = 1433
@@ -82,6 +91,8 @@ class SetupPayload(BaseModel):
     mssql_driver: str = "ODBC Driver 17 for SQL Server"
     mssql_encrypt: bool = False
     mssql_trust_server_certificate: bool = True
+    # True: firm_connections.json'a da yaz
+    register_connection: bool = True
 
     # LOGO REST (optional)
     logo_rest_base_url: str = ""
@@ -232,6 +243,8 @@ def _payload_to_env(p: SetupPayload, settings: Settings) -> dict[str, str]:
         "DEFAULT_PERIOD": p.default_period or "01",
         "FIRM_NO": p.default_firm_no or "001",
         "PERIOD": p.default_period or "01",
+        "TENANT_CODE": (p.tenant_code or "").strip().upper(),
+        "TENANT_NAME": (p.tenant_name or "").strip(),
         "POSTGRES_URL": p.postgres_url,
         "AUTH_AI_URL": p.auth_ai_url,
         "ALLOW_ENV_CONNECTION_FALLBACK": _bool_env(p.allow_env_connection_fallback),
@@ -287,8 +300,13 @@ async def setup_status(settings: Settings = Depends(get_settings)):
             "logo_object_period": settings.logo_object_period,
             "default_firm_no": settings.default_firm_no,
             "default_period": settings.default_period,
+            "tenant_code": getattr(settings, "tenant_code", "") or "",
+            "tenant_name": getattr(settings, "tenant_name", "") or "",
             "postgres_url": settings.pg_url,
             "auth_ai_url": settings.auth_ai_url,
+            "realtime_mode": "sse_cache",
+            "redis_configured": bool(getattr(settings, "redis_url", "") or ""),
+            "rabbitmq_configured": bool(getattr(settings, "rabbitmq_url", "") or ""),
         },
     }
 
@@ -297,6 +315,18 @@ async def setup_status(settings: Settings = Depends(get_settings)):
 async def setup_apply(body: SetupPayload, settings: Settings = Depends(get_settings)):
     if not body.mssql_host or not body.mssql_database:
         raise HTTPException(status_code=400, detail="MSSQL host ve database zorunlu")
+
+    tenant_code = (body.tenant_code or "").strip().upper()
+    tenant_name = (body.tenant_name or "").strip()
+    if tenant_name and not tenant_code:
+        # İsimden basit kod
+        import re
+
+        slug = re.sub(r"[^A-Z0-9]+", "_", tenant_name.upper()).strip("_")
+        tenant_code = (slug[:24] or "FIRMA")
+        body.tenant_code = tenant_code
+    if tenant_code:
+        body.tenant_code = tenant_code
 
     if body.logo_object_enabled:
         dll = (body.logo_object_dll_path or "").strip()
@@ -331,11 +361,40 @@ async def setup_apply(body: SetupPayload, settings: Settings = Depends(get_setti
         _SETUP_MARKER.parent.mkdir(parents=True, exist_ok=True)
         _SETUP_MARKER.write_text("ok\n", encoding="utf-8")
 
+    connection_id = None
+    if body.register_connection and tenant_code and body.mssql_host and body.mssql_database:
+        try:
+            from app.clients.connections import get_connection_store
+
+            store = get_connection_store()
+            conn = await store.upsert(
+                {
+                    "tenant_code": tenant_code,
+                    "name": tenant_name or tenant_code,
+                    "firm_no": body.default_firm_no or "001",
+                    "period": body.default_period or "01",
+                    "mssql_host": body.mssql_host,
+                    "mssql_port": body.mssql_port,
+                    "mssql_database": body.mssql_database,
+                    "mssql_user": body.mssql_user,
+                    "mssql_password": body.mssql_password,
+                    "mssql_driver": body.mssql_driver,
+                    "mssql_encrypt": body.mssql_encrypt,
+                    "mssql_trust_server_certificate": body.mssql_trust_server_certificate,
+                    "is_active": True,
+                    "is_default": True,
+                }
+            )
+            connection_id = conn.id
+        except Exception as e:  # noqa: BLE001
+            logger.warning("setup connection register failed: %s", e)
+
     get_settings.cache_clear()
     new_settings = get_settings()
     logger.info(
-        "Setup applied → %s | mssql=%s | object=%s dll=%s",
+        "Setup applied → %s | tenant=%s | mssql=%s | object=%s dll=%s",
         path,
+        tenant_code or "-",
         new_settings.mssql_configured,
         new_settings.logo_object_enabled,
         updates.get("LOGO_OBJECT_DLL_PATH") or "-",
@@ -345,10 +404,16 @@ async def setup_apply(body: SetupPayload, settings: Settings = Depends(get_setti
         "success": True,
         "env_file": str(path),
         "completed": body.mark_completed,
+        "tenant_code": tenant_code or None,
+        "tenant_name": tenant_name or None,
+        "connection_id": connection_id,
         "restart_required": True,
+        "realtime_mode": "sse_cache",
         "message": (
             "Ayarlar .env dosyasına yazıldı. "
-            "EXFIN API sürecini yeniden başlatın ki Object DLL / MSSQL yüklensin."
+            "EXFIN API sürecini yeniden başlatın ki Object DLL / MSSQL yüklensin. "
+            "Realtime: SSE + Redis (REDIS_URL opsiyonel). "
+            "Ağır rapor job: RABBITMQ_URL opsiyonel (SSE kararını değiştirmez)."
         ),
         "status": await setup_status(new_settings),
     }

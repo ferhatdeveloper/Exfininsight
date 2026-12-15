@@ -172,7 +172,7 @@ async def create_dataset(dataset: DatasetCreate):
 # === LOGO REPORTS ===
 @router.get("/logo/reports/library")
 async def get_logo_reports(category: str = None):
-    """Get Logo report library (190+ reports)"""
+    """Get Logo report library (LOGO reports)"""
     pass
 
 @router.get("/logo/reports/{report_id}/metadata")
@@ -196,16 +196,6 @@ async def get_table_columns(db_type: str, table: str):
     """Get column metadata for table"""
     pass
 
-# === NEBIM ===
-@router.get("/nebim/stores")
-async def get_nebim_stores():
-    """Get Nebim V3 store list"""
-    pass
-
-@router.get("/nebim/sales")
-async def get_nebim_sales(store_id: str, date_from: str, date_to: str):
-    """Get Nebim sales data"""
-    pass
 ```
 
 ---
@@ -217,7 +207,6 @@ async def get_nebim_sales(store_id: str, date_from: str, date_to: str):
 - [ ] Dataset endpoints
 - [ ] Logo report library endpoint
 - [ ] Database metadata endpoints
-- [ ] Nebim endpoints
 
 ### Faz 2: Frontend Entegrasyonu (BEN yapacağım)
 - [ ] exfinApi.ts'e yeni metodlar ekle
@@ -256,9 +245,6 @@ async def get_nebim_sales(store_id: str, date_from: str, date_to: str):
 **Orta Öncelik:**
 7. ❌ `/database/tables` - YOK
 8. ❌ `/logo/reports/{id}/execute` - YOK
-
-**Düşük Öncelik:**
-9. ❌ `/nebim/*` - YOK
 
 ---
 

@@ -1,14 +1,18 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/app/components/ui/card';
 import { TrendingUp, TrendingDown, DollarSign, ShoppingCart, Users, Package } from 'lucide-react';
+import { useI18n } from '@/i18n';
 
 interface DashboardKPIsProps {
   location: string;
 }
 
 export function DashboardKPIs({ location }: DashboardKPIsProps) {
+  const { tf } = useI18n();
+  void location;
+
   const kpis = [
     {
-      title: 'Toplam Satış',
+      title: tf('sheets.totalSales', 'Toplam Satış'),
       value: '2.456.789',
       change: '+12.5%',
       trend: 'up',
@@ -16,7 +20,7 @@ export function DashboardKPIs({ location }: DashboardKPIsProps) {
       color: 'text-success',
     },
     {
-      title: 'Sipariş Sayısı',
+      title: tf('sheets.orderCount', 'Sipariş Sayısı'),
       value: '1,234',
       change: '+8.2%',
       trend: 'up',
@@ -24,7 +28,7 @@ export function DashboardKPIs({ location }: DashboardKPIsProps) {
       color: 'text-accent',
     },
     {
-      title: 'Aktif Müşteri',
+      title: tf('sheets.activeCustomers', 'Aktif Müşteri'),
       value: '847',
       change: '-2.4%',
       trend: 'down',
@@ -32,7 +36,7 @@ export function DashboardKPIs({ location }: DashboardKPIsProps) {
       color: 'text-destructive',
     },
     {
-      title: 'Stok Değeri',
+      title: tf('sheets.stockValue', 'Stok Değeri'),
       value: '987.654',
       change: '+5.1%',
       trend: 'up',
@@ -73,7 +77,9 @@ export function DashboardKPIs({ location }: DashboardKPIsProps) {
                   >
                     {kpi.change}
                   </span>
-                  <span className="text-muted-foreground">geçen aya göre</span>
+                  <span className="text-muted-foreground">
+                    {tf('sheets.vsLastMonth', 'geçen aya göre')}
+                  </span>
                 </div>
               </div>
             </CardContent>

@@ -26,7 +26,7 @@ import {
 interface DataSource {
   id: string;
   name: string;
-  erpSystem: 'LOGO' | 'NEBIM';
+  erpSystem: 'LOGO';
   connectionType: 'MSSQL' | 'PostgreSQL' | 'API';
   host?: string;
   port?: number;
@@ -61,17 +61,6 @@ export function DataSourceModal({ open, onClose }: DataSourceModalProps) {
       period: '2025',
       status: 'connected'
     },
-    {
-      id: '2',
-      name: 'NEBIM Main Store',
-      erpSystem: 'NEBIM',
-      connectionType: 'MSSQL',
-      host: '192.168.1.200',
-      port: 1433,
-      database: 'NEBIM_V3',
-      username: 'nebim_user',
-      status: 'connected'
-    }
   ]);
 
   // Form state
@@ -141,7 +130,7 @@ export function DataSourceModal({ open, onClose }: DataSourceModalProps) {
             Veri Kaynakları Yönetimi
           </DialogTitle>
           <DialogDescription>
-            LOGO ve NEBIM ERP sistemlerine bağlantı ekleyin ve yönetin
+            LOGO ERP sistemine bağlantı ekleyin ve yönetin
           </DialogDescription>
         </DialogHeader>
 
@@ -177,11 +166,7 @@ export function DataSourceModal({ open, onClose }: DataSourceModalProps) {
                     <CardContent className="p-4">
                       <div className="flex items-start justify-between">
                         <div className="flex items-start gap-4">
-                          <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-                            source.erpSystem === 'LOGO' 
-                              ? 'bg-primary/10 text-primary' 
-                              : 'bg-accent/10 text-accent'
-                          }`}>
+                          <div className="w-10 h-10 rounded-lg flex items-center justify-center bg-primary/10 text-primary">
                             <Server className="w-5 h-5" />
                           </div>
                           <div className="flex-1">
@@ -251,7 +236,7 @@ export function DataSourceModal({ open, onClose }: DataSourceModalProps) {
                 <CardDescription>Bağlanmak istediğiniz ERP sistemini seçin</CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3">
                   <button
                     onClick={() => setFormData({ ...formData, erpSystem: 'LOGO' })}
                     className={`p-4 rounded-lg border-2 transition-all ${
@@ -262,17 +247,6 @@ export function DataSourceModal({ open, onClose }: DataSourceModalProps) {
                   >
                     <div className="font-medium mb-1">LOGO ERP</div>
                     <div className="text-xs text-muted-foreground">160+ Standart Rapor</div>
-                  </button>
-                  <button
-                    onClick={() => setFormData({ ...formData, erpSystem: 'NEBIM' })}
-                    className={`p-4 rounded-lg border-2 transition-all ${
-                      formData.erpSystem === 'NEBIM'
-                        ? 'border-accent bg-accent/5'
-                        : 'border-slate-200 hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="font-medium mb-1">NEBIM V3</div>
-                    <div className="text-xs text-muted-foreground">30+ Perakende Raporu</div>
                   </button>
                 </div>
               </CardContent>
@@ -346,7 +320,7 @@ export function DataSourceModal({ open, onClose }: DataSourceModalProps) {
                     <Label htmlFor="database">Veritabanı Adı</Label>
                     <Input
                       id="database"
-                      placeholder={formData.erpSystem === 'LOGO' ? 'TIGER' : 'NEBIM_V3'}
+                      placeholder="TIGER"
                       value={formData.database || ''}
                       onChange={(e) => setFormData({ ...formData, database: e.target.value })}
                     />

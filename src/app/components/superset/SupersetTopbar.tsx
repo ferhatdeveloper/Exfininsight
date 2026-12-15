@@ -74,29 +74,30 @@ interface SupersetTopbarProps {
 function resolveBreadcrumb(
   path: string | undefined,
   search: string | undefined,
-  dashboardLabel: string
+  dashboardLabel: string,
+  t: (key: string) => string
 ): { root: string; page: string } {
   const pathname = path || '/';
   if (pathname.startsWith('/dashboards') || pathname.startsWith('/dashboard')) {
     const menu = parseDashboardMenu(search || '');
-    return { root: dashboardLabel, page: dashboardMenuLabel(menu) };
+    return { root: dashboardLabel, page: dashboardMenuLabel(menu, t) };
   }
   if (pathname.startsWith('/sqllab')) {
-    return { root: dashboardLabel, page: 'SQL Lab' };
+    return { root: dashboardLabel, page: t('nav.sqlLab') };
   }
   if (pathname.startsWith('/aichat')) {
-    return { root: dashboardLabel, page: 'AI Chat' };
+    return { root: dashboardLabel, page: t('nav.aiChat') };
   }
   if (pathname.startsWith('/settings')) {
-    return { root: dashboardLabel, page: 'Ayarlar' };
+    return { root: dashboardLabel, page: t('nav.settings') };
   }
   if (pathname.startsWith('/connections')) {
-    return { root: dashboardLabel, page: 'Bağlantılar' };
+    return { root: dashboardLabel, page: t('nav.connections') };
   }
   if (pathname.startsWith('/chart')) {
-    return { root: dashboardLabel, page: 'Grafik' };
+    return { root: dashboardLabel, page: t('nav.chart') };
   }
-  return { root: dashboardLabel, page: dashboardMenuLabel(parseDashboardMenu(search || '')) };
+  return { root: dashboardLabel, page: dashboardMenuLabel(parseDashboardMenu(search || ''), t) };
 }
 
 export function SupersetTopbar({
@@ -167,19 +168,19 @@ export function SupersetTopbar({
     onClick: () => void;
   }[] = [
     ...DASHBOARD_MENU_ITEMS.map((item) => ({
-      label: item.label,
+      label: t(item.labelKey),
       icon: MENU_ICONS[item.value],
       active: activeDashboardMenu === item.value,
       onClick: () => onDashboardMenuClick?.(item.value),
     })),
     {
-      label: 'SQL Lab',
+      label: t('nav.sqlLab'),
       icon: Code2,
       active: Boolean(currentPath?.startsWith('/sqllab')),
       onClick: () => onSQLLabClick?.(),
     },
     {
-      label: 'AI Chat',
+      label: t('nav.aiChat'),
       icon: Sparkles,
       active: currentPath === '/aichat',
       accent: true,
@@ -187,7 +188,7 @@ export function SupersetTopbar({
     },
   ];
 
-  const breadcrumb = resolveBreadcrumb(currentPath, currentSearch, t('nav.dashboard'));
+  const breadcrumb = resolveBreadcrumb(currentPath, currentSearch, t('nav.dashboard'), t);
 
   return (
     <>
@@ -201,7 +202,7 @@ export function SupersetTopbar({
                   variant="ghost"
                   size="icon"
                   className="lg:hidden h-11 w-11 touch-manipulation shrink-0"
-                  aria-label="Menü"
+                  aria-label={t('common.menu')}
                 >
                   <Menu className="w-5 h-5" />
                 </Button>
@@ -240,7 +241,7 @@ export function SupersetTopbar({
                   EXFIN Insight
                 </h1>
                 <p className="text-[10px] sm:text-xs text-muted-foreground hidden sm:block">
-                  Enterprise BI Platform
+                  {t('shell.tagline')}
                 </p>
               </div>
             </div>
@@ -324,15 +325,15 @@ export function SupersetTopbar({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56 rounded-sm border-slate-200">
-                <DropdownMenuLabel>Hesabım</DropdownMenuLabel>
+                <DropdownMenuLabel>{t('common.myAccount')}</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem>
                   <User className="w-4 h-4 mr-2" />
-                  Profil
+                  {t('nav.profile')}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={onSettingsClick}>
                   <Settings className="w-4 h-4 mr-2" />
-                  Ayarlar
+                  {t('nav.settings')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -340,14 +341,14 @@ export function SupersetTopbar({
                   className="cursor-pointer"
                 >
                   <Server className="w-4 h-4 mr-2" />
-                  API Ayarları
+                  {t('nav.apiSettings')}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => onConnectionsClick?.()}
                   className="cursor-pointer"
                 >
                   <Database className="w-4 h-4 mr-2" />
-                  Bağlantılar
+                  {t('nav.connections')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem className="text-destructive" onClick={handleLogout}>
@@ -370,12 +371,12 @@ export function SupersetTopbar({
               {apiConnected === null ? (
                 <div className="flex items-center gap-1">
                   <div className="w-2 h-2 rounded-full bg-slate-400 animate-pulse" />
-                  <span className="hidden sm:inline">API kontrol…</span>
+                  <span className="hidden sm:inline">{t('shell.apiChecking')}</span>
                 </div>
               ) : apiConnected ? (
                 <div className="flex items-center gap-1">
                   <div className="w-2 h-2 rounded-full bg-emerald-500" />
-                  <span>API bağlı</span>
+                  <span>{t('shell.apiConnected')}</span>
                 </div>
               ) : (
                 <button
@@ -384,7 +385,7 @@ export function SupersetTopbar({
                   className="flex items-center gap-1 text-amber-700 max-w-[50vw] truncate hover:underline"
                 >
                   <div className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />
-                  <span className="truncate">Bağlantı yok · API Ayarları</span>
+                  <span className="truncate">{t('shell.apiDisconnected')}</span>
                 </button>
               )}
             </div>

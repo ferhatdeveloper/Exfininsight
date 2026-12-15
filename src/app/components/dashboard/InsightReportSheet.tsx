@@ -30,6 +30,7 @@ import {
   ReportMobileFilterTrigger,
 } from './ReportMobileFilters';
 import { cn } from '@/lib/utils';
+import { useI18n } from '@/i18n';
 
 export type InsightSheetLayout =
   | 'finans-ozet'
@@ -143,6 +144,7 @@ function FilterList({
   searchable?: boolean;
   className?: string;
 }) {
+  const {tf, language} = useI18n();
   const [q, setQ] = useState('');
   const visible = searchable
     ? items.filter((i) => i.toLowerCase().includes(q.toLowerCase()))
@@ -160,7 +162,7 @@ function FilterList({
         <div className="px-2 pt-1.5">
           <input
             className="w-full h-9 sm:h-7 px-2 text-sm sm:text-xs border border-slate-200 rounded-sm"
-            placeholder="Ara…"
+            placeholder={tf('sheets.search', 'Ara…')}
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
@@ -191,7 +193,7 @@ function FilterList({
             </label>
           );
         })}
-        {!visible.length ? <p className="text-xs text-slate-400 px-2 py-2">Kayıt yok</p> : null}
+        {!visible.length ? <p className="text-xs text-slate-400 px-2 py-2">{tf('sheets.noRecords', 'Kayıt yok')}</p> : null}
       </div>
     </div>
   );
@@ -235,11 +237,13 @@ function DevExPanel({
   storageKey: string;
   height?: number;
 }) {
+  const { tf, language } = useI18n();
   const cols = useMemo(() => {
     const built = buildReportTableColumns(rows, {
       keys,
       labelOverrides: labels,
       maxVisible: 32,
+      language,
     });
     return built.map((c) =>
       moneyKeys?.has(c.key) || /sales|cost|profit|tutar|ciro|bakiye|borc|alacak|net_/i.test(c.key)
@@ -248,7 +252,7 @@ function DevExPanel({
           ? { ...c, type: 'number' as const, align: 'right' as const }
           : c,
     );
-  }, [rows, keys, labels, moneyKeys]);
+  }, [rows, keys, labels, moneyKeys, language]);
 
   return (
     <Panel title={title} className="h-auto sm:h-full">
@@ -261,7 +265,7 @@ function DevExPanel({
           enableGrouping={fieldsEditable}
           enableFiltering
           fieldsEditable={fieldsEditable}
-          footerLabel={`${rows.length} satır · Toplamlar`}
+          footerLabel={tf('sheets.rowsTotalsFooter', '{{count}} satır · Toplamlar', { count: rows.length })}
         />
       </LanguageProvider>
     </Panel>
@@ -275,6 +279,7 @@ export function InsightReportSheet({
   loading,
   layout,
 }: Props) {
+  const { tf } = useI18n();
   const [fieldsEditActive, setFieldsEditActive] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filters, setFilters] = useState<Record<string, Set<string>>>({});
@@ -441,35 +446,31 @@ export function InsightReportSheet({
       const c6 = bySinif.get('6') || sumField(filtered, 'ALACAK');
       const c7 = bySinif.get('7') || sumField(filtered, 'BORC');
       return [
-        { label: 'Cari oran (1/3)', value: c3 ? c1 / c3 : 0, pct: true },
-        { label: 'Dönen varlık', value: c1 },
-        { label: 'KVYK', value: c3 },
-        { label: 'Özkaynak', value: c5 },
-        { label: 'Yabancı / öz', value: c5 ? (c3 + c4) / c5 : 0, pct: true },
-        { label: 'Varlık toplam', value: c1 + c2 },
-        { label: 'Gelir net', value: c6 },
-        { label: 'Gider', value: c7 },
+        { label: tf('sheets.currentRatio', 'Cari oran (1/3)'), value: c3 ? c1 / c3 : 0, pct: true },
+        { label: tf('sheets.currentAssets', 'Dönen varlık'), value: c1 },
+        { label: tf('sheets.shortTermLiab', 'KVYK'), value: c3 },
+        { label: tf('sheets.equity', 'Özkaynak'), value: c5 },
+        { label: tf('sheets.foreignEquity', 'Yabancı / öz'), value: c5 ? (c3 + c4) / c5 : 0, pct: true },
+        { label: tf('sheets.totalAssets', 'Varlık toplam'), value: c1 + c2 },
+        { label: tf('sheets.netIncome', 'Gelir net'), value: c6 },
+        { label: tf('sheets.expense', 'Gider'), value: c7 },
       ];
     }
     return [
-      { label: 'Borç', value: sumField(filtered, 'BORC') },
-      { label: 'Alacak', value: sumField(filtered, 'ALACAK') },
-      { label: 'Bakiye / Net', value: sumField(filtered, 'BAKIYE') || sumField(filtered, 'NET_ETKI') },
-      { label: 'Satır', value: filtered.length, plain: true },
+      { label: tf('sheets.debit', 'Borç'), value: sumField(filtered, 'BORC') },
+      { label: tf('sheets.credit', 'Alacak'), value: sumField(filtered, 'ALACAK') },
+      { label: tf('sheets.balanceNet', 'Bakiye / Net'), value: sumField(filtered, 'BAKIYE') || sumField(filtered, 'NET_ETKI') },
+      { label: tf('sheets.rowLabel', 'Satır'), value: filtered.length, plain: true },
     ];
-  }, [filtered, layout]);
-
-  const title =
-    reportName ||
-    (layout.startsWith('finans') ? 'Finansal Tablolar' : 'Satış Raporu');
+  }, [filtered, layout, tf]);
 
   return (
     <div className="h-full min-h-0 flex flex-col bg-slate-100">
       {/* Üst ReportViewer zaten rapor adını gösterir — burada yalnızca meta + düzenleme */}
       <div className="corp-header px-2 sm:px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="text-[11px] text-slate-500 tabular-nums">
-          {filtered.length}/{rows.length} satır
-          {loading ? ' · yenileniyor…' : ''}
+          {tf('sheets.rowsOfTotal', '{{filtered}}/{{total}} satır', { filtered: filtered.length, total: rows.length })}
+          {loading ? tf('sheets.refreshing', ' · yenileniyor…') : ''}
         </div>
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap justify-end">
           {filterFields.length ? (
@@ -483,11 +484,11 @@ export function InsightReportSheet({
             <Button
               variant="outline"
               size="sm"
-              className="h-8 text-xs gap-1 rounded-sm shadow-none"
+              className="hidden md:inline-flex h-8 text-xs gap-1 rounded-sm shadow-none"
               onClick={clearFilters}
             >
               <Eraser className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Temizle</span>
+              <span>{tf('sheets.clear', 'Temizle')}</span>
             </Button>
           ) : null}
         </div>
@@ -515,7 +516,7 @@ export function InsightReportSheet({
               </div>
               <div className="min-h-0 sm:flex-1 sm:min-h-[280px]">
                 <DevExPanel
-                  title={layout === 'finans-oran' ? 'Oran detayı · hesap satırları' : 'Özet tablo'}
+                  title={layout === 'finans-oran' ? tf('sheets.ratioDetail', 'Oran detayı · hesap satırları') : tf('sheets.summaryTable', 'Özet tablo')}
                   rows={filtered}
                   keys={
                     columnsFromRows(filtered).length
@@ -542,7 +543,7 @@ export function InsightReportSheet({
           {layout === 'finans-table' ? (
             <div className="h-auto min-h-0 sm:h-full sm:min-h-[400px]">
               <DevExPanel
-                title="Hesap satırları"
+                title={tf('sheets.accountRows', 'Hesap satırları')}
                 rows={filtered}
                 keys={columnsFromRows(filtered)}
                 fieldsEditable={fieldsEditActive}
@@ -602,7 +603,7 @@ export function InsightReportSheet({
                   storageKey={`insight-det-prod-${reportId}`}
                   height={200}
                 />
-                <Panel title="Sum(Toplam) · Product" className="h-auto sm:h-full min-h-[160px] sm:min-h-[180px]">
+                <Panel title={tf('sheets.sumTotalProduct', 'Sum(Toplam) · Product')} className="h-auto sm:h-full min-h-[160px] sm:min-h-[180px]">
                   <div className="h-[160px] sm:h-full p-2">
                     {productRows.length ? (
                       <ResponsiveContainer width="100%" height="100%">
@@ -673,7 +674,7 @@ export function InsightReportSheet({
                     )}
                   </div>
                 </Panel>
-                <Panel title="Sum(Toplam Tutar)" className="min-h-[150px] sm:min-h-[180px]">
+                <Panel title={tf('sheets.sumTotalAmount', 'Sum(Toplam Tutar)')} className="min-h-[150px] sm:min-h-[180px]">
                   <div className="h-[150px] sm:h-full p-2">
                     {productRows.length ? (
                       <ResponsiveContainer width="100%" height="100%">
@@ -731,12 +732,13 @@ export function InsightReportSheet({
             open={filtersOpen}
             onOpenChange={setFiltersOpen}
             activeCount={activeFilterCount}
-            title="Rapor filtreleri"
+            title={tf('sheets.reportFilters', 'Rapor filtreleri')}
+            onClear={clearFilters}
           >
             {filterFields.map((fid) => (
               <FilterList
                 key={fid}
-                title={humanFilter(fid)}
+                title={humanFilter(fid, tf)}
                 items={uniqueSorted(rows, fid)}
                 selected={filters[fid] || new Set()}
                 onToggle={(v) =>
@@ -761,30 +763,33 @@ function columnsFromRows(rows: Row[]): string[] {
   return Object.keys(rows[0]);
 }
 
-function humanFilter(id: string): string {
-  const map: Record<string, string> = {
-    YIL: 'Yıl',
-    AY: 'Month',
-    BOLGE: 'Bölge',
-    LOCATION: 'Location',
-    ISLEM_TURU: 'İşlem Türü',
-    SATIR_TURU: 'Satır Türü',
-    PLASIYER: 'Salesman',
-    SATIS_ELEMANI: 'Salesman',
-    SPECODE2: 'Özel Kod 2',
-    SPECODE3: 'Özel Kod 3',
-    SINIF: 'Sınıf',
-    SINIF_ADI: 'Sınıf adı',
-    HESAP_KODU: 'Hesap',
-    HESAP_GRUP: 'Hesap grup',
+function humanFilter(id: string, tf: (k: string, fb: string) => string): string {
+  const map: Record<string, [string, string]> = {
+    YIL: ['sheets.year', 'Yıl'],
+    AY: ['sheets.tabMonthly', 'Month'],
+    BOLGE: ['sheets.region', 'Bölge'],
+    LOCATION: ['sheets.region', 'Location'],
+    ISLEM_TURU: ['sheets.txType', 'İşlem Türü'],
+    SATIR_TURU: ['sheets.lineType', 'Satır Türü'],
+    PLASIYER: ['sheets.salesman', 'Salesman'],
+    SATIS_ELEMANI: ['sheets.salesman', 'Salesman'],
+    SPECODE2: ['sheets.specode2', 'Özel Kod 2'],
+    SPECODE3: ['sheets.specode3', 'Özel Kod 3'],
+    SINIF: ['sheets.classLabel', 'Sınıf'],
+    SINIF_ADI: ['sheets.className', 'Sınıf adı'],
+    HESAP_KODU: ['sheets.account', 'Hesap'],
+    HESAP_GRUP: ['sheets.accountGroup', 'Hesap grup'],
   };
-  return map[id] || id.replace(/_/g, ' ');
+  const hit = map[id];
+  if (hit) return tf(hit[0], hit[1]);
+  return id.replace(/_/g, ' ');
 }
 
 function Empty() {
+  const { tf } = useI18n();
   return (
     <div className="h-full flex items-center justify-center text-xs text-slate-400">
-      Veri yok — filtreleri gevşetin
+      {tf('sheets.noDataRelaxFilters', 'Veri yok — filtreleri gevşetin')}
     </div>
   );
 }

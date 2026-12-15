@@ -31,11 +31,10 @@
 
 ## 📖 Hakkında
 
-**EXFIN Insight**, LOGO ERP ve NEBIM V3 sistemleri için özel olarak geliştirilmiş, production-ready bir Enterprise BI çözümüdür. Apache Superset altyapısı üzerine inşa edilen platform, **190+ hazır rapor**, AI destekli doğal dil SQL dönüştürme ve çoklu dil desteği ile LogoMind'a güçlü bir alternatif sunar.
+**EXFIN Insight**, LOGO ERP sistemi için özel olarak geliştirilmiş, production-ready bir Enterprise BI çözümüdür. Apache Superset altyapısı üzerine inşa edilen platform, LOGO raporları, AI destekli doğal dil SQL dönüştürme ve çoklu dil desteği ile LogoMind'a güçlü bir alternatif sunar.
 
 ### 🎯 Hedef Kullanıcılar
 - **LOGO ERP** kullanan işletmeler
-- **NEBIM V3** kullanan perakende zincirleri
 - Veri analitiği ve raporlama ihtiyacı olan kurumlar
 - Multi-tenant ERP yapıları
 - B2B/B2C e-ticaret şirketleri
@@ -64,9 +63,7 @@
 - ✅ Konuşarak veri analizi
 
 ### 📊 Dashboard & Raporlama
-- ✅ **190+ Hazır Rapor**:
-  - LOGO ERP raporları (160+)
-  - NEBIM V3 raporları (30+)
+- ✅ **LOGO raporları** (hazır SQL şablonları)
 - ✅ Drag-drop dashboard builder
 - ✅ İnteraktif pivot tablolar
 - ✅ Gerçek zamanlı grafikler (Recharts)
@@ -337,7 +334,6 @@ Kurumsal lisans, özel deployment veya toplu indirim için:
 | Özellik | EXFIN Insight | LogoMind | Diğer BI Araçları |
 |---------|---------------|----------|-------------------|
 | LOGO ERP Entegrasyonu | ✅ 160+ Rapor | ✅ | ❌ |
-| NEBIM V3 Entegrasyonu | ✅ 30+ Rapor | ❌ | ❌ |
 | AI ChatGPT | ✅ Multi-provider | ⚠️ Sınırlı | ❌ |
 | View Kütüphanesi | ✅ Cross-DB | ❌ | ❌ |
 | Masaüstü Uygulama | ✅ Win/Mac/Linux | ❌ | ⚠️ Bazılarında |

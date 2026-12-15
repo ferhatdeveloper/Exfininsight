@@ -37,6 +37,8 @@ export type SheetConfig = {
   fieldsEditActive: boolean;
   /** Tablo kolon görünürlüğü */
   columnVisibility: Record<string, boolean>;
+  /** Filtre paneli bölümü kapalı mı (fieldId → true = collapsed) */
+  filterCollapsed: Record<string, boolean>;
   /** Alan seçimleri: fieldId → seçili değerler */
   selections: Record<string, string[]>;
 };
@@ -69,8 +71,8 @@ export function isSummableKpiId(id: string): boolean {
   return MONEY_HINT.test(id);
 }
 
-export function humanLabel(key: string): string {
-  return reportColumnLabel(key);
+export function humanLabel(key: string, language: string = 'tr'): string {
+  return reportColumnLabel(key, undefined, language);
 }
 
 function sampleNumericRatio(rows: Record<string, unknown>[], id: string): number {
@@ -94,22 +96,25 @@ export function isNumericMeasureCol(rows: Record<string, unknown>[], id: string)
   return sampleNumericRatio(rows, id) >= 0.7;
 }
 
-export function classifyFields(rows: Record<string, unknown>[]): SheetField[] {
+export function classifyFields(
+  rows: Record<string, unknown>[],
+  language: string = 'tr',
+): SheetField[] {
   if (!rows.length) return [];
   const keys = Object.keys(rows[0]).filter((k) => !SKIP.test(k));
   return keys.map((id) => {
     const ratio = sampleNumericRatio(rows, id);
     // Kod / telefon / tarih → her zaman boyut
     if (DIM_FORCE.test(id) && !MONEY_HINT.test(id)) {
-      return { id, label: humanLabel(id), kind: 'dimension' };
+      return { id, label: humanLabel(id, language), kind: 'dimension' };
     }
     const kind: FieldKind =
       ratio >= 0.7 || MONEY_HINT.test(id) ? 'measure' : 'dimension';
     // Para ipucu ama çoğunlukla metin → boyut
     if (kind === 'measure' && ratio < 0.4) {
-      return { id, label: humanLabel(id), kind: 'dimension' };
+      return { id, label: humanLabel(id, language), kind: 'dimension' };
     }
-    return { id, label: humanLabel(id), kind };
+    return { id, label: humanLabel(id, language), kind };
   });
 }
 
@@ -164,6 +169,7 @@ export function defaultSheetConfig(fields: SheetField[]): SheetConfig {
     viewMode: 'split',
     fieldsEditActive: false,
     columnVisibility: vis,
+    filterCollapsed: {},
     selections: {},
   };
 }
@@ -201,6 +207,12 @@ export function loadSheetConfig(reportId: string, fields: SheetField[]): SheetCo
       filterFields: pick(parsed.filterFields, base.filterFields),
       kpiMeasures,
       columnVisibility: { ...base.columnVisibility, ...(parsed.columnVisibility || {}) },
+      filterCollapsed: {
+        ...base.filterCollapsed,
+        ...(parsed.filterCollapsed && typeof parsed.filterCollapsed === 'object'
+          ? parsed.filterCollapsed
+          : {}),
+      },
       selections: parsed.selections || {},
       chartKind: parsed.chartKind || base.chartKind,
       aggMode: parsed.aggMode || base.aggMode,

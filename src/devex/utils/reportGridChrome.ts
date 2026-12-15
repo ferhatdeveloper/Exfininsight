@@ -4,7 +4,7 @@ import { formatLedgerAmount } from './currency';
 import { formatNumber } from './formatNumber';
 
 const CODE_ID_RE =
-  /(^|_)(code|itemcode|item_code|productcode|product_code|materialcode|material_code)(_|$)/i;
+  /(^|_)(code|kodu|itemcode|item_code|productcode|product_code|materialcode|material_code|stok_kodu|cari_kodu)(_|$)|kodu$|code$/i;
 
 const SKIP_SUM_RE =
   /percent|margin|oran|rate|code|name|barcode|uuid|date|skt|batch|brand|category|status|note|fiche|invoice|supplier|customer|days|bucket|type$|unit$|description|title|label|avg|average|discount|iskonto|sayisi|sayısı|satir_sayisi|satır_sayisi|row_count/i;

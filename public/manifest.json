@@ -1,108 +1,39 @@
 {
   "name": "EXFIN Insight",
   "short_name": "EXFIN",
-  "description": "Enterprise BI Platform for LOGO ERP & NEBIM V3",
+  "description": "Enterprise BI and analytics platform",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#ffffff",
   "theme_color": "#1890ff",
-  "orientation": "portrait-primary",
+  "lang": "tr",
   "icons": [
-    {
-      "src": "/icons/icon-72x72.png",
-      "sizes": "72x72",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/icons/icon-96x96.png",
-      "sizes": "96x96",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/icons/icon-128x128.png",
-      "sizes": "128x128",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/icons/icon-144x144.png",
-      "sizes": "144x144",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/icons/icon-152x152.png",
-      "sizes": "152x152",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
     {
       "src": "/icons/icon-192x192.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/icons/icon-384x384.png",
-      "sizes": "384x384",
-      "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
     },
     {
       "src": "/icons/icon-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
-    }
-  ],
-  "categories": ["business", "productivity", "analytics"],
-  "screenshots": [
+      "purpose": "any"
+    },
     {
-      "src": "/screenshots/dashboard.png",
-      "sizes": "1280x720",
+      "src": "/icons/icon-192x192-maskable.png",
+      "sizes": "192x192",
       "type": "image/png",
-      "label": "Dashboard View"
+      "purpose": "maskable"
     },
     {
-      "src": "/screenshots/mobile.png",
-      "sizes": "750x1334",
+      "src": "/icons/icon-512x512-maskable.png",
+      "sizes": "512x512",
       "type": "image/png",
-      "label": "Mobile View"
+      "purpose": "maskable"
     }
   ],
-  "shortcuts": [
-    {
-      "name": "Dashboards",
-      "short_name": "Dashboards",
-      "description": "View all dashboards",
-      "url": "/dashboards",
-      "icons": [{ "src": "/icons/dashboard.png", "sizes": "96x96" }]
-    },
-    {
-      "name": "SQL Lab",
-      "short_name": "SQL",
-      "description": "Open SQL Lab",
-      "url": "/sql-lab",
-      "icons": [{ "src": "/icons/sql.png", "sizes": "96x96" }]
-    },
-    {
-      "name": "AI Chat",
-      "short_name": "AI",
-      "description": "AI Assistant",
-      "url": "/ai-chat",
-      "icons": [{ "src": "/icons/ai.png", "sizes": "96x96" }]
-    }
-  ],
-  "share_target": {
-    "action": "/share",
-    "method": "POST",
-    "enctype": "multipart/form-data",
-    "params": {
-      "title": "title",
-      "text": "text",
-      "url": "url"
-    }
-  }
+  "categories": ["business", "productivity", "finance"]
 }

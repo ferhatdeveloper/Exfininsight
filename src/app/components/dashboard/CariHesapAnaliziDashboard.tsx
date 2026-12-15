@@ -38,6 +38,7 @@ import { formatMoney, num } from '@/lib/report-chart-infer';
 import { LanguageProvider } from '@/devex/contexts/LanguageContext';
 import { ReportColumnTable } from '@/devex/components/reports/shared/ReportDataGrid';
 import type { ReportGridItem } from '@/lib/report-grid-layout';
+import { useI18n } from '@/i18n';
 
 type Row = Record<string, unknown>;
 
@@ -115,8 +116,10 @@ type Props = {
 export function CariHesapAnaliziDashboard({
   onBack,
   onOpenAging,
-  title = 'Cari Hesap Analizi',
+  title,
 }: Props) {
+  const { tf } = useI18n();
+  const pageTitle = title || tf('sheets.fallbackCariAnalysis', 'Cari Hesap Analizi');
   const { firmNo, periodCode, company, period, dateFrom, dateTo } = useFirmPeriod();
   const [bakiyeler, setBakiyeler] = useState<WidgetState>(EMPTY);
   const [hareketler, setHareketler] = useState<WidgetState>(EMPTY);
@@ -143,13 +146,13 @@ export function CariHesapAnaliziDashboard({
     const ok = [b, h].filter((s) => !s.error).length;
     const fail = [b, h].filter((s) => s.error).length;
     if (ok === 2) {
-      toast.success(`Cari analiz güncellendi · ${firmNo}/${periodCode}`);
+      toast.success(tf('sheets.toastCariUpdated', 'Cari analiz güncellendi · {{firm}}/{{period}}', { firm: firmNo, period: periodCode }));
     } else if (ok > 0) {
-      toast.warning('Kısmi güncelleme — önceki veri korundu');
+      toast.warning(tf('sheets.toastPartialUpdate', 'Kısmi güncelleme — önceki veri korundu'));
     } else if (fail) {
-      toast.error('Cari sorguları çalıştırılamadı');
+      toast.error(tf('sheets.toastCariFailed', 'Cari sorguları çalıştırılamadı'));
     }
-  }, [firmNo, periodCode, dateFrom, dateTo]);
+  }, [firmNo, periodCode, dateFrom, dateTo, tf]);
 
   useEffect(() => {
     void loadAll();
@@ -208,31 +211,31 @@ export function CariHesapAnaliziDashboard({
 
   const tableCols = useMemo(
     () => [
-      { key: 'CODE', header: 'Cari kod', type: 'text' as const },
-      { key: 'DEFINITION_', header: 'Cari adı', type: 'text' as const },
+      { key: 'CODE', header: tf('sheets.cariCode', 'Cari kod'), type: 'text' as const },
+      { key: 'DEFINITION_', header: tf('sheets.cariName', 'Cari adı'), type: 'text' as const },
       {
         key: 'TOPLAM_BORC',
-        header: 'Borç',
+        header: tf('sheets.debit', 'Borç'),
         type: 'currency' as const,
         align: 'right' as const,
         footerSum: true,
       },
       {
         key: 'TOPLAM_ALACAK',
-        header: 'Alacak',
+        header: tf('sheets.credit', 'Alacak'),
         type: 'currency' as const,
         align: 'right' as const,
         footerSum: true,
       },
       {
         key: 'BAKIYE',
-        header: 'Bakiye',
+        header: tf('sheets.balance', 'Bakiye'),
         type: 'currency' as const,
         align: 'right' as const,
         footerSum: true,
       },
     ],
-    [],
+    [tf],
   );
 
   const tableRows = useMemo(() => {
@@ -281,7 +284,7 @@ export function CariHesapAnaliziDashboard({
           <div className="text-slate-400 shrink-0">{icon}</div>
         </div>
         {state.error && state.rows.length > 0 ? (
-          <p className="text-[10px] text-amber-600 mt-1">Önceki veri · güncelleme hatası</p>
+          <p className="text-[10px] text-amber-600 mt-1">{tf('sheets.previousDataError', 'Önceki veri · güncelleme hatası')}</p>
         ) : null}
       </div>
     ),
@@ -290,7 +293,7 @@ export function CariHesapAnaliziDashboard({
   const panels = [
     kpiCard(
       'kpi-count',
-      'Aktif cari',
+      tf('sheets.activeCari', 'Aktif cari'),
       kpis.count.toLocaleString('tr-TR'),
       <Users className="w-4 h-4" />,
       '#0e7490',
@@ -299,7 +302,7 @@ export function CariHesapAnaliziDashboard({
     ),
     kpiCard(
       'kpi-borc',
-      'Toplam borç',
+      tf('sheets.totalDebit', 'Toplam borç'),
       formatMoney(kpis.borc),
       <TrendingUp className="w-4 h-4" />,
       '#b45309',
@@ -308,7 +311,7 @@ export function CariHesapAnaliziDashboard({
     ),
     kpiCard(
       'kpi-alacak',
-      'Toplam alacak',
+      tf('sheets.totalCredit', 'Toplam alacak'),
       formatMoney(kpis.alacak),
       <TrendingDown className="w-4 h-4" />,
       '#047857',
@@ -317,7 +320,7 @@ export function CariHesapAnaliziDashboard({
     ),
     kpiCard(
       'kpi-bakiye',
-      'Net bakiye',
+      tf('sheets.netBalance', 'Net bakiye'),
       formatMoney(kpis.bakiye),
       <Scale className="w-4 h-4" />,
       '#1e3a8a',
@@ -326,19 +329,19 @@ export function CariHesapAnaliziDashboard({
     ),
     {
       id: 'bar-bakiye',
-      title: 'Cari hesap bakiyeleri',
+      title: tf('sheets.cariBalances', 'Cari hesap bakiyeleri'),
       subtitle: 'logo-002 · |bakiye| top 12',
       children: (
         <div className="h-full min-h-[180px] p-2">
           {bakiyeler.loading && !barSeries.length ? (
             <div className="h-full flex items-center justify-center gap-2 text-slate-400 text-sm">
               <Loader2 className="w-4 h-4 animate-spin" />
-              Yükleniyor…
+              {tf('sheets.loadingEllipsis', 'Yükleniyor…')}
             </div>
           ) : bakiyeler.error && !barSeries.length ? (
             <p className="text-sm text-destructive p-4 text-center">{bakiyeler.error}</p>
           ) : !barSeries.length ? (
-            <p className="text-sm text-slate-400 p-8 text-center">Bakiye verisi yok</p>
+            <p className="text-sm text-slate-400 p-8 text-center">{tf('sheets.noBalanceData', 'Bakiye verisi yok')}</p>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={barSeries} margin={{ bottom: 48, left: 4, right: 8 }}>
@@ -356,7 +359,7 @@ export function CariHesapAnaliziDashboard({
                   formatter={(v: number) => formatMoney(v)}
                   contentStyle={{ fontSize: 12 }}
                 />
-                <Bar dataKey="value" fill="#1e3a8a" name="Bakiye" radius={[2, 2, 0, 0]} />
+                <Bar dataKey="value" fill="#1e3a8a" name={tf('sheets.balance', 'Bakiye')} radius={[2, 2, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           )}
@@ -365,20 +368,20 @@ export function CariHesapAnaliziDashboard({
     },
     {
       id: 'line-aylik',
-      title: 'Aylık cari hareket',
+      title: tf('sheets.monthlyCariMovement', 'Aylık cari hareket'),
       subtitle: 'logo-003 · tarih aralığı',
       children: (
         <div className="h-full min-h-[180px] p-2">
           {hareketler.loading && !lineSeries.length ? (
             <div className="h-full flex items-center justify-center gap-2 text-slate-400 text-sm">
               <Loader2 className="w-4 h-4 animate-spin" />
-              Yükleniyor…
+              {tf('sheets.loadingEllipsis', 'Yükleniyor…')}
             </div>
           ) : hareketler.error && !lineSeries.length ? (
             <p className="text-sm text-destructive p-4 text-center">{hareketler.error}</p>
           ) : !lineSeries.length ? (
             <p className="text-sm text-slate-400 p-8 text-center">
-              Seçili tarih aralığında hareket yok
+              {tf('sheets.noMovementInRange', 'Seçili tarih aralığında hareket yok')}
             </p>
           ) : (
             <ResponsiveContainer width="100%" height="100%">
@@ -393,7 +396,7 @@ export function CariHesapAnaliziDashboard({
                   stroke="#06b6d4"
                   strokeWidth={2}
                   dot={{ r: 3 }}
-                  name="Hareket"
+                  name={tf('sheets.movement', 'Hareket')}
                 />
               </LineChart>
             </ResponsiveContainer>
@@ -403,8 +406,8 @@ export function CariHesapAnaliziDashboard({
     },
     {
       id: 'table-cari',
-      title: 'Cari bakiye tablosu',
-      subtitle: `logo-002 · ${tableRows.length} satır`,
+      title: tf('sheets.cariBalanceTable', 'Cari bakiye tablosu'),
+      subtitle: tf('sheets.rowsSubtitle', '{{id}} · {{count}} satır', { id: 'logo-002', count: tableRows.length }),
       children: (
         <div className="h-full min-h-[200px]">
           {bakiyeler.loading && !tableRows.length ? (
@@ -421,7 +424,7 @@ export function CariHesapAnaliziDashboard({
                 height="100%"
                 storageNamespace="cari-analiz-002"
                 enableGrouping
-                footerLabel="Toplam"
+                footerLabel={tf('sheets.total', 'Toplam')}
                 excelFileName="cari-bakiyeler"
                 onRefresh={() => void loadAll()}
                 refreshing={refreshing}
@@ -445,7 +448,7 @@ export function CariHesapAnaliziDashboard({
           onBack ? (
             <Button variant="ghost" size="sm" onClick={onBack} className="h-8 gap-1 -ml-1">
               <ArrowLeft className="w-4 h-4" />
-              Geri
+              {tf('sheets.back', 'Geri')}
             </Button>
           ) : null
         }
@@ -459,22 +462,24 @@ export function CariHesapAnaliziDashboard({
                 onClick={onOpenAging}
               >
                 <Wallet className="w-3.5 h-3.5" />
-                Borç yaşlandırma
+                {tf('sheets.agingLink', 'Borç yaşlandırma')}
                 <ExternalLink className="w-3 h-3 opacity-60" />
               </Button>
             ) : null}
             <Button
               size="sm"
-              className="h-8 gap-1.5"
+              className="h-8 w-8 md:w-auto md:gap-1.5 p-0 md:px-3"
               onClick={() => void loadAll()}
               disabled={refreshing}
+              aria-label={tf('sheets.refresh', 'Yenile')}
+              title={tf('sheets.refresh', 'Yenile')}
             >
               {refreshing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
                 <RefreshCw className="w-3.5 h-3.5" />
               )}
-              Yenile
+              <span className="hidden md:inline">{tf('sheets.refresh', 'Yenile')}</span>
             </Button>
           </>
         }
@@ -484,25 +489,25 @@ export function CariHesapAnaliziDashboard({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-xl sm:text-2xl font-bold text-slate-900">{title}</h1>
-              <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">Canlı API</Badge>
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900">{pageTitle}</h1>
+              <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">{tf('sheets.liveApi', 'Canlı API')}</Badge>
               <Badge variant="outline" className="font-mono text-[11px]">
                 {firmNo}/{periodCode}
               </Badge>
               {layoutEditMode ? (
                 <Badge variant="default" className="text-xs">
-                  Düzenleme aktif
+                  {tf('sheets.editActive', 'Düzenleme aktif')}
                 </Badge>
               ) : null}
             </div>
             <p className="text-sm text-slate-500 mt-1">
-              {company?.name || 'Şirket'} · {period?.name || periodCode} · logo-002 / logo-003
-              {lastRefresh ? ` · Son yenileme: ${lastRefresh.toLocaleTimeString('tr-TR')}` : ''}
+              {company?.name || tf('sheets.company', 'Şirket')} · {period?.name || periodCode} · logo-002 / logo-003
+              {lastRefresh ? tf('sheets.lastRefresh', ' · Son yenileme: {{time}}', { time: lastRefresh.toLocaleTimeString('tr-TR') }) : ''}
             </p>
             <p className="text-[11px] text-slate-400 mt-0.5">
               {layoutEditMode
-                ? 'Widget’ları sürükleyip yeniden boyutlandırabilirsiniz — düzen kaydedilir.'
-                : 'Temiz izleme · düzenlemek için «Düzenleme aktif» açın.'}
+                ? tf('sheets.editHintOn', 'Widget’ları sürükleyip yeniden boyutlandırabilirsiniz — düzen kaydedilir.')
+                : tf('sheets.editHintOff', 'Temiz izleme · düzenlemek için «Düzenleme aktif» açın.')}
             </p>
           </div>
           <Button
@@ -513,7 +518,7 @@ export function CariHesapAnaliziDashboard({
             onClick={() => setLayoutEditMode((v) => !v)}
           >
             <Pencil className="w-3.5 h-3.5" />
-            {layoutEditMode ? 'Düzenlemeyi kapat' : 'Düzenleme aktif'}
+            {layoutEditMode ? tf('sheets.editClose', 'Düzenlemeyi kapat') : tf('sheets.editActive', 'Düzenleme aktif')}
           </Button>
         </div>
       </div>

@@ -19,7 +19,7 @@
 
 ### 3. ERP Integration (EXFIN'e ÖZEL - Superset'te YOK)
 - ✅ LOGO ERP Raporları (160+ hazır rapor)
-- ✅ NEBIM V3 Raporları (30+ hazır rapor)
+- ✅ LOGO raporları (hazır SQL şablonları)
 - ✅ ERP-specific kategoriler (Cari, Stok, Satış, Fatura, Kasa)
 - ✅ ERP SQL şablonları
 
@@ -299,7 +299,7 @@
 
 ## 🎯 EXFIN'in GÜÇLÜ YÖNLERİ (Superset'ten İYİ)
 
-1. ✅ **ERP Entegrasyonu** - LOGO & NEBIM hazır raporları
+1. ✅ **ERP Entegrasyonu** - LOGO hazır raporları
 2. ✅ **AI Assistant** - NL → SQL özelliği
 3. ✅ **Daha Modern UI** - Superset'ten daha minimal ve modern
 4. ✅ **Multi-language** - 4 dil desteği (Superset sadece 1-2 dil)
@@ -349,7 +349,7 @@ Bu özellikler hızlı eklenebilir ve büyük etki yapar:
 **EXFIN Insight** şu anda **%60-70 feature parity** Apache Superset ile.
 
 **Güçlü Yanlar:**
-- ERP entegrasyonu (LOGO, NEBIM)
+- ERP entegrasyonu (LOGO)
 - AI Assistant
 - Modern UI/UX
 - Multi-language

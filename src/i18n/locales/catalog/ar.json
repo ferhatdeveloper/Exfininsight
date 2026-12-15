@@ -1,0 +1,1113 @@
+{
+  "reports": {
+    "logo-001": {
+      "name": "قائمة حسابات العملاء",
+      "description": "قائمة جميع حسابات العملاء/الموردين"
+    },
+    "logo-002": {
+      "name": "أرصدة الحسابات",
+      "description": "أرصدة المدين/الدائن حسب الحساب"
+    },
+    "logo-003": {
+      "name": "حركات الحساب",
+      "description": "تفاصيل حركات الحساب"
+    },
+    "logo-004": {
+      "name": "تقرير تقادم المستحقات",
+      "description": "تحليل تقادم المستحقات حسب الاستحقاق"
+    },
+    "logo-005": {
+      "name": "تحليل مخاطر الحساب",
+      "description": "حدود مخاطر الائتمان (DBSLIMIT1) ونسب الاستخدام"
+    },
+    "logo-006": {
+      "name": "قائمة بطاقات المخزون",
+      "description": "قائمة جميع بطاقات المخزون"
+    },
+    "logo-007": {
+      "name": "كميات المخزون حسب المستودع",
+      "description": "كميات المخزون حسب المستودع"
+    },
+    "logo-008": {
+      "name": "حركات دخول وخروج المخزون",
+      "description": "تفاصيل دخول وخروج المخزون"
+    },
+    "logo-009": {
+      "name": "مستويات المخزون الحرجة",
+      "description": "أصناف دون الحد الأدنى"
+    },
+    "logo-010": {
+      "name": "معدل دوران المخزون",
+      "description": "تحليل معدل دوران المخزون"
+    },
+    "logo-011": {
+      "name": "فواتير المبيعات",
+      "description": "قائمة فواتير المبيعات"
+    },
+    "logo-012": {
+      "name": "تفاصيل فاتورة المبيعات",
+      "description": "تفاصيل بنود فاتورة المبيعات"
+    },
+    "logo-013": {
+      "name": "تحليل المبيعات حسب الحساب",
+      "description": "تحليل المبيعات حسب حساب العميل"
+    },
+    "logo-014": {
+      "name": "تحليل المبيعات حسب المنتج",
+      "description": "تحليل المبيعات حسب المنتج"
+    },
+    "logo-015": {
+      "name": "اتجاه المبيعات الشهري",
+      "description": "تحليل اتجاه المبيعات الشهري"
+    },
+    "logo-016": {
+      "name": "فواتير المشتريات",
+      "description": "قائمة فواتير المشتريات"
+    },
+    "logo-017": {
+      "name": "تحليل الشراء حسب المورد",
+      "description": "تحليل المشتريات حسب المورد"
+    },
+    "logo-018": {
+      "name": "حركات الصندوق",
+      "description": "حركات دخول وخروج الصندوق"
+    },
+    "logo-019": {
+      "name": "حركات البنك",
+      "description": "حركات الحسابات البنكية"
+    },
+    "logo-020": {
+      "name": "أرصدة الصندوق/البنك",
+      "description": "أرصدة حسابات الصندوق والبنك"
+    },
+    "logo-021": {
+      "name": "أوامر الإنتاج",
+      "description": "قائمة أوامر الإنتاج"
+    },
+    "logo-051": {
+      "name": "الأصناف الأكثر مبيعاً",
+      "description": "EncokSatilanStok — ترتيب كمية/مبلغ مبيعات الفترة"
+    },
+    "logo-052": {
+      "name": "الأصناف الأكثر شراءً",
+      "description": "EncokAlinanStok — ترتيب كمية/مبلغ مشتريات الفترة"
+    },
+    "logo-053": {
+      "name": "الحسابات الأكثر مبيعاً",
+      "description": "EncokSatisYapilanCari — إجمالي المبيعات حسب الحساب"
+    },
+    "logo-054": {
+      "name": "الحسابات الأكثر شراءً",
+      "description": "EncokAlimYapilanCari — إجمالي الشراء حسب المورد"
+    },
+    "logo-055": {
+      "name": "حسابات بلا حركة",
+      "description": "HareketGormeyenCariler — حسابات نشطة بلا CLFLINE في الفترة"
+    },
+    "logo-056": {
+      "name": "أصناف بلا حركة",
+      "description": "HareketGormeyenStoklar — أصناف نشطة بلا STLINE في الفترة"
+    },
+    "logo-057": {
+      "name": "قائمة فواتير الخدمات",
+      "description": "HizmetFaturaListesi — فواتير ببنود خدمة LINETYPE=4"
+    },
+    "logo-058": {
+      "name": "كشف حساب مع المخزون",
+      "description": "StokluCariExtre — حركات الحساب + بند مخزون مرتبط (إن وُجد)"
+    },
+    "logo-059": {
+      "name": "تحليل عام (شراء/بيع شهري)",
+      "description": "GenelAnaliz — صافي شراء/بيع/مرتجع شهري (وسوم XML)"
+    },
+    "logo-060": {
+      "name": "قائمة التحصيلات",
+      "description": "تحصيلات CLFLINE — حساب · مندوب · موقع · IQD/USD"
+    },
+    "logo-061": {
+      "name": "تقرير مبيعات المندوب اليومي",
+      "description": "SaticiGunlukRapor — ملخص فواتير يومي حسب المندوب"
+    },
+    "logo-062": {
+      "name": "ملخص تكلفة القيد",
+      "description": "FisMaliyet — ملخص تكلفة قيد/بند المخزون (PRICE*AMOUNT)؛ ليس محرك تكلفة كامل"
+    },
+    "logo-063": {
+      "name": "بنود مبيعات شهرية حسب الحساب",
+      "description": "بنود بيع/مرتجع حسب الحساب والصنف والمندوب والشهر"
+    },
+    "logo-064": {
+      "name": "بنود المبيعات والربح الشهرية",
+      "description": "صافي المبلغ والتكلفة والربح في بنود البيع/المرتجع"
+    },
+    "logo-065": {
+      "name": "تفاصيل فاتورة خدمات مستلمة",
+      "description": "بنود فاتورة خدمات مستلمة — حساب، مشروع، محاسبة، مستودع"
+    },
+    "logo-066": {
+      "name": "كمية وقيمة مخزون المستودع",
+      "description": "الكمية المتوفرة والمتوسط والقيمة الإجمالية حسب المستودع"
+    },
+    "logo-067": {
+      "name": "حركات المبيعات حسب الحساب",
+      "description": "ملخص مبيعات حسب حساب + صنف + مستودع + مندوب"
+    },
+    "logo-068": {
+      "name": "حركات التحويل بين المستودعات",
+      "description": "قيود تحويل المستودع — من/إلى وكمية"
+    },
+    "logo-069": {
+      "name": "حالة تحصيل المندوب",
+      "description": "آخر فاتورة وآخر تحصيل وإجمالي الدين حسب المندوب"
+    },
+    "logo-070": {
+      "name": "ملخص حالة الحساب",
+      "description": "آخر حركة، آخر فاتورة بيع، آخر تحصيل ورصيد الفترة"
+    },
+    "logo-071": {
+      "name": "مقارنة رصيد الحساب والمحاسبة",
+      "description": "يقارن مدين/دائن الحساب مع رصيد الحساب المحاسبي المرتبط"
+    },
+    "logo-072": {
+      "name": "ملخص KPI للفترة للإدارة",
+      "description": "مبيعات، مرتجع، صافي إيراد، ربح تقديري ومستحقات مفتوحة — صف واحد"
+    },
+    "logo-073": {
+      "name": "مبيعات وربح شهري للإدارة",
+      "description": "صافي إيراد ومرتجع وربح تقديري حسب الشهر"
+    },
+    "logo-074": {
+      "name": "أعلى مبيعات حسابات للإدارة",
+      "description": "أعلى 50 حساباً حسب صافي الإيراد"
+    },
+    "logo-075": {
+      "name": "مبيعات مجموعات المخزون للإدارة",
+      "description": "صافي إيراد وربح حسب مجموعة المخزون"
+    },
+    "logo-076": {
+      "name": "أداء مندوب المبيعات للإدارة",
+      "description": "صافي إيراد ومرتجع وعدد فواتير حسب المندوب"
+    },
+    "logo-077": {
+      "name": "ملخص المستحقات المفتوحة للإدارة",
+      "description": "حسابات برصيد موجب — أعلى المستحقات"
+    },
+    "logo-078": {
+      "name": "قيمة مخزون المستودع للإدارة",
+      "description": "الكمية المتوفرة وقيمة المخزون حسب المستودع"
+    },
+    "logo-079": {
+      "name": "ميزان المراجعة (أرصدة الحسابات)",
+      "description": "مدين/دائن ورصيد حسب رمز الحساب (EMFLINE DEBIT/CREDIT)"
+    },
+    "logo-080": {
+      "name": "ملخص الميزانية (فئة الحساب)",
+      "description": "حسابات الفئات 1–5 — ملخص أصول / خصوم"
+    },
+    "logo-081": {
+      "name": "ملخص قائمة الدخل",
+      "description": "ملخص حسابات إيراد/مصروف الفئات 6–7"
+    },
+    "logo-082": {
+      "name": "أرصدة الحسابات المحاسبية",
+      "description": "دليل الحسابات + مدين/دائن/رصيد الفترة"
+    },
+    "logo-083": {
+      "name": "مقارنة الفترات (مبيعات شهرية)",
+      "description": "صافي إيراد شهري — مقارنة فترات"
+    },
+    "logo-084": {
+      "name": "أرصدة الصندوق",
+      "description": "رصيد بطاقة الصندوق بـ SIGN/AMOUNT"
+    },
+    "logo-085": {
+      "name": "تقادم استحقاق الشيكات/السندات",
+      "description": "محفظة شيكات/سندات — شرائح الاستحقاق"
+    },
+    "logo-086": {
+      "name": "أرصدة البنك (SIGN/AMOUNT)",
+      "description": "أرصدة حسابات البنك — مخطط BNFLINE SIGN/AMOUNT"
+    },
+    "logo-087": {
+      "name": "تقادم الديون (Mind AGING)",
+      "description": "Mind AGING REPORT — Customer/Branch/Salesman + شرائح TODAY…31-45 يوماً (IQD)"
+    },
+    "logo-088": {
+      "name": "INVENTORY REPORT (Mind)",
+      "description": "Mind INVENTORY — LOCATION × طن، ملخص مستودع، محور منتج (SPECODE2/3/5)؛ TON≈ONHAND/1000"
+    },
+    "logo-089": {
+      "name": "مبيعات إقليمية (منتج × منطقة)",
+      "description": "صافي إيراد المنتج حسب المنطقة — المركز / دهوك / زاخو"
+    },
+    "logo-090": {
+      "name": "أداء المندوب (نقطة / منتج / ربح)",
+      "description": "مندوب — نقاط مختلفة، منتجات مختلفة، ربح إجمالي"
+    },
+    "logo-091": {
+      "name": "مبيعات منتج المندوب",
+      "description": "منتج × مندوب × منطقة صافي إيراد"
+    },
+    "logo-092": {
+      "name": "حالة البنك (فرع / عملة)",
+      "description": "أرصدة حسابات البنك — فرع، نوع حساب، عملة"
+    },
+    "logo-093": {
+      "name": "كشف حركات البنك",
+      "description": "بنود عمليات البنك — تاريخ، نوع، حساب، مبلغ"
+    },
+    "logo-094": {
+      "name": "مدين دائن (حسب المنطقة)",
+      "description": "مدين/دائن الحساب، المنطقة، آخر تحصيل"
+    },
+    "logo-095": {
+      "name": "كشف الصندوق (مع المندوب)",
+      "description": "حركات الصندوق — رمز صلاحية، تحصيل/دفع"
+    },
+    "logo-096": {
+      "name": "ربحية تفاصيل المبيعات",
+      "description": "منتج × حساب × مستودع × مندوب — تكلفة، ربح، نسبة"
+    },
+    "logo-097": {
+      "name": "قيمة المخزون والمبيعات الشهرية",
+      "description": "قيمة مخزون المستودع + كميات مبيعات كانون–كانون"
+    },
+    "logo-098": {
+      "name": "مبيعات شهرية حسب العميل",
+      "description": "محور مبيعات شهرية للحساب + رصيد مدين"
+    },
+    "logo-099": {
+      "name": "تحليل هدف المندوب",
+      "description": "مبلغ/كمية فعلية؛ نسبة إنجاز إذا كان هدف SPECODE رقمياً"
+    },
+    "logo-100": {
+      "name": "تحليل الصندوق (الوضع العام)",
+      "description": "Qlik تحليل الصندوق — صندوق/حركة/سنة-شهر؛ مدين · دائن · رصيد"
+    },
+    "logo-101": {
+      "name": "وضع الصندوق بين تاريخين",
+      "description": "رصيد أول / خلال / نهاية الفترة — بطاقات الصندوق"
+    },
+    "logo-102": {
+      "name": "ملخص ضريبة القيمة المضافة (بيع / شراء / مرتجع)",
+      "description": "أساس / مبلغ ضريبة بيع وشراء الفترة — تحضير الإقرار"
+    },
+    "logo-103": {
+      "name": "أرصدة حسابات الضريبة (191 / 391)",
+      "description": "حسابات ضريبة قابلة للخصم / محسوبة — مدين/دائن/رصيد الفترة"
+    },
+    "logo-104": {
+      "name": "تجاوز حد المخاطر",
+      "description": "حسابات بـ DBSLIMIT1 — رصيد، حد متبقٍ، مبلغ التجاوز"
+    },
+    "logo-105": {
+      "name": "الوضع النقدي (صندوق + بنك)",
+      "description": "أرصدة الصندوق والبنك في قائمة واحدة — ملخص الوضع النقدي"
+    },
+    "logo-106": {
+      "name": "ملخص تكلفة المخزون (مجموعة)",
+      "description": "كمية متوفرة ومتوسط وقيمة مخزون حسب مجموعة المخزون"
+    },
+    "logo-107": {
+      "name": "ملخص دفتر الأستاذ المساعد (حسابات نشطة)",
+      "description": "أكثر الحسابات حركة في الفترة — مراقبة نهاية الفترة"
+    },
+    "logo-108": {
+      "name": "KPI ربحية الفترة",
+      "description": "صافي إيراد، تكلفة خروج، ربح إجمالي ونسبة — KPI صف واحد"
+    },
+    "logo-109": {
+      "name": "تقرير التحصيل (Mind)",
+      "description": "Mind تقرير التحصيل — عميل / مندوب+موقع / يومي؛ IQD+USD"
+    },
+    "logo-114": {
+      "name": "خطة الاستحقاق (شرائح المستحقات)",
+      "description": "بنود استحقاق مفتوحة — حساب، استحقاق، متبقٍ، شريحة؛ حسابات برصيد مدين"
+    },
+    "logo-115": {
+      "name": "ملخص مطابقة البنك",
+      "description": "مدين/دائن/صافي وعدد قيود حسب حساب البنك لنطاق التاريخ"
+    },
+    "logo-116": {
+      "name": "تحليل مرتجعات المبيعات",
+      "description": "مرتجع مبيعات TRCODE 2/3 — حساب، صنف، مندوب، شهر؛ كمية/مبلغ"
+    },
+    "logo-117": {
+      "name": "قائمة المدفوعات",
+      "description": "مدفوعات الحساب TRCODE 2/21 — حساب، مبلغ، تاريخ، عملة"
+    },
+    "logo-110": {
+      "name": "تفاصيل محفظة الشيكات/السندات",
+      "description": "قائمة بنود محفظة شيك/سند — حساب، أيام الاستحقاق، حالة (أدق من logo-085)"
+    },
+    "logo-111": {
+      "name": "كشف حساب بالعملة الأجنبية",
+      "description": "كشف CLFLINE + CLCARD بالعملة — SIGN/AMOUNT، سعر، TRNET، CURCODE"
+    },
+    "logo-112": {
+      "name": "حالة الطلبات المفتوحة",
+      "description": "بنود طلب مفتوحة — كمية، شحن، متبقٍ؛ STATUS مفتوح ومتبقٍ > 0"
+    },
+    "logo-113": {
+      "name": "ربط الطلب بالشحن / الفاتورة",
+      "description": "طلب → إرسالية / فاتورة ملخص (ORFLINE→STLINE→STFICHE/INVOICE)"
+    },
+    "logo-118": {
+      "name": "تتبع مخزون تسلسلي / دفعة",
+      "description": "حركات تسلسل/دفعة — STLINE.SPECODE أفضل جهد إن لم يوجد SLTRANS"
+    },
+    "logo-119": {
+      "name": "مخزون أمانة / عهدة",
+      "description": "قيود أمانة/عهدة (TRCODE 12/13) — حساب، صنف، كمية، مبلغ"
+    },
+    "logo-120": {
+      "name": "انحراف خصم المبيعات",
+      "description": "مبيعات (7/8) — PRICE قائمة vs LINENET، DISTDISC، نسبة خصم"
+    },
+    "logo-121": {
+      "name": "فرق الجرد وتحويل المستودع",
+      "description": "تحويل مستودع (25) + جرد (50/51)؛ أسماء المستودع L_CAPIWHOUSE"
+    },
+    "logo-122": {
+      "name": "تفاصيل دفتر الأستاذ المساعد (حركات الحساب)",
+      "description": "بنود EMFLINE+EMUHACC — حساب، تاريخ، قيد، DEBIT/CREDIT، LINEEXP، عميل"
+    },
+    "logo-123": {
+      "name": "ملخص مركز التكلفة / المشروع",
+      "description": "صافي مبلغ وملخص تكلفة حسب مركز تكلفة + مشروع (GROUP BY)"
+    },
+    "logo-124": {
+      "name": "مراقبة إغلاق الفترة",
+      "description": "ميزان مدين=دائن · حساب vs 120/320 · نقد صندوق+بنك — بلا ضريبة"
+    },
+    "logo-125": {
+      "name": "هدر الإنتاج / WIP",
+      "description": "كمية خطة/فعلي أمر الإنتاج والهدر (PLN-ACT)"
+    },
+    "logo-126": {
+      "name": "ملخص الأصول الثابتة / حسابات 25x",
+      "description": "بلا DEMIRBAS/FAREG — ملخص أرصدة حسابات EMUHACC 25x"
+    },
+    "logo-127": {
+      "name": "تفاصيل بند الضريبة",
+      "description": "أساس ومبلغ ضريبة بند فاتورة/مخزون — حساب · صنف · نسبة"
+    },
+    "logo-128": {
+      "name": "اتجاه الضريبة الشهري",
+      "description": "شهر × مجموعة عملية × نسبة ضريبة — أساس ومبلغ ضريبة"
+    },
+    "logo-129": {
+      "name": "مراقبة إقرار الضريبة",
+      "description": "ضريبة STLINE vs EMFLINE 191/391 — بنود مراقبة الفترة"
+    },
+    "__ozellestirilmis__": {
+      "name": "تقارير مخصصة",
+      "description": "تقارير خاصة مضافة من SQL الميدان"
+    },
+    "__yonetici__": {
+      "name": "تقارير الإدارة",
+      "description": "KPI، اتجاه شهري، أعلى حساب/صنف، مندوب، مستحقات، قيمة مخزون"
+    },
+    "__analiz__": {
+      "name": "تقارير التحليل",
+      "description": "الأكثر مبيعاً، حساب/صنف بلا حركة، تحصيل، تحليل عام (12 استعلاماً)"
+    },
+    "__muhasebe_std__": {
+      "name": "تقارير المحاسبة القياسية",
+      "description": "ميزان، ميزانية، قائمة دخل، رصيد حساب، مقارنة فترة، صندوق/شيكات"
+    },
+    "yonetici": {
+      "name": "الإدارة"
+    },
+    "cari": {
+      "name": "حسابات العملاء"
+    },
+    "stok": {
+      "name": "إدارة المخزون"
+    },
+    "satis": {
+      "name": "المبيعات"
+    },
+    "alim": {
+      "name": "المشتريات"
+    },
+    "kasa": {
+      "name": "صندوق/بنك"
+    },
+    "muhasebe": {
+      "name": "المحاسبة"
+    },
+    "uretim": {
+      "name": "الإنتاج"
+    },
+    "finans": {
+      "name": "المالية"
+    },
+    "plasiyer": {
+      "name": "المندوب"
+    },
+    "siparis": {
+      "name": "الطلبات"
+    },
+    "logo-130": {
+      "name": "Command center pulse",
+      "description": "Net sales · margin · AR · stock · active accounts in one row"
+    },
+    "logo-131": {
+      "name": "Daily sales pulse",
+      "description": "Day-by-day net sales and invoice trend"
+    },
+    "logo-132": {
+      "name": "Customer Pareto 80/20",
+      "description": "Cumulative revenue share — core vs long tail"
+    },
+    "logo-133": {
+      "name": "Receivables risk radar",
+      "description": "Aging buckets with risk score"
+    },
+    "logo-134": {
+      "name": "Product margin matrix",
+      "description": "Stars · niche · volume traps · loss makers"
+    },
+    "logo-135": {
+      "name": "Sales league table",
+      "description": "Rep revenue · profit · outlets · avg invoice"
+    },
+    "logo-136": {
+      "name": "Dead stock capital trap",
+      "description": "High on-hand value with no period sales"
+    },
+    "logo-137": {
+      "name": "Collection velocity vs sales",
+      "description": "Monthly sales vs collections cash gap"
+    },
+    "logo-138": {
+      "name": "Weekday power days",
+      "description": "Which weekday drives revenue"
+    },
+    "logo-139": {
+      "name": "Brand battlefield",
+      "description": "Brand revenue · margin · share"
+    },
+    "logo-140": {
+      "name": "Half-period war room",
+      "description": "First half vs second half"
+    },
+    "logo-141": {
+      "name": "City power map",
+      "description": "City revenue density"
+    },
+    "logo-142": {
+      "name": "Invoice size buckets",
+      "description": "Micro→Jumbo invoice buckets"
+    },
+    "logo-143": {
+      "name": "Silent customer churn",
+      "description": "Silent accounts fire list"
+    },
+    "logo-144": {
+      "name": "Monthly growth engine",
+      "description": "Month-over-month growth %"
+    },
+    "logo-145": {
+      "name": "Company health score",
+      "description": "0–100 composite health score"
+    }
+  },
+  "reportCategories": {
+    "cari_hesap": "حسابات العملاء",
+    "finans": "المالية",
+    "kasa_banka": "صندوق/بنك",
+    "malzeme_yonetimi": "إدارة المواد",
+    "muhasebe": "المحاسبة",
+    "plasiyer": "المندوب",
+    "satin_alma": "المشتريات",
+    "satis": "المبيعات",
+    "siparis": "الطلبات",
+    "stok_yonetimi": "إدارة المخزون",
+    "yonetici": "الإدارة",
+    "uretim": "الإنتاج"
+  },
+  "logoCategories": {
+    "yonetici": "الإدارة",
+    "cari": "حسابات العملاء",
+    "stok": "إدارة المخزون",
+    "satis": "المبيعات",
+    "alim": "المشتريات",
+    "kasa": "صندوق/بنك",
+    "muhasebe": "المحاسبة",
+    "uretim": "الإنتاج",
+    "finans": "المالية",
+    "plasiyer": "المندوب",
+    "siparis": "الطلبات"
+  },
+  "reportGroups": {},
+  "panels": {
+    "preset-yonetici-ozet": {
+      "name": "ملخص الإدارة",
+      "description": "KPI · مبيعات · نقد · مخاطر — ملخص إداري (API مباشر)"
+    },
+    "preset-donem-ozet": {
+      "name": "لوحة الفترة",
+      "description": "ميزان · ميزانية · دخل · ضريبة — نهاية الفترة (API مباشر)"
+    },
+    "preset-cari-risk": {
+      "name": "مخاطر الحساب / التقادم",
+      "description": "تجاوز الحد · مستحقات مفتوحة · مدين/دائن (API مباشر)"
+    },
+    "preset-nakit": {
+      "name": "النقد (صندوق + بنك)",
+      "description": "وضع نقدي · صندوق · أرصدة بنك (API مباشر)"
+    },
+    "preset-stok-maliyet": {
+      "name": "المخزون والتكلفة",
+      "description": "قيمة مخزون · مجموعة تكلفة · ربحية (API مباشر)"
+    },
+    "preset-plasiyer": {
+      "name": "أداء المندوب / الميدان",
+      "description": "إيراد مندوب · هدف · منطقة (API مباشر)"
+    },
+    "preset-tahsilat": {
+      "name": "تقرير التحصيل",
+      "description": "تحصيل IQD/USD · عميل · مندوب (API مباشر، تحديث ناعم)"
+    }
+  },
+  "widgets": {
+    "kpi-net-ciro": "صافي الإيراد",
+    "kpi-brut-kar": "الربح الإجمالي",
+    "kpi-acik-alacak": "مستحقات مفتوحة (صفوف)",
+    "kpi-risk": "حسابات بحد مخاطر",
+    "chart-aylik": "مبيعات شهرية",
+    "chart-nakit": "الوضع النقدي",
+    "table-top-cari": "أعلى الحسابات",
+    "chart-bilanco": "ملخص الميزانية",
+    "chart-gelir": "مجموعات إيراد / مصروف",
+    "chart-kdv": "ملخص الضريبة",
+    "table-mizan": "ميزان (عينة)",
+    "table-kdv-hesap": "حسابات الضريبة",
+    "table-muavin": "ملخص دفتر مساعد",
+    "kpi-risk-count": "بحد مخاطر",
+    "kpi-acik": "مستحقات مفتوحة",
+    "chart-risk": "أرصدة المخاطر",
+    "table-risk": "تجاوز حد المخاطر",
+    "table-alacak": "مستحقات مفتوحة",
+    "kpi-nakit-satir": "بنود نقدية",
+    "kpi-kasa": "بطاقات الصندوق",
+    "kpi-banka": "حسابات البنك",
+    "table-nakit": "قائمة النقد",
+    "table-cek": "استحقاق شيك/سند",
+    "kpi-karlilik": "صافي الإيراد",
+    "kpi-maliyet": "تكلفة الخروج",
+    "kpi-stok-grup": "مجموعات المخزون",
+    "chart-stok-deger": "قيمة المخزون (مجموعة)",
+    "chart-ambar": "قيمة مخزون المستودع",
+    "table-maliyet": "تكلفة المخزون",
+    "kpi-plasiyer": "عدد المندوبين",
+    "chart-pl-ciro": "صافي إيراد المندوب",
+    "chart-pl-kar": "ربح إجمالي للمندوب",
+    "table-hedef": "تحليل الهدف",
+    "table-bolge": "مبيعات إقليمية",
+    "kpi-tahsilat-satir": "صفوف التحصيل",
+    "kpi-iqd": "إجمالي IQD",
+    "kpi-usd": "إجمالي USD",
+    "chart-lokasyon": "تحصيل الموقع (IQD)",
+    "table-tahsilat": "بنود التحصيل"
+  },
+  "templates": {
+    "template-executive-overview": {
+      "name": "لوحة ملخص الإدارة",
+      "description": "عرض مجمّع لمؤشرات المبيعات والمخزون والمالية"
+    },
+    "template-sales-performance": {
+      "name": "لوحة أداء المبيعات",
+      "description": "تحليل مبيعات تفصيلي ومقاييس الأداء"
+    },
+    "template-inventory-control": {
+      "name": "لوحة مراقبة المخزون",
+      "description": "مستويات المخزون والحركات وتنبيهات المخزون الحرج"
+    },
+    "template-financial-overview": {
+      "name": "لوحة الوضع المالي",
+      "description": "حسابات العملاء والتدفق النقدي ومؤشرات الصحة المالية"
+    }
+  },
+  "templateCharts": {
+    "exec-sales-kpi": "إجمالي المبيعات",
+    "exec-profit-kpi": "صافي الربح",
+    "exec-inventory-kpi": "قيمة المخزون",
+    "exec-receivables-kpi": "المستحقات",
+    "exec-monthly-trend": "اتجاه المبيعات الشهري",
+    "exec-category-sales": "مبيعات الفئات",
+    "sales-daily": "أداء المبيعات اليومي",
+    "sales-rep": "أداء مندوب المبيعات",
+    "sales-channel": "توزيع قنوات المبيعات",
+    "sales-target-kpi": "تحقق الهدف",
+    "inv-levels": "مستويات مخزون المستودع",
+    "inv-movement": "اتجاه حركة المخزون",
+    "inv-critical": "أصناف مخزون حرجة",
+    "inv-turnover": "معدل دوران المخزون",
+    "inv-category": "توزيع فئات المخزون",
+    "fin-receivables": "إجمالي المستحقات",
+    "fin-payables": "إجمالي الذمم الدائنة",
+    "fin-cashflow": "التدفق النقدي",
+    "fin-aging": "تقادم المستحقات"
+  },
+  "mindApps": {
+    "app-yonetici-ozet": {
+      "name": "ملخص تنفيذي",
+      "description": "مؤشرات · مبيعات · نقد · مخاطر — ملخص إداري (API مباشر)"
+    },
+    "app-donem-ozet": {
+      "name": "لوحة الفترة",
+      "description": "ميزان · ميزانية · دخل · ضريبة — نهاية الفترة (API مباشر)"
+    },
+    "app-cari-risk": {
+      "name": "مخاطر العملاء / التقادم",
+      "description": "تجاوز الحد · ذمم مفتوحة · مدين/دائن (API مباشر)"
+    },
+    "app-nakit": {
+      "name": "نقد (صندوق + بنك)",
+      "description": "وضع نقدي · صندوق · أرصدة بنكية (API مباشر)"
+    },
+    "app-stok-maliyet": {
+      "name": "المخزون والتكلفة",
+      "description": "قيمة المخزون · مجموعة تكلفة · ربحية (API مباشر)"
+    },
+    "app-plasiyer": {
+      "name": "أداء المندوبين",
+      "description": "إيراد مندوب · هدف · منطقة (API مباشر)"
+    },
+    "app-uretim": {
+      "name": "الإنتاج",
+      "description": "أوامر · هدر / WIP"
+    },
+    "app-tahsilat-raporu": {
+      "name": "تقرير التحصيل",
+      "description": "تحصيل IQD/USD · عميل · مندوب (API مباشر)"
+    },
+    "app-siparis": {
+      "name": "الطلبات",
+      "description": "طلبات مفتوحة · شحن · ربط فاتورة"
+    }
+  },
+  "mindSheets": {
+    "app-yonetici-ozet": {
+      "name": "ملخص الإدارة"
+    },
+    "sheet-yon-kpi": {
+      "name": "KPI الإدارة",
+      "subtitle": "إيراد · ربح · مستحقات · حسابات"
+    },
+    "sheet-karlilik-kpi": {
+      "name": "KPI ربحية الفترة",
+      "subtitle": "صافي إيراد / تكلفة / ربح إجمالي"
+    },
+    "sheet-aylik-satis": {
+      "name": "اتجاه المبيعات الشهري",
+      "subtitle": "صافي إيراد شهري"
+    },
+    "sheet-donem-karsilastir": {
+      "name": "مقارنة الفترات",
+      "subtitle": "مبيعات / فواتير شهرية"
+    },
+    "sheet-top-cari": {
+      "name": "أعلى مبيعات الحسابات",
+      "subtitle": "أعلى الحسابات إيراداً"
+    },
+    "sheet-acik-alacak": {
+      "name": "مستحقات مفتوحة",
+      "subtitle": "حسابات برصيد مدين"
+    },
+    "sheet-nakit-ozet": {
+      "name": "الوضع النقدي",
+      "subtitle": "صندوق + بنك"
+    },
+    "sheet-risk-ozet": {
+      "name": "تجاوز حد المخاطر",
+      "subtitle": "حد / تجاوز"
+    },
+    "app-donem-ozet": {
+      "name": "لوحة الفترة"
+    },
+    "sheet-finans-ozet": {
+      "name": "ملخص",
+      "subtitle": "KPI · أرصدة الميزان"
+    },
+    "sheet-mizan": {
+      "name": "ميزان المراجعة",
+      "subtitle": "أرصدة الحسابات"
+    },
+    "sheet-bilanco": {
+      "name": "الميزانية",
+      "subtitle": "ملخص الفئات 1–5"
+    },
+    "sheet-gelir": {
+      "name": "قائمة الدخل",
+      "subtitle": "إيراد/مصروف الفئات 6–7"
+    },
+    "sheet-hesap-bakiye": {
+      "name": "أرصدة الحسابات",
+      "subtitle": "دليل الحسابات + الفترة"
+    },
+    "sheet-kdv-ozet": {
+      "name": "ملخص الضريبة",
+      "subtitle": "أساس بيع / شراء / مرتجع"
+    },
+    "sheet-kdv-hesap": {
+      "name": "حسابات الضريبة (191/391)",
+      "subtitle": "قابلة للخصم / محسوبة"
+    },
+    "sheet-kdv-satir": {
+      "name": "تفاصيل بند الضريبة",
+      "subtitle": "حساب · صنف · أساس"
+    },
+    "sheet-kdv-aylik": {
+      "name": "اتجاه الضريبة الشهري",
+      "subtitle": "شهر × نسبة × عملية"
+    },
+    "sheet-kdv-kontrol": {
+      "name": "مراقبة إقرار الضريبة",
+      "subtitle": "STLINE vs 191/391"
+    },
+    "sheet-muavin": {
+      "name": "ملخص دفتر مساعد",
+      "subtitle": "حسابات نشطة"
+    },
+    "sheet-muavin-detay": {
+      "name": "تفاصيل دفتر مساعد",
+      "subtitle": "بنود حركة الحساب"
+    },
+    "sheet-masraf-merkezi": {
+      "name": "مركز تكلفة / مشروع",
+      "subtitle": "صافي مبلغ · ملخص تكلفة"
+    },
+    "sheet-donem-kapanis": {
+      "name": "مراقبة إغلاق الفترة",
+      "subtitle": "ميزان · حساب 120/320 · نقد"
+    },
+    "sheet-sabit-kiymet": {
+      "name": "أصول ثابتة (25x)",
+      "subtitle": "ملخص رصيد EMUHACC 25x"
+    },
+    "sheet-cek-vade": {
+      "name": "استحقاق شيك/سند"
+    },
+    "sheet-likidite": {
+      "name": "نسب السيولة",
+      "subtitle": "مشتق من الميزانية"
+    },
+    "sheet-karlilik-oran": {
+      "name": "نسب الربحية",
+      "subtitle": "مشتق من قائمة الدخل"
+    },
+    "app-cari-risk": {
+      "name": "مخاطر الحساب / التقادم"
+    },
+    "sheet-aging-report": {
+      "name": "AGING REPORT",
+      "subtitle": "شرائح أيام · Branch · Salesman"
+    },
+    "sheet-risk-asim": {
+      "name": "تجاوز حد المخاطر",
+      "subtitle": "حد · متبقٍ · تجاوز"
+    },
+    "sheet-risk-analiz": {
+      "name": "تحليل مخاطر الحساب",
+      "subtitle": "استخدام RISKLIMIT"
+    },
+    "sheet-yaslandirma": {
+      "name": "تقادم المستحقات",
+      "subtitle": "0-30 / 31-60 / 61-90 / 90+"
+    },
+    "sheet-borc-alacak": {
+      "name": "مدين دائن (حسب المنطقة)",
+      "subtitle": "رصيد · آخر تحصيل"
+    },
+    "sheet-cari-bakiye": {
+      "name": "أرصدة الحسابات",
+      "subtitle": "قائمة أرصدة جميع الحسابات"
+    },
+    "sheet-vade-plani": {
+      "name": "خطة الاستحقاق",
+      "subtitle": "شرائح · مبلغ متبقٍ"
+    },
+    "sheet-dovizli-cari-ekstre": {
+      "name": "كشف حساب بالعملة الأجنبية",
+      "subtitle": "CLFLINE · سعر · CURCODE"
+    },
+    "app-nakit": {
+      "name": "النقد (صندوق + بنك)"
+    },
+    "sheet-nakit-pozisyon": {
+      "name": "الوضع النقدي",
+      "subtitle": "صندوق + بنك موحّد"
+    },
+    "sheet-kasa-ozet": {
+      "name": "ملخص الصندوق",
+      "subtitle": "KPI + بطاقات الصندوق"
+    },
+    "sheet-kasa-analiz": {
+      "name": "الوضع العام للصندوق",
+      "subtitle": "مدين · دائن · رصيد"
+    },
+    "sheet-kasa-zaman": {
+      "name": "تحليل زمن الصندوق",
+      "subtitle": "شهري / ربع / أسبوعي"
+    },
+    "sheet-kasa-iki-tarih": {
+      "name": "الصندوق بين تاريخين",
+      "subtitle": "أول / خلال / نهاية الفترة"
+    },
+    "sheet-kasa-bakiye": {
+      "name": "أرصدة الصندوق"
+    },
+    "sheet-kasa-ekstre": {
+      "name": "كشف الصندوق"
+    },
+    "sheet-banka-bakiye": {
+      "name": "أرصدة البنك"
+    },
+    "sheet-banka-durum": {
+      "name": "حالة البنك"
+    },
+    "sheet-banka-hareket": {
+      "name": "حركات البنك"
+    },
+    "sheet-banka-mutabakat": {
+      "name": "مطابقة البنك",
+      "subtitle": "مدين · دائن · صافي · قيد"
+    },
+    "sheet-cek-portfoy-detay": {
+      "name": "تفاصيل محفظة شيك/سند",
+      "subtitle": "بند · حساب · أيام استحقاق"
+    },
+    "app-stok-maliyet": {
+      "name": "المخزون والتكلفة"
+    },
+    "sheet-inv": {
+      "name": "Inventory report",
+      "subtitle": "LOCATION × طن · مستودع · منتج"
+    },
+    "sheet-stok-maliyet": {
+      "name": "ملخص تكلفة المخزون",
+      "subtitle": "قيمة مخزون حسب المجموعة"
+    },
+    "sheet-stok-deger": {
+      "name": "قيمة مخزون المستودع",
+      "subtitle": "قيمة حسب المستودع"
+    },
+    "sheet-stok-aylik": {
+      "name": "قيمة المخزون الشهرية",
+      "subtitle": "قيمة مخزون + كمية مبيعات"
+    },
+    "sheet-satis-karlilik": {
+      "name": "ربحية تفاصيل المبيعات",
+      "subtitle": "تكلفة · ربح · نسبة"
+    },
+    "sheet-stok-grup": {
+      "name": "مبيعات مجموعات المخزون",
+      "subtitle": "صافي إيراد المجموعة"
+    },
+    "sheet-seri-lot": {
+      "name": "مخزون تسلسلي / دفعة",
+      "subtitle": "دفعة/تسلسل · كمية · مستودع"
+    },
+    "sheet-konsinye": {
+      "name": "أمانة / عهدة",
+      "subtitle": "TRCODE 12/13 · حساب · صنف"
+    },
+    "sheet-iskonto-sapma": {
+      "name": "انحراف الخصم",
+      "subtitle": "سعر قائمة vs صافي · DISTDISC"
+    },
+    "sheet-sayim-transfer": {
+      "name": "فرق جرد / تحويل",
+      "subtitle": "TRCODE 25 · 50/51 · مستودع"
+    },
+    "app-plasiyer": {
+      "name": "أداء المندوب / الميدان"
+    },
+    "sheet-pl-performans": {
+      "name": "أداء المندوب",
+      "subtitle": "نقطة · منتج · ربح إجمالي"
+    },
+    "sheet-pl-hedef": {
+      "name": "تحليل هدف المندوب",
+      "subtitle": "فعلي / نسبة تحقق الهدف"
+    },
+    "sheet-pl-urun": {
+      "name": "مبيعات منتج المندوب",
+      "subtitle": "منتج × مندوب × منطقة"
+    },
+    "sheet-satis-elemani": {
+      "name": "ملخص مندوب المبيعات",
+      "subtitle": "إيراد مندوب للإدارة"
+    },
+    "sheet-bolgesel": {
+      "name": "مبيعات إقليمية",
+      "subtitle": "منتج × منطقة صافي إيراد"
+    },
+    "sheet-musteri-aylik": {
+      "name": "مبيعات العميل الشهرية"
+    },
+    "sheet-iade-analiz": {
+      "name": "تحليل مرتجعات المبيعات",
+      "subtitle": "حساب · صنف · مندوب · شهر"
+    },
+    "app-uretim": {
+      "name": "الإنتاج"
+    },
+    "sheet-uretim-fire": {
+      "name": "هدر الإنتاج / WIP",
+      "subtitle": "خطة · فعلي · هدر"
+    },
+    "sheet-uretim-emir": {
+      "name": "أوامر الإنتاج",
+      "subtitle": "قائمة الأوامر"
+    },
+    "app-tahsilat-raporu": {
+      "name": "تقرير التحصيل"
+    },
+    "sheet-tahsilat-raporu": {
+      "name": "تقرير التحصيل",
+      "subtitle": "عميل · مندوب · يومي · فلاتر"
+    },
+    "sheet-tahsilat-liste": {
+      "name": "قائمة التحصيلات",
+      "subtitle": "قائمة بنود CLFLINE"
+    },
+    "sheet-odeme-listesi": {
+      "name": "قائمة المدفوعات",
+      "subtitle": "دفع نقدي · حوالة صادرة"
+    },
+    "app-siparis": {
+      "name": "الطلبات"
+    },
+    "sheet-acik-siparis": {
+      "name": "حالة الطلبات المفتوحة",
+      "subtitle": "متبقٍ > 0 · STATUS مفتوح"
+    },
+    "sheet-siparis-sevk-fatura": {
+      "name": "شحن / فاتورة الطلب",
+      "subtitle": "ORFLINE → إرسالية / فاتورة"
+    }
+  },
+  "fields": {
+    "PLASIYER": "المندوب",
+    "PLASIYER_KODU": "Sales rep code",
+    "SATIS_ELEMANI": "Salesperson",
+    "SATIS_ELEMANI_KODU": "Salesperson code",
+    "STOK_KODU": "رمز الصنف",
+    "STOK_ADI": "اسم الصنف",
+    "MALZEME_ADI": "Material",
+    "CARI_KODU": "رمز الحساب",
+    "CARI_ADI": "اسم الحساب",
+    "BOLGE": "Region",
+    "MARKA": "Brand",
+    "AMBAR_ADI": "Warehouse",
+    "NET_CIRO": "Net revenue",
+    "NET_MIKTAR": "Net quantity",
+    "BRUT_KAR": "Gross profit",
+    "FARKLI_NOKTA": "Distinct outlets",
+    "FARKLI_URUN": "Distinct items",
+    "TUTAR_HEDEFI": "Amount target",
+    "GERCEK_MIKTAR": "Actual qty",
+    "GERCEK_TUTAR": "Actual amount",
+    "GERCEK_INDIRIM": "Actual discount",
+    "GERCEK_MASRAF": "Actual expense",
+    "BASARI_ORANI": "Success rate",
+    "KASA_ADI": "Cashbox name",
+    "KASA_KODU": "Cashbox code",
+    "HAREKET_TURU": "Movement type",
+    "ISLEM_TURU": "Transaction type",
+    "BORC": "مدين",
+    "ALACAK": "دائن",
+    "BAKIYE": "الرصيد",
+    "HESAP_KODU": "Account code",
+    "HESAP_ADI": "Account name",
+    "SATIR_SAYISI": "Row count",
+    "TARIH": "التاريخ",
+    "YIL": "Year",
+    "AY": "Month",
+    "AY_ADI": "Month",
+    "AY_YIL": "Month / year",
+    "CEYREK": "Quarter",
+    "CEYREK_ETIKET": "Quarter",
+    "HAFTA": "Week",
+    "DOVIZ": "Currency",
+    "DONEM_BASI_BAKIYE": "Opening balance",
+    "DONEM_ICI_BORC": "Period debit",
+    "DONEM_ICI_ALACAK": "Period credit",
+    "DONEM_ICI_BAKIYE": "Period balance",
+    "DONEM_SONU_BAKIYE": "Closing balance",
+    "TOPLAM_SATIS": "Total sales",
+    "KAR": "Profit",
+    "KAR_ORANI": "Profit margin",
+    "CIKIS_MIKTARI": "Issue qty",
+    "CIKIS_MALIYETI": "Issue cost",
+    "CIKIS_MAL_TUTARI": "Issue amount",
+    "BIRIM_FIYAT": "Unit price",
+    "ACIKLAMA": "Description",
+    "CARI": "Account",
+    "BRANCH": "Branch",
+    "SALESMAN": "Sales rep",
+    "CUSTOMER": "Customer",
+    "CUSTOMER_CODE": "Customer code",
+    "CREDIT_LIMIT": "Credit limit",
+    "TOTAL_BALANCE": "Total balance",
+    "TOPLAM_BORC": "إجمالي المدين",
+    "TOPLAM_ALACAK": "إجمالي الدائن",
+    "SON_HAREKET_TARIH": "تاريخ آخر حركة",
+    "SON_HAREKET_TARIHI": "Last movement date",
+    "NET_ETKI": "Net effect",
+    "COUNT": "العدد",
+    "KAR_MARJI": "Profit margin",
+    "SATIS_FATURA": "Sales invoices",
+    "AKTIF_CARI": "Active accounts",
+    "ACIK_ALACAK": "Open receivables",
+    "BORCLU_CARI": "Debtor accounts",
+    "STOK_DEGERI": "Stock value",
+    "STOK_KALEM": "Stock SKUs",
+    "GUN": "Day",
+    "FATURA": "Invoices",
+    "SIRA": "Rank",
+    "PAY": "Share",
+    "KUMULE_PAY": "Cumulative share",
+    "SEGMENT": "Segment",
+    "CARI_ADET": "Account count",
+    "GUN_GECIKME": "Days overdue",
+    "RISK_KOVA": "Risk bucket",
+    "RISK_SKOR": "Risk score",
+    "MATRIS": "Matrix",
+    "ORT_FATURA": "Avg invoice",
+    "ELDEKI_MIKTAR": "On hand qty",
+    "DURUM": "Status",
+    "NET_SATIS": "Net sales",
+    "TAHSILAT": "Collections",
+    "NAKIT_ACIGI": "Cash gap",
+    "TAHSILAT_ORANI": "Collection ratio",
+    "HAFTA_GUNU": "Weekday",
+    "HAFTA_GUN_NO": "Hafta Gun No",
+    "CIRO_PAYI": "Revenue share",
+    "URUN_ADET": "Urun Adet",
+    "DONEM_YARI": "Period half",
+    "SEHIR": "City",
+    "NOKTA": "Nokta",
+    "CIRO_PER_NOKTA": "Ciro Per Nokta",
+    "KOVA": "Bucket",
+    "FATURA_ADET": "Fatura Adet",
+    "TOPLAM_CIRO": "Toplam Ciro",
+    "ORT_TUTAR": "Ort Tutar",
+    "MIN_TUTAR": "Min Tutar",
+    "MAX_TUTAR": "Max Tutar",
+    "ILK_YARI_CIRO": "Ilk Yari Ciro",
+    "ONCEKI_AY_CIRO": "Onceki Ay Ciro",
+    "BUYUME_ORANI": "Growth rate",
+    "SAGLIK_SKORU": "Health score",
+    "SKOR_KAR": "Skor Kar",
+    "SKOR_TAHSILAT": "Skor Tahsilat",
+    "SKOR_YOGUNLUK": "Skor Yogunluk",
+    "SKOR_RISK": "Skor Risk",
+    "SEVIYE": "Level"
+  }
+}

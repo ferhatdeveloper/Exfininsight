@@ -20,8 +20,10 @@ from app.routers import (
     connections,
     database,
     health,
+    jobs,
     logo_object,
     logo_rest,
+    logo_users,
     metrics_router,
     queries,
     realtime,
@@ -40,16 +42,18 @@ async def lifespan(app: FastAPI):
     await logo.start()
     poller = get_realtime_poller()
     await poller.start()
+    rabbit_cfg = bool((getattr(settings, "rabbitmq_url", "") or "").strip())
     logger.info(
         "exfin-api v%s starting | mssql_env=%s | pg=%s | multi_firma=on | "
         "logo_rest=%s | logo_object=%s | realtime=sse_cache | "
-        "poller=%s | local_mirror=off | port=%s",
+        "poller=%s | rabbitmq=%s | local_mirror=off | port=%s",
         __version__,
         settings.mssql_configured,
         bool(settings.pg_url),
         bool(settings.logo_rest_base_url),
         settings.logo_object_enabled,
         settings.realtime_poller_enabled,
+        "configured" if rabbit_cfg else "off",
         settings.api_port,
     )
     yield
@@ -68,7 +72,8 @@ def create_app() -> FastAPI:
             "Canonical EXFIN / Logo gateway. Multi-firma: per-tenant MSSQL (+ optional "
             "Logo) credentials via /api/v1/connections; resolve with X-Tenant-Code / "
             "X-Firm-Code. Query pool + MSSQL (+ TTL cache) primary — Logo Object NOT on "
-            "pool run. Realtime = SSE + cache invalidation (no local ERP mirror)."
+            "pool run. Realtime = SSE + cache invalidation (no local ERP mirror). "
+            "Optional RabbitMQ (RABBITMQ_URL) for heavy async report jobs."
         ),
         version=__version__,
         lifespan=lifespan,
@@ -91,11 +96,13 @@ def create_app() -> FastAPI:
     app.include_router(database.router)
     app.include_router(companies.router)
     app.include_router(queries.router)
+    app.include_router(jobs.router)
     app.include_router(realtime.router)
     app.include_router(logo_rest.router)
     if hasattr(logo_rest, "alias_router"):
         app.include_router(logo_rest.alias_router)
     app.include_router(logo_object.router)
+    app.include_router(logo_users.router)
     app.include_router(schema.router)
     app.include_router(ai.router)
 
@@ -112,9 +119,15 @@ def create_app() -> FastAPI:
             "connections": "/api/v1/connections",
             "realtime": "/api/v1/realtime/events",
             "realtime_mode": "sse_cache",
+            "realtime_note": "SSE + Redis cache; SignalR yok. RabbitMQ opsiyonel (ağır rapor job)",
+            "jobs": "/api/v1/jobs/reports",
+            "rabbitmq_optional": True,
             "local_mirror": False,
             "pool_runtime": "mssql_only",
             "multi_firma": True,
+            "logo_identify": "/api/v1/auth/logo-identify",
+            "logo_login": "/api/v1/auth/logo-login",
+            "multi_api_firms": True,
             "logo_rest": "/api/v1/logo/rest",
             "logo_object": "/api/v1/logo/object",
             "logo_object_enabled": settings.logo_object_enabled,

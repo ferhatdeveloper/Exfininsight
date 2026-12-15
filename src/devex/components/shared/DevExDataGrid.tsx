@@ -33,8 +33,14 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ChevronDown, ChevronUp, Filter, Download, Printer, Layers, GripVertical, BarChart3, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronUp, Filter, Download, Printer, Layers, GripVertical, BarChart3, RefreshCw, LayoutGrid, Table2 } from 'lucide-react';
 import { useResponsive } from '../../hooks/useResponsive';
+import {
+  MOBILE_CARD_VISIBLE_FIELDS,
+  isMobileNumericField,
+  mobileCardFieldRank,
+  type MobileCardFieldMeta,
+} from '../../utils/mobileGridCards';
 import { useLanguage } from '../../contexts/LanguageContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { ColumnVisibilityMenu } from './ColumnVisibilityMenu';
@@ -670,17 +676,17 @@ export function resolveDevExGridRowKind<T>(
   return 'detail';
 }
 
-/** Grup başlığı: indigo; grup dip toplam: amber — birbirinden net ayırt edilir. */
+/** Grup başlığı: slate/sky; grup dip toplam: amber — purple yok, Insight paleti. */
 function devExGridRowKindClass(kind: DevExGridRowKind, darkMode: boolean): string {
   if (kind === 'group') {
     return darkMode
-      ? 'bg-indigo-900/85 hover:bg-indigo-800 text-indigo-50 !border-indigo-500 ring-1 ring-inset ring-indigo-400/35'
-      : 'bg-indigo-100 hover:bg-indigo-200/90 text-indigo-950 !border-indigo-300 ring-1 ring-inset ring-indigo-200/90';
+      ? 'bg-slate-800/90 hover:bg-slate-700 text-slate-50 !border-slate-500 ring-1 ring-inset ring-sky-500/30'
+      : 'bg-slate-100 hover:bg-slate-200/90 text-slate-900 !border-slate-300 ring-1 ring-inset ring-slate-200/90';
   }
   if (kind === 'subtotal') {
     return darkMode
       ? 'bg-amber-900/75 hover:bg-amber-900/90 text-amber-50 !border-amber-600 ring-1 ring-inset ring-amber-500/45'
-      : 'bg-amber-100 hover:bg-amber-200/95 text-amber-950 !border-amber-300 ring-1 ring-inset ring-amber-200/95';
+      : 'bg-amber-50 hover:bg-amber-100/95 text-amber-950 !border-amber-200 ring-1 ring-inset ring-amber-100/95';
   }
   return '';
 }
@@ -706,10 +712,13 @@ function resolveGridColumnAlign(
   if (meta.align === 'left' || meta.align === 'right' || meta.align === 'center') {
     return meta.align;
   }
-  if (meta.filterKind === 'number' || meta.format === 'number' || meta.format === 'currency') {
+  const kind = String(meta.filterKind || meta.format || meta.type || '').toLowerCase();
+  if (kind === 'number' || kind === 'currency') {
     return 'right';
   }
-  if (isNumericFooter) return 'right';
+  if (isNumericFooter || isDevExCompactNumericColumn(column.id, meta)) {
+    return 'right';
+  }
   return 'left';
 }
 
@@ -1385,8 +1394,8 @@ function DateRangeFilterMenu({ column, onClose }: FilterMenuProps) {
       className="bg-white border border-gray-300 rounded shadow-xl w-[300px] flex flex-col overflow-hidden"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="shrink-0 px-2 py-1.5 border-b border-gray-200 bg-[#E3F2FD]">
-        <span className="text-[10px] font-semibold text-gray-700">{tm('gridFilterDateFilter')}</span>
+      <div className="shrink-0 px-2 py-1.5 border-b border-slate-200 bg-slate-100">
+        <span className="text-[10px] font-semibold text-slate-700">{tm('gridFilterDateFilter')}</span>
       </div>
 
       <div className="p-3 space-y-3">
@@ -1717,8 +1726,8 @@ function ValueListFilterMenu({ column, onClose }: FilterMenuProps) {
       style={{ height: Math.min(FILTER_MENU_HEIGHT, window.innerHeight - 16) }}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="shrink-0 px-2 py-1.5 border-b border-gray-200 bg-[#E3F2FD]">
-        <span className="text-[10px] font-semibold text-gray-700">{tm('filterType')}</span>
+      <div className="shrink-0 px-2 py-1.5 border-b border-slate-200 bg-slate-100">
+        <span className="text-[10px] font-semibold text-slate-700">{tm('filterType')}</span>
       </div>
 
       <div className="shrink-0 p-2 space-y-2 border-b border-gray-100">
@@ -2027,7 +2036,7 @@ function decorateColumnsForAutoGroupRows<T>(
           const labelColId = gCol || firstLabelColumnId;
           if (id === labelColId) {
             return (
-              <span className="font-bold tracking-wide text-indigo-950 dark:text-indigo-50">
+              <span className="font-bold tracking-wide text-slate-900 dark:text-slate-50">
                 {label || '—'}
               </span>
             );
@@ -2137,6 +2146,8 @@ type SortableHeaderThProps<T> = {
   groupByTitle: string;
   groupClearTitle: string;
   resizeTitle: string;
+  /** Hücre ile aynı hiza (sayı kolonları sağa). */
+  align?: 'left' | 'right' | 'center';
   /** true: body auto-fit; header SABİT — text-overflow: ellipsis ile kesilir (sığdırma yok). */
   isFitColumns?: boolean;
   onContextMenu: (e: ReactMouseEvent) => void;
@@ -2159,6 +2170,7 @@ function SortableHeaderTh<T>({
   groupByTitle,
   groupClearTitle,
   resizeTitle,
+  align = 'left',
   isFitColumns = false,
   onContextMenu,
   onGroupToggle,
@@ -2181,6 +2193,11 @@ function SortableHeaderTh<T>({
     position: 'relative',
   };
 
+  const labelAlign =
+    align === 'right' ? 'text-right' : align === 'center' ? 'text-center' : 'text-left';
+  const rowJustify =
+    align === 'right' ? 'justify-end' : align === 'center' ? 'justify-center' : 'justify-start';
+
   return (
     <th
       ref={setNodeRef}
@@ -2188,9 +2205,9 @@ function SortableHeaderTh<T>({
       style={style}
       onContextMenu={onContextMenu}
     >
-      <div className="flex items-center gap-1 pr-1">
+      <div className={`flex items-center gap-1 pr-1 ${rowJustify}`}>
         <div
-          className={`flex items-center gap-1 flex-1 min-w-0 select-none ${
+          className={`flex items-center gap-1 flex-1 min-w-0 select-none ${rowJustify} ${
             canReorder ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
           }`}
           onClick={header.column.getToggleSortingHandler()}
@@ -2199,12 +2216,12 @@ function SortableHeaderTh<T>({
         >
           {canReorder && (
             <GripVertical
-              className={`w-2.5 h-2.5 shrink-0 ${darkMode ? 'text-gray-400' : 'text-gray-500'}`}
+              className={`w-2.5 h-2.5 shrink-0 ${darkMode ? 'text-slate-400' : 'text-slate-500'}`}
               aria-hidden
             />
           )}
           <span
-            className={`min-w-0 flex-1 text-left leading-tight ${
+            className={`min-w-0 flex-1 leading-snug font-semibold ${labelAlign} ${
               isFitColumns
                 ? 'whitespace-nowrap overflow-hidden text-ellipsis'
                 : 'whitespace-normal break-words line-clamp-2'
@@ -2214,7 +2231,7 @@ function SortableHeaderTh<T>({
             {flexRender(header.column.columnDef.header, header.getContext())}
           </span>
           {header.column.getIsSorted() && (
-            <span className="text-gray-600 shrink-0">
+            <span className="text-slate-600 shrink-0">
               {header.column.getIsSorted() === 'asc' ? (
                 <ChevronUp className="w-2.5 h-2.5" />
               ) : (
@@ -2233,8 +2250,8 @@ function SortableHeaderTh<T>({
             }}
             className={`p-0.5 rounded transition-colors shrink-0 ${
               resolvedGroupByColumnId === columnId
-                ? 'text-indigo-700 bg-indigo-100'
-                : 'text-gray-400 hover:text-indigo-600 hover:bg-indigo-50'
+                ? 'text-sky-800 bg-sky-100'
+                : 'text-slate-400 hover:text-sky-700 hover:bg-slate-100'
             }`}
             title={resolvedGroupByColumnId === columnId ? groupClearTitle : groupByTitle}
           >
@@ -2249,8 +2266,8 @@ function SortableHeaderTh<T>({
               e.stopPropagation();
               onOpenFilter(header.id, e.currentTarget, header.column);
             }}
-            className={`p-0.5 hover:bg-gray-200 rounded transition-colors shrink-0 ${
-              header.column.getFilterValue() ? 'text-blue-600' : 'text-gray-500'
+            className={`p-0.5 hover:bg-slate-200/80 rounded transition-colors shrink-0 ${
+              header.column.getFilterValue() ? 'text-sky-700' : 'text-slate-500'
             }`}
             title={filterTitle}
           >
@@ -2367,6 +2384,9 @@ export function DevExDataGrid<T>({
   const [openFitMenu, setOpenFitMenu] = useState(false);
   const closeFitMenu = useCallback(() => setOpenFitMenu(false), []);
   const toggleFitMenu = useCallback(() => setOpenFitMenu((v) => !v), []);
+  /** Mobil: varsayılan kart; kullanıcı Tablo sekmesine geçebilir */
+  const [mobileViewMode, setMobileViewMode] = useState<'cards' | 'table'>('cards');
+  const [expandedMobileCards, setExpandedMobileCards] = useState<Record<string, boolean>>({});
   const [sorting, setSorting] = useState<SortingState>(() => initialSorting ?? []);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [pagination, setPagination] = useState<PaginationState>(() => ({
@@ -2408,20 +2428,30 @@ export function DevExDataGrid<T>({
   const { tm } = useLanguage();
   const { darkMode } = useTheme();
   const { selectedFirm } = useFirmaDonem();
+
+  // Mobilde sayfalama açıksa sayfa boyutu şişmesin; kapalıysa tüm satırlar kalır
+  useEffect(() => {
+    if (!isMobile || !enablePagination) return;
+    setPagination((prev) => {
+      if (prev.pageSize <= 25) return prev;
+      return { pageIndex: 0, pageSize: 25 };
+    });
+  }, [isMobile, enablePagination]);
   const footerCurrency = useMemo(
     () =>
       String(footerCurrencyProp || '').trim() ||
       getFirmLedgerCurrency(selectedFirm, getAppDefaultCurrency() || getGlobalCurrency()),
     [footerCurrencyProp, selectedFirm],
   );
-  const headerBg = darkMode ? 'bg-gray-700' : 'bg-[#E3F2FD]';
-  const rowHover = darkMode ? 'hover:bg-gray-700' : 'hover:bg-[#BBDEFB]';
-  const rowStripeEven = darkMode ? 'bg-gray-800' : 'bg-white';
-  const rowStripeOdd = darkMode ? 'bg-gray-700' : 'bg-slate-50';
-  const cellTextSize = density === 'comfortable' ? 'text-[13px] leading-snug' : 'text-[10px] leading-tight';
+  const headerBg = darkMode ? 'bg-slate-800' : 'bg-slate-100';
+  const rowHover = darkMode ? 'hover:bg-slate-700/80' : 'hover:bg-slate-200/70';
+  const rowStripeEven = darkMode ? 'bg-slate-900' : 'bg-white';
+  const rowStripeOdd = darkMode ? 'bg-slate-800/60' : 'bg-slate-50/90';
+  const cellTextSize = density === 'comfortable' ? 'text-[13px] leading-snug' : 'text-[11px] leading-snug';
+  const cellPad = density === 'comfortable' ? 'px-2.5 py-2' : 'px-2.5 py-1.5';
   const cellWeight = density === 'comfortable' ? 'font-medium' : '';
-  const cellColor = darkMode ? 'text-gray-50' : 'text-gray-900';
-  const cellBorder = darkMode ? 'border-gray-600' : 'border-gray-200';
+  const cellColor = darkMode ? 'text-slate-50' : 'text-slate-900';
+  const cellBorder = darkMode ? 'border-slate-600' : 'border-slate-200';
 
   const resolvedGroupByColumnId =
     groupByColumnIdProp !== undefined ? groupByColumnIdProp : internalGroupByColumnId;
@@ -3137,40 +3167,81 @@ export function DevExDataGrid<T>({
   );
 
 
-  // Mobil: kart görünümü — içerik yüksekliği; sabit height yoksa boş alan şişirme
-  if (isMobile) {
+  const mobileViewToggle = (
+    <div
+      className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 border-b ${
+        darkMode ? 'border-gray-700 bg-gray-800' : 'border-gray-200 bg-white'
+      }`}
+      role="tablist"
+      aria-label="Mobil görünüm"
+    >
+      <button
+        type="button"
+        role="tab"
+        aria-selected={mobileViewMode === 'cards'}
+        onClick={() => setMobileViewMode('cards')}
+        className={`flex-1 inline-flex items-center justify-center gap-1.5 min-h-[36px] rounded-md text-xs font-semibold border transition-colors ${
+          mobileViewMode === 'cards'
+            ? 'bg-slate-900 text-white border-slate-900'
+            : darkMode
+              ? 'bg-gray-900 text-gray-200 border-gray-600'
+              : 'bg-white text-slate-700 border-slate-300'
+        }`}
+      >
+        <LayoutGrid className="w-3.5 h-3.5" />
+        {tm('mobileViewCards') || 'Kartlar'}
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={mobileViewMode === 'table'}
+        onClick={() => setMobileViewMode('table')}
+        className={`flex-1 inline-flex items-center justify-center gap-1.5 min-h-[36px] rounded-md text-xs font-semibold border transition-colors ${
+          mobileViewMode === 'table'
+            ? 'bg-slate-900 text-white border-slate-900'
+            : darkMode
+              ? 'bg-gray-900 text-gray-200 border-gray-600'
+              : 'bg-white text-slate-700 border-slate-300'
+        }`}
+      >
+        <Table2 className="w-3.5 h-3.5" />
+        {tm('mobileViewTable') || 'Tablo'}
+      </button>
+      {enableRefresh && (
+        <button
+          type="button"
+          onClick={() => void handleToolbarRefresh()}
+          disabled={isRefreshing}
+          className="inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded-md border border-slate-300 bg-white text-slate-800 disabled:opacity-40"
+          title={tm('filterRefresh') || 'Yenile'}
+          aria-label={tm('filterRefresh') || 'Yenile'}
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+        </button>
+      )}
+    </div>
+  );
+
+  // Mobil kart görünümü — Tablo sekmesi seçilirse desktop grid (yatay kaydırma)
+  if (isMobile && mobileViewMode === 'cards') {
     const fillHeight =
       height != null && height !== '' && height !== 'auto' && height !== '100%';
     return (
       <div
-        className={`flex min-h-0 flex-col overflow-hidden ${
+        className={`corp-datagrid flex min-h-0 flex-col overflow-hidden ${
           fillHeight ? 'h-full flex-1' : 'h-auto'
-        } ${darkMode ? 'bg-gray-900' : 'bg-gray-50'}`}
+        } ${darkMode ? 'bg-slate-900' : 'bg-slate-50'}`}
       >
-        {enableRefresh && (
-          <div className={`shrink-0 flex justify-end px-2.5 py-1 border-b ${darkMode ? 'border-gray-700 bg-gray-800' : 'border-gray-200 bg-white'}`}>
-            <button
-              type="button"
-              onClick={() => void handleToolbarRefresh()}
-              disabled={isRefreshing}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-md border border-slate-300 bg-white text-slate-800 disabled:opacity-40 min-h-[36px]"
-              title={tm('filterRefresh') || 'Yenile'}
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-              {tm('filterRefresh') || 'Yenile'}
-            </button>
-          </div>
-        )}
+        {mobileViewToggle}
         {enableFiltering && activeFilterChips.length > 0 && (
           <div className={`shrink-0 px-2.5 py-1.5 border-b ${darkMode ? 'border-gray-700 bg-gray-800' : 'border-gray-200 bg-white'}`}>
             {renderActiveFilterChips()}
           </div>
         )}
-        {/* Mobile Cards — sıkı etiket | değer; max yükseklik ile scroll, footer alta yapışık */}
         <div
           data-grid-body
-          className={`overflow-x-auto overflow-y-auto p-1.5 space-y-1.5 ${
-            fillHeight ? 'min-h-0 flex-1' : 'max-h-[min(52vh,420px)]'
+          className={`overflow-x-hidden overflow-y-auto p-2 space-y-2 ${
+            fillHeight ? 'min-h-0 flex-1' : 'max-h-[min(70vh,640px)]'
           }`}
         >
           {table.getRowModel().rows.length === 0 ? (
@@ -3179,33 +3250,60 @@ export function DevExDataGrid<T>({
             table.getRowModel().rows.map((row) => {
               const cells = row
                 .getVisibleCells()
-                .filter((cell) => cell.column.id !== 'select' && cell.column.id !== 'actions');
+                .filter((cell) => cell.column.id !== 'select' && cell.column.id !== 'actions')
+                .slice()
+                .sort((a, b) => {
+                  const ma = (a.column.columnDef.meta || {}) as MobileCardFieldMeta;
+                  const mb = (b.column.columnDef.meta || {}) as MobileCardFieldMeta;
+                  return mobileCardFieldRank(a.column.id, ma) - mobileCardFieldRank(b.column.id, mb);
+                });
+              const expanded = !!expandedMobileCards[row.id];
+              const visible = expanded ? cells : cells.slice(0, MOBILE_CARD_VISIBLE_FIELDS);
+              const titleCell = visible[0];
+              const rest = titleCell ? visible.slice(1) : visible;
+              const titleHeader = titleCell?.column.columnDef.header;
+              const titleLabel =
+                typeof titleHeader === 'function'
+                  ? titleCell!.column.id
+                  : String(titleHeader ?? titleCell?.column.id ?? '');
+
               return (
                 <div
                   key={row.id}
-                  className="bg-white border border-gray-200 rounded-md px-2 py-1.5 space-y-0.5 active:scale-[0.99] transition-transform cursor-pointer"
+                  className={`rounded-lg border px-3 py-2.5 space-y-1.5 active:scale-[0.99] transition-transform cursor-pointer ${
+                    darkMode ? 'bg-gray-800 border-gray-600' : 'bg-white border-gray-200 shadow-sm'
+                  }`}
                   onClick={() => onRowClick?.(row.original)}
                   onDoubleClick={() => onRowDoubleClick?.(row.original)}
                   onContextMenu={(e) => onRowContextMenu?.(e, row.original)}
                 >
-                  {cells.map((cell, idx) => {
+                  {titleCell && (
+                    <div className="min-w-0 pb-1.5 mb-0.5 border-b border-slate-100 dark:border-gray-700">
+                      <div className="text-[10px] uppercase tracking-wide text-gray-500 font-medium truncate">
+                        {titleLabel}
+                      </div>
+                      <div className="text-[15px] font-semibold text-gray-900 dark:text-gray-100 break-words leading-snug [&_.text-right]:text-left">
+                        {flexRender(titleCell.column.columnDef.cell, titleCell.getContext())}
+                      </div>
+                    </div>
+                  )}
+                  {rest.map((cell) => {
                     const header = cell.column.columnDef.header;
                     const label = typeof header === 'function' ? cell.column.id : String(header ?? '');
+                    const meta = (cell.column.columnDef.meta || {}) as MobileCardFieldMeta;
+                    const numeric = isMobileNumericField(meta);
                     return (
                       <div
                         key={cell.id}
-                        className={[
-                          'flex items-baseline justify-between gap-2.5 min-w-0',
-                          idx === 0 ? 'pb-0.5 mb-0.5 border-b border-slate-100' : '',
-                        ].join(' ')}
+                        className="flex items-baseline justify-between gap-3 min-w-0"
                       >
-                        <span className="text-[11px] text-gray-500 font-medium shrink-0 max-w-[42%] leading-tight">
+                        <span className="text-[11px] text-gray-500 font-medium shrink-0 max-w-[44%] leading-tight">
                           {label}
                         </span>
                         <span
                           className={[
-                            'text-[13px] text-gray-900 text-right min-w-0 flex-1 whitespace-normal break-words leading-snug',
-                            idx === 0 ? 'font-semibold' : '',
+                            'text-[13px] text-gray-900 dark:text-gray-100 min-w-0 flex-1 break-words leading-snug',
+                            numeric ? 'text-right tabular-nums font-medium' : 'text-right',
                           ].join(' ')}
                         >
                           {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -3213,6 +3311,23 @@ export function DevExDataGrid<T>({
                       </div>
                     );
                   })}
+                  {cells.length > MOBILE_CARD_VISIBLE_FIELDS && (
+                    <button
+                      type="button"
+                      className="w-full text-center text-[11px] font-semibold text-blue-700 pt-1"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setExpandedMobileCards((prev) => ({
+                          ...prev,
+                          [row.id]: !prev[row.id],
+                        }));
+                      }}
+                    >
+                      {expanded
+                        ? tm('mobileCardShowLess') || 'Daha az'
+                        : tm('mobileCardShowMore') || 'Daha fazla alan'}
+                    </button>
+                  )}
                 </div>
               );
             })
@@ -3245,7 +3360,6 @@ export function DevExDataGrid<T>({
           </div>
         )}
 
-        {/* Mobile Pagination */}
         {enablePagination && (
           <div className="shrink-0 bg-white border-t border-gray-200 px-2.5 py-2 space-y-1.5">
             <div className="text-xs text-gray-600 text-center">
@@ -3292,8 +3406,10 @@ export function DevExDataGrid<T>({
 
   return (
     <div
-      className="flex h-full min-h-0 flex-1 flex-col overflow-hidden outline-none"
-      style={{ height, maxHeight: height, minHeight: 0 }}
+      className={`corp-datagrid flex min-h-0 flex-1 flex-col overflow-hidden outline-none ${
+        isMobile ? 'h-auto' : 'h-full'
+      }`}
+      style={isMobile ? { minHeight: 0 } : { height, maxHeight: height, minHeight: 0 }}
       data-datagrid-root
       tabIndex={enableSelection ? 0 : undefined}
       onKeyDown={
@@ -3308,25 +3424,29 @@ export function DevExDataGrid<T>({
           : undefined
       }
     >
+      {isMobile && mobileViewToggle}
       {showGridToolbar && (
-        <div className="flex items-center justify-end gap-1.5 px-3 py-1.5 bg-gray-50 border border-gray-300 border-b-0 shrink-0">
+        <div className="flex items-center justify-end gap-1.5 px-3 py-1.5 bg-slate-50 border border-slate-300 border-b-0 shrink-0">
           {enableRefresh && (
             <button
               type="button"
               onClick={() => void handleToolbarRefresh()}
               disabled={isRefreshing}
-              className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-medium text-slate-800 bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-40"
+              className={`inline-flex items-center justify-center text-[10px] font-medium text-slate-800 bg-white border border-slate-300 rounded hover:bg-slate-100 disabled:opacity-40 ${
+                isMobile ? 'h-8 w-8 p-0' : 'gap-1 px-2 py-1'
+              }`}
               title={tm('filterRefresh') || 'Yenile'}
+              aria-label={tm('filterRefresh') || 'Yenile'}
             >
               <RefreshCw className={`w-3 h-3 ${isRefreshing ? 'animate-spin' : ''}`} />
-              {tm('filterRefresh') || 'Yenile'}
+              {!isMobile && (tm('filterRefresh') || 'Yenile')}
             </button>
           )}
           {resolvedGroupByColumnId && (
             <button
               type="button"
               onClick={() => setGroupPivotOpen(true)}
-              className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-medium text-indigo-800 bg-indigo-50 border border-indigo-200 rounded hover:bg-indigo-100"
+              className="inline-flex items-center gap-1 px-2 py-1 text-[10px] font-medium text-sky-800 bg-sky-50 border border-sky-200 rounded hover:bg-sky-100"
               title={tm('gridPivotChartOpen') || 'Pivot / grafik göster'}
             >
               <BarChart3 className="w-3 h-3" />
@@ -3406,7 +3526,7 @@ export function DevExDataGrid<T>({
       )}
 
       {enableFiltering && activeFilterChips.length > 0 && (
-        <div className={`shrink-0 px-3 py-1.5 border border-b-0 ${darkMode ? 'border-gray-600 bg-gray-800' : 'border-gray-300 bg-sky-50/80'}`}>
+        <div className={`shrink-0 px-3 py-1.5 border border-b-0 ${darkMode ? 'border-slate-600 bg-slate-800' : 'border-slate-300 bg-slate-50'}`}>
           {renderActiveFilterChips()}
         </div>
       )}
@@ -3414,7 +3534,7 @@ export function DevExDataGrid<T>({
       {/* Table Container */}
       <div
         data-grid-body
-        className={`relative z-0 min-h-0 flex-1 overflow-x-auto overflow-y-auto border isolate ${darkMode ? 'border-gray-600 bg-gray-800' : 'border-gray-300 bg-white'} ${
+        className={`relative z-0 min-h-0 flex-1 overflow-x-auto overflow-y-auto border isolate ${darkMode ? 'border-slate-600 bg-slate-900' : 'border-slate-300 bg-white'} ${
           isColumnResizing ? 'select-none cursor-col-resize' : ''
         }`}
       >
@@ -3438,20 +3558,26 @@ export function DevExDataGrid<T>({
               <col key={col.id} style={gridColumnWidthStyle(col.getSize())} />
             ))}
           </colgroup>
-          <thead className={`sticky top-0 z-[1] shadow-[0_1px_0_0_rgba(0,0,0,0.08)] ${headerBg}`}>
+          <thead className={`sticky top-0 z-[2] shadow-[0_1px_0_0_rgba(15,23,42,0.12)] ${headerBg}`}>
             {table.getHeaderGroups().map((headerGroup) => (
-              <tr key={headerGroup.id} className={`border-b ${darkMode ? 'border-gray-600' : 'border-gray-300'} ${headerBg}`}>
+              <tr key={headerGroup.id} className={`border-b ${darkMode ? 'border-slate-600' : 'border-slate-300'} ${headerBg}`}>
                 <SortableContext
                   items={headerGroup.headers.map((h) => h.column.id)}
                   strategy={horizontalListSortingStrategy}
                 >
-                {headerGroup.headers.map((header) => (
+                {headerGroup.headers.map((header) => {
+                  const headerAlign = resolveGridColumnAlign(
+                    header.column,
+                    footerSumByColumnId.has(header.column.id),
+                  );
+                  return (
                   <SortableHeaderTh
                     key={header.id}
                     header={header}
                     enableReorder={columnReorderEnabled}
                     enableResize={enableColumnResizing}
-                    headerClassName={`px-2 py-1 text-left border-r last:border-r-0 relative box-border ${headerBg} ${darkMode ? 'text-gray-100 border-gray-600' : 'text-gray-800 border-gray-300'} ${density === 'comfortable' ? 'text-xs font-semibold py-1.5' : 'text-[10px] font-medium'} ${resolvedFitMode === 'fit_columns' ? 'overflow-hidden' : ''}`}
+                    align={headerAlign}
+                    headerClassName={`${cellPad} border-r last:border-r-0 relative box-border ${headerBg} ${darkMode ? 'text-slate-100 border-slate-600' : 'text-slate-800 border-slate-300'} ${density === 'comfortable' ? 'text-xs' : 'text-[11px]'} ${resolvedFitMode === 'fit_columns' ? 'overflow-hidden' : ''}`}
                     headerStyle={gridColumnWidthStyle(
                       resolveEffectiveColumnWidth(
                         header.column.id,
@@ -3486,7 +3612,8 @@ export function DevExDataGrid<T>({
                     }}
                     onOpenFilter={openFilterForHeader}
                   />
-                ))}
+                  );
+                })}
                 </SortableContext>
               </tr>
             ))}
@@ -3515,24 +3642,24 @@ export function DevExDataGrid<T>({
                   if (isChromeRow) return;
                   onRowContextMenu?.(e, row.original);
                 }}
-                className={`border-b transition-colors ${isChromeRow ? '' : 'cursor-pointer'} ${darkMode ? 'border-gray-700' : 'border-gray-200'} ${resolveRowVisualClass(row.original, idx, row.getIsSelected())}`}
+                className={`border-b transition-colors ${isChromeRow ? '' : 'cursor-pointer'} ${darkMode ? 'border-slate-700' : 'border-slate-200'} ${resolveRowVisualClass(row.original, idx, row.getIsSelected())}`}
               >
                 {row.getVisibleCells().map((cell) => {
                   const align = resolveGridColumnAlign(cell.column, footerSumByColumnId.has(cell.column.id));
                   const cellKindBg =
                     kind === 'group'
                       ? darkMode
-                        ? 'bg-indigo-900/85'
-                        : 'bg-indigo-100'
+                        ? 'bg-slate-800/90'
+                        : 'bg-slate-100'
                       : kind === 'subtotal'
                         ? darkMode
                           ? 'bg-amber-900/75'
-                          : 'bg-amber-100'
+                          : 'bg-amber-50'
                         : '';
                   return (
                     <td
                       key={cell.id}
-                      className={`px-2 py-1 border-r last:border-r-0 box-border overflow-hidden ${cellTextSize} ${
+                      className={`${cellPad} border-r last:border-r-0 box-border overflow-hidden ${cellTextSize} ${
                         kind === 'group' ? 'font-bold' : kind === 'subtotal' ? 'font-semibold' : cellWeight
                       } ${cellColor} ${cellBorder} ${gridColumnAlignClass(align)} ${cellKindBg}`}
                       style={gridColumnWidthStyle(
@@ -3553,7 +3680,7 @@ export function DevExDataGrid<T>({
             })}
           </tbody>
           {showFooterRow && (() => {
-            const footerBg = darkMode ? 'bg-gray-900' : 'bg-blue-50';
+            const footerBg = darkMode ? 'bg-slate-900' : 'bg-slate-100';
             const labelStart = visibleLeafColumns.findIndex(
               (c) => c.id !== 'select' && c.id !== 'actions' && !footerSumByColumnId.has(c.id),
             );
@@ -3566,10 +3693,10 @@ export function DevExDataGrid<T>({
                 : -1;
             const labelColId = labelStart >= 0 ? visibleLeafColumns[labelStart]?.id : undefined;
             return (
-              <tfoot className={`sticky bottom-0 z-[1] ${footerBg} shadow-[0_-1px_0_0_rgba(0,0,0,0.12)]`}>
+              <tfoot className={`sticky bottom-0 z-[2] ${footerBg} shadow-[0_-1px_0_0_rgba(15,23,42,0.14)]`}>
                 <tr
                   className={`border-t-2 ${footerBg} ${
-                    darkMode ? 'border-blue-500' : 'border-blue-300'
+                    darkMode ? 'border-sky-500' : 'border-slate-400'
                   }`}
                 >
                   {visibleLeafColumns.map((col, idx) => {
@@ -3581,8 +3708,8 @@ export function DevExDataGrid<T>({
                       <td
                         key={`footer-${col.id}`}
                         colSpan={colSpan}
-                        className={`px-2 py-1.5 border-r last:border-r-0 box-border ${cellTextSize} font-bold ${footerBg} ${gridColumnAlignClass(align)} ${
-                          darkMode ? 'text-blue-200 border-gray-600' : 'text-blue-900 border-blue-200'
+                        className={`${cellPad} border-r last:border-r-0 box-border ${cellTextSize} font-bold ${footerBg} ${gridColumnAlignClass(align)} ${
+                          darkMode ? 'text-sky-100 border-slate-600' : 'text-slate-900 border-slate-300'
                         } ${sumNode != null ? 'whitespace-nowrap' : ''}`}
                         style={gridColumnWidthStyle(
                           colSpan
@@ -3600,7 +3727,7 @@ export function DevExDataGrid<T>({
                           // "footer satırı yok" demesin, görsel ağırlık artsın.
                           <span
                             className={`inline-flex items-baseline gap-1.5 ${
-                              darkMode ? 'text-blue-100' : 'text-blue-900'
+                              darkMode ? 'text-slate-100' : 'text-slate-900'
                             }`}
                           >
                             <span className="uppercase tracking-wider font-extrabold">
@@ -3608,7 +3735,7 @@ export function DevExDataGrid<T>({
                             </span>
                             <span
                               className={`text-xs font-bold ${
-                                darkMode ? 'text-blue-300/80' : 'text-blue-700/80'
+                                darkMode ? 'text-slate-300/80' : 'text-slate-600/90'
                               }`}
                             >
                               ({detailRowsForFooter.length})
@@ -3675,7 +3802,7 @@ export function DevExDataGrid<T>({
                 }`}
                 onClick={() => setGroupByColumnId(columnHeaderMenu.columnId)}
               >
-                <Layers className="w-3.5 h-3.5 text-indigo-600 shrink-0" aria-hidden />
+                <Layers className="w-3.5 h-3.5 text-sky-700 shrink-0" aria-hidden />
                 {tm('gridGroupByThisColumn') || 'Bu kolona göre grupla'}
               </button>
               {resolvedGroupByColumnId && (
@@ -3695,14 +3822,14 @@ export function DevExDataGrid<T>({
                   type="button"
                   role="menuitem"
                   className={`w-full text-left px-3 py-2 flex items-center gap-2 ${
-                    darkMode ? 'hover:bg-gray-700' : 'hover:bg-indigo-50'
+                    darkMode ? 'hover:bg-gray-700' : 'hover:bg-slate-50'
                   }`}
                   onClick={() => {
                     setColumnHeaderMenu(null);
                     setGroupPivotOpen(true);
                   }}
                 >
-                  <BarChart3 className="w-3.5 h-3.5 text-indigo-600 shrink-0" aria-hidden />
+                  <BarChart3 className="w-3.5 h-3.5 text-sky-700 shrink-0" aria-hidden />
                   {tm('gridPivotChartOpen') || 'Pivot / grafik göster'}
                 </button>
               )}

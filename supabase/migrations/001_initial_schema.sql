@@ -180,7 +180,7 @@ CREATE TABLE saved_reports (
   -- Report Details
   name VARCHAR(255) NOT NULL,
   description TEXT,
-  report_type VARCHAR(50), -- 'logo', 'nebim', 'custom'
+  report_type VARCHAR(50), -- 'logo', 'custom'
   category VARCHAR(100),
   
   -- Report Configuration
@@ -369,7 +369,7 @@ VALUES (
 )
 ON CONFLICT (email) DO NOTHING;
 
-COMMENT ON TABLE database_connections IS 'Stores user database and API connections for LOGO/NEBIM/Custom ERP systems';
+COMMENT ON TABLE database_connections IS 'Stores user database and API connections for LOGO/Custom ERP systems';
 COMMENT ON TABLE user_preferences IS 'User UI preferences, language, theme, and notification settings';
 COMMENT ON TABLE dashboards IS 'User-created custom dashboards with charts and layouts';
 COMMENT ON TABLE query_history IS 'History of all SQL queries executed by users';

@@ -686,10 +686,12 @@ export function VisualQueryDesigner({ onBack, embedded = false }: VisualQueryDes
           variant="ghost"
           size="sm"
           onClick={() => void loadMeta()}
-          className="gap-1.5 h-8 text-slate-300 hover:text-white hover:bg-slate-800"
+          className="h-8 w-8 md:w-auto md:gap-1.5 p-0 md:px-3 text-slate-300 hover:text-white hover:bg-slate-800"
+          aria-label="Yenile"
+          title="Yenile"
         >
           <RefreshCw className={`w-4 h-4 ${loadingMeta ? 'animate-spin' : ''}`} />
-          Yenile
+          <span className="hidden md:inline">Yenile</span>
         </Button>
         <Button
           variant="ghost"
