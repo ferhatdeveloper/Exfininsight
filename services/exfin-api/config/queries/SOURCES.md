@@ -3,9 +3,16 @@
 ## Birincil çalışma modeli
 
 - **Source of truth:** bu dizindeki YAML/JSON + (opsiyonel) Postgres `logo_query_catalog`
+- **Uzak senkron (opsiyonel):** private GitHub Contents API — `QUERIES_GITHUB_TOKEN` (gizli PAT, `contents:read`).  
+  `POST /api/v1/queries/pool/sync-github` veya `QUERIES_GITHUB_SYNC_ON_START=true`.  
+  `pool_nl_saved.yaml` yerel kalır; raw URL kullanılmaz (token log/UI’da gösterilmez).
 - **Çalıştırma:** yalnızca **MSSQL** (+ API query cache)
 - **Logo Object:** havuz `/run` yolunda **çağrılmaz**; Object meşgul edilmez
-- Object yalnızca `LOGO_OBJECT_ENABLED=true` iken nadir admin (`/logo/object/*`, opsiyonel generate stub)
+- **Okuma = MSSQL** (`LOGO_OBJECT_READ_VIA_OBJECT=false` varsayılan; get_table opt-in)
+- **Yazma = Object** (`LOGO_OBJECT_WRITE_ENABLED` + `/documents` veya hibrit `/write-from-query`)
+- Idle: `LOGO_OBJECT_IDLE_POLICY` + `LOGO_OBJECT_MAX_CONCURRENT` (varsayılan tek yazma; Rabbit opsiyonel)
+- Object yalnızca `LOGO_OBJECT_ENABLED=true` iken nadir admin / yazma (`/logo/object/*`)
+- MSSQL DML yok
 
 ### Firma / dönem — sabit şablon kuralı
 
@@ -20,9 +27,28 @@
 Tablo adları ve CLFLINE TRCODE/MODULENR eşlemeleri:
 
 - [ugurozpinar/Logo — Tablo Açıklamaları](https://github.com/ugurozpinar/Logo/blob/master/Tablo%20A%C3%A7%C4%B1klamalar%C4%B1/README.md)
+- **Tam import (script):** `scripts/import_logo_schema_from_github.py` → `db/seed/logo_schema/010_ugurozpinar_full_tables.sql` + `logo_schema_catalog.json` + `clfline_trcode_map.json`
+  - Tüm README tablo listesi + açıklamalar; `LG_ITEMS` / `LG_STLINE` tam kolon; diğer tablolarda curated kolon veya `LOGICALREF` stub
+  - Attribution: ugurozpinar/Logo (seed başlığında korunur)
 - Örnek SQL (şablonlaştırıldı): `banka_hareketleri.sql`, `cekler.sql` aynı repoda
 - Logo Objects sorgu deseni (admin stub): Unity `NewQuery` + `Statement` + `OpenDirect` / `SQLClause`  
   (Logo Edge / Tiger uyarlama dokümanları — polaris.logo.cloud)
+
+### Logo Object DLL catalog (yazma şeması — NL→SQL birincil değil)
+
+- **Dosya:** `services/exfin-api/config/object/object_dll_catalog.json` (+ kopya `db/seed/logo_object/`)
+- **Üretim:** `scripts/generate_object_dll_catalog.py` (adapter + fixture XML; uydurma yok)
+- **API:** `GET /api/v1/logo/object/schema` (COM çağırmaz; Object kapalıyken de okunur)
+- **Auth gateway:** `GET /logo/object-schema` — write/hibrit AI context; `POST /ai/nl-to-sql` prompt’una **eklenmez**
+- İçerik: document type allowlist, create_document / write-from-query alanları, script stub, get_table opt-in, fixture alan ipuçları
+
+### Logo REST / Tiger REST catalog (ayrı kanal — NL→SQL birincil değil)
+
+- **Dosya:** `services/exfin-api/config/logo-rest/logo_rest_catalog.json` (+ `db/seed/logo_rest/`)
+- **Üretim:** `scripts/generate_logo_rest_catalog.py` (Exfin proxy kodu + Polaris auth sample + YK resource map; DTO uydurma yok)
+- **API:** `GET /api/v1/logo/rest/schema` · auth `GET /logo/rest-schema`
+- **Unknown:** resmi OpenAPI repoda yok; `/S/` legacy bilinmiyor; resource DTO alanları live ExpandLevel gerektirir
+- Global Cursor skill: `~/.cursor/skills/logo-erp/SKILL.md` · pointer: `docs/logo-erp-knowledge.md`
 
 ### LOGO BI şablonları (sipariş / fatura / irsaliye)
 

@@ -53,6 +53,9 @@ public sealed class MainForm : Form
     private readonly TextBox _rabbitUrl = new();
     private readonly CheckBox _triggerDokploy = new();
     private readonly TextBox _dokployWebhook = new();
+    private readonly CheckBox _useGithubQueries = new();
+    private readonly TextBox _githubToken = new();
+    private readonly CheckBox _githubSyncOnStart = new();
     private readonly Label _status = new();
     private readonly bool _forceSetup;
     private bool _firmIdentityLocked;
@@ -130,6 +133,8 @@ public sealed class MainForm : Form
         _useRedis.Checked = false;
         _useRabbit.Checked = false;
         _triggerDokploy.Checked = false;
+        _useGithubQueries.Checked = false;
+        _githubSyncOnStart.Checked = true;
 
         var lanHint = ServiceHelper.GetLanHintHost();
         _redisUrl.Text = $"redis://{lanHint}:6379/0";
@@ -137,10 +142,17 @@ public sealed class MainForm : Form
         _redisUrl.Enabled = false;
         _rabbitUrl.Enabled = false;
         _dokployWebhook.Enabled = false;
+        _githubToken.Enabled = false;
+        _githubSyncOnStart.Enabled = false;
 
         _useRedis.CheckedChanged += (_, _) => _redisUrl.Enabled = _useRedis.Checked;
         _useRabbit.CheckedChanged += (_, _) => _rabbitUrl.Enabled = _useRabbit.Checked;
         _triggerDokploy.CheckedChanged += (_, _) => _dokployWebhook.Enabled = _triggerDokploy.Checked;
+        _useGithubQueries.CheckedChanged += (_, _) =>
+        {
+            _githubToken.Enabled = _useGithubQueries.Checked;
+            _githubSyncOnStart.Enabled = _useGithubQueries.Checked;
+        };
 
         _firmName.TextChanged += (_, _) =>
         {
@@ -256,6 +268,18 @@ public sealed class MainForm : Form
         SetIf(_exePath, "LOGO_OBJECT_EXE_PATH");
         SetIf(_progId, "LOGO_OBJECT_PROGID");
         SetIf(_dokployWebhook, "DOKPLOY_WEBHOOK_URL");
+        var ghTok = TryReadEnvValue("QUERIES_GITHUB_TOKEN");
+        if (!string.IsNullOrWhiteSpace(ghTok))
+        {
+            _githubToken.Text = ghTok;
+            _useGithubQueries.Checked = true;
+            _githubToken.Enabled = true;
+            _githubSyncOnStart.Enabled = true;
+        }
+        var syncStart = TryReadEnvValue("QUERIES_GITHUB_SYNC_ON_START");
+        if (!string.IsNullOrWhiteSpace(syncStart))
+            _githubSyncOnStart.Checked =
+                syncStart.Equals("true", StringComparison.OrdinalIgnoreCase) || syncStart == "1";
 
         var redis = TryReadEnvValue("REDIS_URL");
         if (!string.IsNullOrWhiteSpace(redis))
@@ -798,24 +822,43 @@ public sealed class MainForm : Form
 
         var deploy = UiTheme.CreateGroup("Dokploy (uzak query pool)");
         deploy.Location = new Point(8, 272);
-        deploy.Size = new Size(700, 150);
+        deploy.Size = new Size(700, 120);
 
         _triggerDokploy.Text = "Deploy sonrasi havuz guncelle (Dokploy webhook — Hostinger SSH yok)";
         _triggerDokploy.Location = new Point(16, 28);
         _triggerDokploy.AutoSize = true;
         UiTheme.StyleCheckBox(_triggerDokploy);
         deploy.Controls.Add(_triggerDokploy);
-        var y = AddField(deploy, "DOKPLOY_WEBHOOK", _dokployWebhook, 56, labelWidth: 140, fieldWidth: 490);
-
-        var hint = UiTheme.CreateSectionHint(
-            "Redis/Rabbit ayni agda ise LAN IP ile doldurulur; yoksa kutuyu kapatin (graceful).\n" +
-            "Dokploy: Deploy Webhook URL. Elle: scripts/trigger-dokploy-redeploy.sh veya Dokploy UI → Redeploy.",
-            660);
-        hint.Location = new Point(16, y + 4);
-        hint.Size = new Size(660, 44);
-        deploy.Controls.Add(hint);
-
+        AddField(deploy, "DOKPLOY_WEBHOOK", _dokployWebhook, 56, labelWidth: 140, fieldWidth: 490);
         panel.Controls.Add(deploy);
+
+        var gh = UiTheme.CreateGroup("GitHub SQL raporlari (private OK — token gizli)");
+        gh.Location = new Point(8, 404);
+        gh.Size = new Size(700, 200);
+
+        _useGithubQueries.Text = "GitHub'dan pool_*.yaml cek (yeni raporlar)";
+        _useGithubQueries.Location = new Point(16, 28);
+        _useGithubQueries.AutoSize = true;
+        UiTheme.StyleCheckBox(_useGithubQueries);
+        gh.Controls.Add(_useGithubQueries);
+
+        var yGh = AddField(gh, "PAT token", _githubToken, 56, password: true, labelWidth: 110, fieldWidth: 520);
+        _githubSyncOnStart.Text = "Servis acilisinda otomatik senkron (QUERIES_GITHUB_SYNC_ON_START)";
+        _githubSyncOnStart.Location = new Point(16, yGh + 4);
+        _githubSyncOnStart.AutoSize = true;
+        UiTheme.StyleCheckBox(_githubSyncOnStart);
+        gh.Controls.Add(_githubSyncOnStart);
+
+        var ghHint = UiTheme.CreateSectionHint(
+            "Fine-grained PAT: Contents Read — Exfininsight / services/exfin-api/config/queries.\n" +
+            "Token UI/log'da gosterilmez. Repo private olsa da Contents API ile ceker.\n" +
+            "Elle: POST /api/v1/queries/pool/sync-github",
+            660);
+        ghHint.Location = new Point(16, yGh + 36);
+        ghHint.Size = new Size(660, 56);
+        gh.Controls.Add(ghHint);
+
+        panel.Controls.Add(gh);
         page.Controls.Add(panel);
         return page;
     }
@@ -1082,6 +1125,7 @@ public sealed class MainForm : Form
         var redisUrl = _useRedis.Checked ? _redisUrl.Text.Trim() : "";
         var rabbitUrl = _useRabbit.Checked ? _rabbitUrl.Text.Trim() : "";
         var dokployUrl = _triggerDokploy.Checked ? _dokployWebhook.Text.Trim() : "";
+        var githubToken = _useGithubQueries.Checked ? _githubToken.Text.Trim() : "";
 
         var updates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -1127,6 +1171,13 @@ public sealed class MainForm : Form
             ["RABBITMQ_URL"] = rabbitUrl,
             ["RABBITMQ_REPORT_QUEUE"] = "exfin.report.jobs",
             ["DOKPLOY_WEBHOOK_URL"] = dokployUrl,
+            ["QUERIES_GITHUB_TOKEN"] = githubToken,
+            ["QUERIES_GITHUB_OWNER"] = "ferhatdeveloper",
+            ["QUERIES_GITHUB_REPO"] = "Exfininsight",
+            ["QUERIES_GITHUB_PATH"] = "services/exfin-api/config/queries",
+            ["QUERIES_GITHUB_REF"] = "main",
+            ["QUERIES_GITHUB_SYNC_ON_START"] =
+                (_useGithubQueries.Checked && _githubSyncOnStart.Checked) ? "true" : "false",
             ["REALTIME_POLLER_ENABLED"] = "false",
             ["MERKEZ_REST_URL"] = MerkezTenantClient.DefaultRestBase,
             ["MERKEZ_LICENSE_ENFORCED"] = "true",

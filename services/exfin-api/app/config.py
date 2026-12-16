@@ -141,6 +141,36 @@ class Settings(BaseSettings):
     queries_dir: str = str(_BASE_DIR / "config" / "queries")
     companies_yaml: str = str(_BASE_DIR / "config" / "companies.yaml")
 
+    # Ozel GitHub'dan pool_*.yaml senkron (token gizli; private repo OK)
+    queries_github_token: str = Field(
+        default="",
+        validation_alias=AliasChoices(
+            "QUERIES_GITHUB_TOKEN",
+            "EXFIN_QUERIES_GITHUB_TOKEN",
+            "GITHUB_TOKEN",
+        ),
+    )
+    queries_github_owner: str = Field(
+        default="ferhatdeveloper",
+        validation_alias=AliasChoices("QUERIES_GITHUB_OWNER"),
+    )
+    queries_github_repo: str = Field(
+        default="Exfininsight",
+        validation_alias=AliasChoices("QUERIES_GITHUB_REPO"),
+    )
+    queries_github_path: str = Field(
+        default="services/exfin-api/config/queries",
+        validation_alias=AliasChoices("QUERIES_GITHUB_PATH"),
+    )
+    queries_github_ref: str = Field(
+        default="main",
+        validation_alias=AliasChoices("QUERIES_GITHUB_REF", "QUERIES_GITHUB_BRANCH"),
+    )
+    queries_github_sync_on_start: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("QUERIES_GITHUB_SYNC_ON_START"),
+    )
+
     # Optional LOGO REST upstream (nadiren; MSSQL tercih edilir)
     logo_rest_base_url: str = ""
     logo_rest_username: str = ""

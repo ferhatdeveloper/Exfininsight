@@ -67,6 +67,20 @@ async def lifespan(app: FastAPI):
         "configured" if rabbit_cfg else "off",
         settings.api_port,
     )
+    if getattr(settings, "queries_github_sync_on_start", False) and (
+        getattr(settings, "queries_github_token", "") or ""
+    ).strip():
+        try:
+            from app.clients.github_queries_sync import sync_queries_from_github
+
+            sync_res = await sync_queries_from_github(settings)
+            logger.info(
+                "queries github sync_on_start ok=%s written=%s",
+                sync_res.get("ok"),
+                sync_res.get("files_written"),
+            )
+        except Exception as e:
+            logger.warning("queries github sync_on_start failed: %s", e)
     yield
     await poller.stop()
     await logo.stop()

@@ -79,6 +79,8 @@ async def pool_runtime_meta(
             "run_post": "POST /api/v1/queries/{id}/run",
             "summary": "POST /api/v1/queries/{id}/summary — SQL COUNT/SUM tüm veri",
             "pool_save": "POST /api/v1/queries/pool/save — NL SQL → ortak havuz",
+            "pool_sync_github": "POST /api/v1/queries/pool/sync-github — private GitHub pool_*.yaml",
+            "pool_sync_status": "GET /api/v1/queries/pool/sync-status",
             "nl_to_sql": "POST /api/v1/ai/nl-to-sql",
             "raw_sql": "POST /api/v1/database/execute",
             "sse": "GET /api/v1/realtime/events",
@@ -86,6 +88,38 @@ async def pool_runtime_meta(
             "async_report_job": "POST /api/v1/jobs/reports",
         },
     }
+
+
+@router.get("/queries/pool/sync-status")
+async def pool_sync_status(
+    settings: Settings = Depends(get_settings),
+    _: dict = Depends(require_auth),
+):
+    """GitHub senkron durumu — token asla donmez."""
+    from app.clients.github_queries_sync import github_sync_status
+
+    return github_sync_status(settings)
+
+
+@router.post("/queries/pool/sync-github")
+async def pool_sync_github(
+    force: bool = Query(False, description="Ayni icerik olsa da yeniden yaz"),
+    settings: Settings = Depends(get_settings),
+    _: dict = Depends(require_auth),
+):
+    """
+    Ozel GitHub reposundan pool_*.yaml ceker (Contents API + PAT).
+    Token: QUERIES_GITHUB_TOKEN (.env) — yanitta/logda gosterilmez.
+    """
+    from app.clients.github_queries_sync import sync_queries_from_github
+
+    result = await sync_queries_from_github(settings, force=force)
+    if not result.get("ok") and not result.get("files_written"):
+        raise HTTPException(
+            status_code=400,
+            detail=result.get("error") or "GitHub senkron basarisiz",
+        )
+    return result
 
 
 @router.post("/queries/pool/save")

@@ -99,6 +99,7 @@ hidden = [
     'app.clients.logo_object_adapter',
     'app.clients.object_catalog',
     'app.clients.rest_catalog',
+    'app.clients.github_queries_sync',
     'app.logo_object_log',
     'app.middleware',
     'app.middleware.auth',
