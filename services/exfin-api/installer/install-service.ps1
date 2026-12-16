@@ -688,10 +688,9 @@ if ($Nssm) {
                 # Re-set Application with call-operator (space-safe) then re-read
                 Write-Host ('WARN Application unexpected (' + $configuredAppNorm + ') - resetting...')
                 Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'Application', $ApiExe) | Out-Null
-                $configuredAppNorm = (
-                    (Invoke-Nssm -NssmExe $Nssm -NssmArgs @('get', $ServiceName, 'Application') -IgnoreExitCode)
-                    -replace '\0', '' -replace '[\r\n]+', ' '
-                ).Trim()
+                # Ara degisken: multiline (cmdlet) -replace PS parser'i bozar (-IgnoreExitCode) hatasi)
+                $configuredAppRetry = Invoke-Nssm -NssmExe $Nssm -NssmArgs @('get', $ServiceName, 'Application') -IgnoreExitCode
+                $configuredAppNorm = (($configuredAppRetry -replace '\0', '') -replace '[\r\n]+', ' ').Trim()
                 Write-Host ('nssm get Application (retry) => ' + $configuredAppNorm)
                 $pathOk = $configuredAppNorm -and (
                     ($configuredAppNorm -ieq $ApiExe) -or
