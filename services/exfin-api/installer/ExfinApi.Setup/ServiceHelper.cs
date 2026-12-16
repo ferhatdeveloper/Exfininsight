@@ -660,7 +660,10 @@ try {{
         var per = string.IsNullOrWhiteSpace(period) ? "01" : period.Trim();
         var dll = (dllPath ?? "").Trim();
 
-        string jsonPath;
+        // -Command 'script' string ifadesini echo eder (sahte OK); mutlaka -File .ps1
+        var id = Guid.NewGuid().ToString("N");
+        var jsonPath = Path.Combine(Path.GetTempPath(), "exfin-object-test-" + id + ".json");
+        var ps1Path = Path.Combine(Path.GetTempPath(), "exfin-object-test-" + id + ".ps1");
         try
         {
             var payload = System.Text.Json.JsonSerializer.Serialize(new
@@ -672,16 +675,10 @@ try {{
                 firmNo = firm,
                 period = per,
             });
-            jsonPath = Path.Combine(Path.GetTempPath(), "exfin-object-test-" + Guid.NewGuid().ToString("N") + ".json");
             File.WriteAllText(jsonPath, payload, System.Text.Encoding.UTF8);
-        }
-        catch (Exception ex)
-        {
-            return (false, "Object test dosyasi yazilamadi: " + ex.Message);
-        }
 
-        // ASCII-only PS; credentials from JSON (no shell quoting of password)
-        var ps = $@"
+            // ASCII-only PS; credentials from JSON (no shell quoting of password)
+            var ps = $@"
 $ErrorActionPreference = 'Stop'
 $jsonPath = '{jsonPath.Replace("'", "''")}'
 try {{
@@ -720,13 +717,10 @@ try {{
       }} catch [System.Runtime.InteropServices.COMException] {{
         throw
       }} catch {{
-        # arity farki: parametresiz dene
         try {{ $result = $com.$name(); $detail = 'parametresiz ' + $name }} catch {{ throw }}
       }}
       $used = $name
       $rv = if ($null -eq $result) {{ '(null)' }} else {{ [string]$result }}
-      # Bazi surumlerde 0/False = basarisiz, 1/True = OK; bazilarinda 0 = OK.
-      # Acik False / 'False' / negatif → fail; digerleri (null, 0, 1, True) → OK + raw.
       if ($result -is [bool] -and $result -eq $false) {{
         Write-Output ('FAIL ' + $name + ' return=False (kullanici/sifre veya firma?)')
         exit 5
@@ -762,6 +756,15 @@ try {{
   Remove-Item -LiteralPath $jsonPath -Force -ErrorAction SilentlyContinue
 }}
 ";
+            File.WriteAllText(ps1Path, ps, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        }
+        catch (Exception ex)
+        {
+            try { File.Delete(jsonPath); } catch { /* ignore */ }
+            try { File.Delete(ps1Path); } catch { /* ignore */ }
+            return (false, "Object test dosyasi yazilamadi: " + ex.Message);
+        }
+
         try
         {
             var psi = new ProcessStartInfo
@@ -769,7 +772,7 @@ try {{
                 FileName = Path.Combine(
                     Environment.GetFolderPath(Environment.SpecialFolder.System),
                     "WindowsPowerShell", "v1.0", "powershell.exe"),
-                Arguments = "-NoProfile -ExecutionPolicy Bypass -Command " + QuotePs(ps),
+                Arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + ps1Path + "\"",
                 WorkingDirectory = InstallDir,
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
@@ -787,16 +790,29 @@ try {{
             }
             var msg = string.IsNullOrWhiteSpace(stdout) ? stderr : stdout;
             msg = (msg ?? "").Trim();
-            var ok = p.ExitCode == 0
-                     || msg.StartsWith("OK Object", StringComparison.OrdinalIgnoreCase);
+            // Eski -Command echo sahte OK: script metni donerse fail say
+            if (msg.StartsWith("$ErrorActionPreference", StringComparison.OrdinalIgnoreCase)
+                || msg.Contains("exfin-object-test-", StringComparison.OrdinalIgnoreCase)
+                   && msg.Contains("New-Object -ComObject", StringComparison.OrdinalIgnoreCase))
+            {
+                return (false, "Object test altyapisi hata (script echo). Setup 1.0.29+ kullanin.");
+            }
+            var ok = msg.StartsWith("OK Object", StringComparison.OrdinalIgnoreCase)
+                     && p.ExitCode == 0;
+            if (p.ExitCode == 0 && !msg.StartsWith("OK Object", StringComparison.OrdinalIgnoreCase))
+                ok = false;
             if (string.IsNullOrWhiteSpace(msg))
                 msg = ok ? "OK Object" : $"Object test exit={p.ExitCode}";
             return (ok, msg);
         }
         catch (Exception ex)
         {
-            try { File.Delete(jsonPath); } catch { /* ignore */ }
             return (false, "Object test hata: " + ex.Message);
+        }
+        finally
+        {
+            try { File.Delete(jsonPath); } catch { /* ignore */ }
+            try { File.Delete(ps1Path); } catch { /* ignore */ }
         }
     }
 }
