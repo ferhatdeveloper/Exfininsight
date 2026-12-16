@@ -26,6 +26,7 @@ public sealed class MainForm : Form
     private readonly Button _btnRefreshMerkez = new();
     private readonly Button _btnTestObject = new();
     private readonly Button _btnTestObjectTab = new();
+    private readonly Button _btnObjectLogs = new();
     private readonly TextBox _mssqlHost = new();
     private readonly TextBox _mssqlPort = new();
     private readonly TextBox _mssqlDb = new();
@@ -90,12 +91,21 @@ public sealed class MainForm : Form
         UiTheme.StylePrimaryButton(btnSave);
         btnSave.Click += (_, _) => SaveAndInstall();
 
-        var btnTest = new Button { Text = "MSSQL test", Width = 112, Location = new Point(478, 22) };
+        var btnTest = new Button { Text = "MSSQL test", Width = 100, Location = new Point(380, 22) };
         UiTheme.StyleSecondaryButton(btnTest);
         btnTest.Click += (_, _) => TestMssql();
 
+        var btnObjLog = new Button { Text = "Object log", Width = 100, Location = new Point(488, 22) };
+        UiTheme.StyleSecondaryButton(btnObjLog);
+        btnObjLog.Click += (_, _) =>
+        {
+            using var f = new ObjectLogForm();
+            f.ShowDialog(this);
+        };
+
         footer.Controls.Add(_status);
         footer.Controls.Add(btnTest);
+        footer.Controls.Add(btnObjLog);
         footer.Controls.Add(btnSave);
 
         Controls.Add(tabs);
@@ -650,6 +660,17 @@ public sealed class MainForm : Form
         UiTheme.StylePrimaryButton(_btnTestObjectTab);
         _btnTestObjectTab.Click += (_, _) => TestLogoObject();
         paths.Controls.Add(_btnTestObjectTab);
+
+        _btnObjectLogs.Text = "Object loglarini goster";
+        _btnObjectLogs.Location = new Point(366, y);
+        _btnObjectLogs.Size = new Size(200, 32);
+        UiTheme.StyleSecondaryButton(_btnObjectLogs);
+        _btnObjectLogs.Click += (_, _) =>
+        {
+            using var f = new ObjectLogForm();
+            f.ShowDialog(this);
+        };
+        paths.Controls.Add(_btnObjectLogs);
         y += 40;
 
         var hint = UiTheme.CreateSectionHint(
@@ -905,9 +926,17 @@ public sealed class MainForm : Form
                 _logoPass.Text,
                 firmNo,
                 period);
+            ServiceHelper.AppendLogoObjectLog(
+                ok,
+                msg,
+                op: "setup_probe_login",
+                firmNo: firmNo,
+                period: period,
+                username: _logoUser.Text.Trim(),
+                progId: progId);
             _status.Text = TruncUi(msg, 120);
             MessageBox.Show(
-                msg,
+                msg + (ok ? "" : "\n\nDetay: Object loglari (alt cubuk / Object sekmesi)."),
                 ok ? "Object test OK" : "Object test",
                 MessageBoxButtons.OK,
                 ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);

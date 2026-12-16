@@ -469,6 +469,105 @@ try {{
         return string.IsNullOrWhiteSpace(ip) ? "127.0.0.1" : ip;
     }
 
+    public static string LogoObjectLogDir => Path.Combine(InstallDir, "logs");
+
+    public static string LogoObjectErrorLogPath =>
+        Path.Combine(LogoObjectLogDir, "logo-object-error.log");
+
+    public static string LogoObjectAllLogPath =>
+        Path.Combine(LogoObjectLogDir, "logo-object.log");
+
+    public static string LogoObjectJsonlPath =>
+        Path.Combine(LogoObjectLogDir, "logo-object.jsonl");
+
+    /// <summary>Setup Object test / COM sonucu — API ile ayni dosya sozlesmesi.</summary>
+    public static void AppendLogoObjectLog(
+        bool success,
+        string message,
+        string? op = null,
+        string? firmNo = null,
+        string? period = null,
+        string? username = null,
+        string? progId = null)
+    {
+        try
+        {
+            Directory.CreateDirectory(LogoObjectLogDir);
+            var ts = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
+            var level = success ? "INFO    " : "ERROR   ";
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(op)) parts.Add("op=" + op);
+            if (!string.IsNullOrWhiteSpace(firmNo)) parts.Add("firm=" + firmNo);
+            if (!string.IsNullOrWhiteSpace(period)) parts.Add("period=" + period);
+            if (!string.IsNullOrWhiteSpace(username)) parts.Add("user=" + username);
+            if (!string.IsNullOrWhiteSpace(progId)) parts.Add("progid=" + progId);
+            parts.Add(success ? "ok=1" : "ok=0");
+            var prefix = parts.Count > 0 ? "[" + string.Join(" ", parts) + "] " : "";
+            var line = $"{ts} | {level} | {prefix}{message}";
+            File.AppendAllText(LogoObjectAllLogPath, line + Environment.NewLine, System.Text.Encoding.UTF8);
+            if (!success)
+                File.AppendAllText(LogoObjectErrorLogPath, line + Environment.NewLine, System.Text.Encoding.UTF8);
+
+            var json = System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object?>
+            {
+                ["ts"] = DateTime.UtcNow.ToString("o"),
+                ["level"] = success ? "INFO" : "ERROR",
+                ["message"] = message,
+                ["op"] = op,
+                ["firm_no"] = firmNo,
+                ["period"] = period,
+                ["username"] = username,
+                ["progid"] = progId,
+                ["success"] = success,
+                ["source"] = "ExfinApi.Setup",
+            });
+            File.AppendAllText(LogoObjectJsonlPath, json + Environment.NewLine, System.Text.Encoding.UTF8);
+        }
+        catch
+        {
+            // log yazma Setup'i engellemesin
+        }
+    }
+
+    public static (bool Ok, string Path, string Text) ReadLogoObjectLogs(
+        string source = "error",
+        int tail = 300,
+        bool errorsOnly = false)
+    {
+        try
+        {
+            Directory.CreateDirectory(LogoObjectLogDir);
+            var src = (source ?? "error").Trim().ToLowerInvariant();
+            var path = src switch
+            {
+                "all" or "full" or "info" => LogoObjectAllLogPath,
+                "jsonl" or "json" => LogoObjectJsonlPath,
+                _ => LogoObjectErrorLogPath,
+            };
+            if (!File.Exists(path))
+                return (false, path, "");
+            var lines = File.ReadAllLines(path);
+            if (errorsOnly && (src is "all" or "full" or "info"))
+            {
+                lines = lines
+                    .Where(l =>
+                        l.Contains(" | WARNING", StringComparison.OrdinalIgnoreCase)
+                        || l.Contains(" | ERROR", StringComparison.OrdinalIgnoreCase)
+                        || l.Contains("\"level\": \"ERROR\"", StringComparison.Ordinal)
+                        || l.Contains("\"level\": \"WARNING\"", StringComparison.Ordinal))
+                    .ToArray();
+            }
+            var n = Math.Clamp(tail, 1, 2000);
+            if (lines.Length > n)
+                lines = lines.Skip(lines.Length - n).ToArray();
+            return (true, path, string.Join(Environment.NewLine, lines));
+        }
+        catch (Exception ex)
+        {
+            return (false, "", ex.Message);
+        }
+    }
+
     /// <summary>Son satırlar — Login 502 diyaloğunda gösterilir.</summary>
     public static string ReadServiceErrLogTail(int lines = 24)
     {

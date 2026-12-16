@@ -473,32 +473,63 @@ if (Qry.OpenDirect()) {{
         progid: Optional[str] = None,
     ) -> dict[str, Any]:
         """Setup / admin: COM Login ile kullanici-sifre dogrula (yazma yok)."""
+        from app.logo_object_log import log_object_event
+
         if sys.platform != "win32":
-            return {
-                "ok": False,
-                "error": "Logo Object COM yalnizca Windows'ta.",
-            }
+            err = "Logo Object COM yalnizca Windows'ta."
+            log_object_event(
+                "ERROR", err, op="probe_login", success=False, error=err
+            )
+            return {"ok": False, "error": err}
         user = (username or "").strip()
         if not user or password is None or password == "":
-            return {
-                "ok": False,
-                "error": "Logo kullanici ve sifre zorunlu.",
-            }
+            err = "Logo kullanici ve sifre zorunlu."
+            log_object_event(
+                "ERROR", err, op="probe_login", success=False, error=err
+            )
+            return {"ok": False, "error": err}
         firm = (firm_no or "001").strip() or "001"
         per = (period or "01").strip() or "01"
         pid = (progid or self.settings.logo_object_progid or "Logo.Object").strip()
         try:
             import win32com.client  # type: ignore
         except ImportError as e:
-            return {"ok": False, "error": f"pywin32 yok: {e}"}
+            err = f"pywin32 yok: {e}"
+            log_object_event(
+                "ERROR",
+                err,
+                op="probe_login",
+                firm_no=firm,
+                period=per,
+                username=user,
+                progid=pid,
+                success=False,
+                error=err,
+                exc=e,
+            )
+            return {"ok": False, "error": err}
         com = None
         try:
             com = win32com.client.Dispatch(pid)
         except Exception as e:
             dll = getattr(self.settings, "logo_object_dll_path", "") or ""
+            err = f"Dispatch {pid} basarisiz: {e}"
+            log_object_event(
+                "ERROR",
+                err,
+                op="probe_login",
+                firm_no=firm,
+                period=per,
+                username=user,
+                progid=pid,
+                success=False,
+                error=err,
+                detail={"dll_path": dll or None},
+                exc=e,
+            )
             return {
                 "ok": False,
-                "error": f"Dispatch {pid} basarisiz: {e}",
+                "error": err,
                 "progid": pid,
                 "dll_path": dll or None,
             }
@@ -524,18 +555,51 @@ if (Qry.OpenDirect()) {{
                 except Exception as e:
                     last_err = f"{login_name}: {e}"
             if used is None:
-                return {
-                    "ok": False,
-                    "error": last_err or "Login/Connect/Open yok veya basarisiz",
-                    "progid": pid,
-                }
+                err = last_err or "Login/Connect/Open yok veya basarisiz"
+                log_object_event(
+                    "ERROR",
+                    err,
+                    op="probe_login",
+                    firm_no=firm,
+                    period=per,
+                    username=user,
+                    progid=pid,
+                    success=False,
+                    error=err,
+                )
+                return {"ok": False, "error": err, "progid": pid}
             if raw is False or (isinstance(raw, str) and raw.lower() == "false"):
+                err = f"{used} return=False (kullanici/sifre veya firma?)"
+                log_object_event(
+                    "ERROR",
+                    err,
+                    op="probe_login",
+                    firm_no=firm,
+                    period=per,
+                    username=user,
+                    progid=pid,
+                    success=False,
+                    error=err,
+                    detail={"method": used},
+                )
                 return {
                     "ok": False,
-                    "error": f"{used} return=False (kullanici/sifre veya firma?)",
+                    "error": err,
                     "progid": pid,
                     "method": used,
                 }
+            msg = f"OK Object {used} ProgID={pid} firm={firm}/{per}"
+            log_object_event(
+                "INFO",
+                msg,
+                op="probe_login",
+                firm_no=firm,
+                period=per,
+                username=user,
+                progid=pid,
+                success=True,
+                detail={"method": used},
+            )
             return {
                 "ok": True,
                 "method": used,
@@ -544,7 +608,7 @@ if (Qry.OpenDirect()) {{
                 "period": per,
                 "username": user,
                 "return": _safe_serialize(raw),
-                "message": f"OK Object {used} ProgID={pid} firm={firm}/{per}",
+                "message": msg,
             }
         finally:
             for bye in ("Logout", "Disconnect", "Close", "Quit"):
@@ -556,6 +620,8 @@ if (Qry.OpenDirect()) {{
                         pass
 
     def _com_login(self, com: Any, firm: str, per: str) -> None:
+        from app.logo_object_log import log_object_event
+
         for login_name in ("Login", "Connect", "Open"):
             login_fn = getattr(com, login_name, None)
             if callable(login_fn):
@@ -573,6 +639,18 @@ if (Qry.OpenDirect()) {{
                         pass
                 except Exception as e:
                     logger.warning("Logo Object %s: %s", login_name, e)
+                    log_object_event(
+                        "WARNING",
+                        f"COM {login_name} failed",
+                        op="com_login",
+                        firm_no=firm,
+                        period=per,
+                        username=self.settings.logo_object_username or "",
+                        progid=self.settings.logo_object_progid or "",
+                        success=False,
+                        error=str(e),
+                        exc=e,
+                    )
                 break
 
     def _dispatch_com(
@@ -681,6 +759,24 @@ if (Qry.OpenDirect()) {{
             payload=payload,
         )
         resp = await self.execute(req, firm_no=firm, period=per)
+        try:
+            from app.logo_object_log import log_object_event
+
+            log_object_event(
+                "INFO" if resp.success else "ERROR",
+                resp.message or ("create_document " + ("ok" if resp.success else "fail")),
+                op="create_document",
+                firm_no=firm or "",
+                period=per or "",
+                username=self.settings.logo_object_username or "",
+                progid=self.settings.logo_object_progid or "",
+                mode=self._resolve_mode(),
+                success=bool(resp.success),
+                error=None if resp.success else (resp.message or "fail"),
+                detail={"document_type": doc_type},
+            )
+        except Exception:
+            pass
         return CreateDocumentResponse(
             success=resp.success,
             operation="create_document",
@@ -713,6 +809,21 @@ if (Qry.OpenDirect()) {{
             LogoObjectReadDisabled,
             ValueError,
         ) as e:
+            try:
+                from app.logo_object_log import log_object_event
+
+                log_object_event(
+                    "WARNING",
+                    str(e),
+                    op=op,
+                    firm_no=firm or "",
+                    period=per or "",
+                    success=False,
+                    error=str(e),
+                    mode=mode,
+                )
+            except Exception:
+                pass
             return LogoObjectResponse(
                 success=False,
                 operation=op,
@@ -842,6 +953,24 @@ if (Qry.OpenDirect()) {{
             )
         except Exception as e:
             logger.exception("Logo Object operation failed: %s", op)
+            try:
+                from app.logo_object_log import log_object_event
+
+                log_object_event(
+                    "ERROR",
+                    f"operation failed: {op}",
+                    op=op,
+                    firm_no=firm,
+                    period=per,
+                    username=self.settings.logo_object_username or "",
+                    progid=self.settings.logo_object_progid or "",
+                    mode=self._resolve_mode(),
+                    success=False,
+                    error=str(e),
+                    exc=e,
+                )
+            except Exception:
+                pass
             return LogoObjectResponse(
                 success=False,
                 operation=op,

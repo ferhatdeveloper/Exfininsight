@@ -114,7 +114,7 @@ public sealed class LoginForm : Form
         UiTheme.StyleSecondaryButton(_btnBack);
         _btnBack.Click += (_, _) => ShowCredentialsStep();
 
-        var btnSetup = new Button { Text = "Kurulumu ac", Width = 118, Location = new Point(20, 16) };
+        var btnSetup = new Button { Text = "Kurulumu ac", Width = 110, Location = new Point(20, 16) };
         UiTheme.StyleSecondaryButton(btnSetup);
         btnSetup.Click += (_, _) =>
         {
@@ -125,7 +125,16 @@ public sealed class LoginForm : Form
             Show();
         };
 
+        var btnObjLog = new Button { Text = "Object log", Width = 100, Location = new Point(138, 16) };
+        UiTheme.StyleSecondaryButton(btnObjLog);
+        btnObjLog.Click += (_, _) =>
+        {
+            using var f = new ObjectLogForm();
+            f.ShowDialog(this);
+        };
+
         footer.Controls.Add(btnSetup);
+        footer.Controls.Add(btnObjLog);
         footer.Controls.Add(_btnBack);
         footer.Controls.Add(_btnPrimary);
 

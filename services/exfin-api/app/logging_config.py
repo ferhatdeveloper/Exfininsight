@@ -43,3 +43,11 @@ def setup_logging(level: str | None = None) -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     logging.getLogger("uvicorn.access").setLevel(logging.INFO)
+
+    # Logo Object ayri rotating log (logo-object.log / -error / .jsonl)
+    try:
+        from app.logo_object_log import ensure_logo_object_logging
+
+        ensure_logo_object_logging()
+    except Exception:
+        logging.getLogger(__name__).debug("logo_object_log init skipped", exc_info=True)
