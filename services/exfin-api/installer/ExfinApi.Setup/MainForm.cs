@@ -20,7 +20,10 @@ public sealed class MainForm : Form
     private readonly TextBox _logoPass = new();
     private readonly TextBox _licenseExpiry = new();
     private readonly TextBox _maxUsers = new();
+    private readonly TextBox _publicApiUrl = new();
     private readonly Label _firmLockHint = new();
+    private readonly Label _lanlyHint = new();
+    private readonly Button _btnRefreshMerkez = new();
     private readonly TextBox _mssqlHost = new();
     private readonly TextBox _mssqlPort = new();
     private readonly TextBox _mssqlDb = new();
@@ -137,13 +140,53 @@ public sealed class MainForm : Form
         {
             if (_firmCode.Focused)
                 _firmCode.Tag = "manual";
+            PreviewPublicApiUrl();
+        };
+        _firmCode.Leave += (_, _) =>
+        {
+            var code = FirmRegistry.NormalizeFirmCode(_firmCode.Text);
+            if (code.Length >= 2)
+                LoadMerkezIntoForm(code, quiet: true);
+        };
+        _btnRefreshMerkez.Click += (_, _) =>
+        {
+            var code = FirmRegistry.NormalizeFirmCode(_firmCode.Text);
+            if (code.Length < 2)
+            {
+                MessageBox.Show("Once firma kodu girin.", "Merkez", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            LoadMerkezIntoForm(code, quiet: false);
         };
 
         LoadExisting();
+        PreviewPublicApiUrl();
+    }
+
+    private void PreviewPublicApiUrl()
+    {
+        if (_firmIdentityLocked && !string.IsNullOrWhiteSpace(_publicApiUrl.Text))
+            return;
+        var code = FirmRegistry.NormalizeFirmCode(_firmCode.Text);
+        if (code.Length < 2)
+        {
+            if (!_firmIdentityLocked)
+                _publicApiUrl.Text = "";
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(_publicApiUrl.Text)
+            || _publicApiUrl.Text.Contains(".lanly.app", StringComparison.OrdinalIgnoreCase)
+            || _publicApiUrl.Text.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!_firmIdentityLocked || string.IsNullOrWhiteSpace(_publicApiUrl.Text))
+                _publicApiUrl.Text = $"https://{code.ToLowerInvariant()}.{ServiceHelper.LanlyApiDomain}";
+        }
     }
 
     private void LoadExisting()
     {
+        LoadEnvIntoForm();
+
         var profile = FirmRegistry.LoadProfile();
         if (profile is not null)
         {
@@ -156,6 +199,8 @@ public sealed class MainForm : Form
                 _licenseExpiry.Text = profile.LicenseExpiry;
             if (profile.MaxUsers is > 0)
                 _maxUsers.Text = profile.MaxUsers.Value.ToString();
+            if (!string.IsNullOrWhiteSpace(profile.ExfinApiUrl))
+                _publicApiUrl.Text = profile.ExfinApiUrl.TrimEnd('/');
 
             if (profile.FirmLocked || profile.SetupCompleted || FirmRegistry.IsSetupCompleted())
                 ApplyFirmIdentityLock(fromMerkez: profile.MerkezSynced);
@@ -168,47 +213,176 @@ public sealed class MainForm : Form
         _logoUser.PlaceholderText = $"bos = {DefaultLoginCredentials.LogoUsername}";
         _logoPass.PlaceholderText = "bos = varsayilan auth";
 
-        // Merkezden lisans / kilit
+        // Merkezden lisans / kilit / public URL
         var code = FirmRegistry.NormalizeFirmCode(_firmCode.Text);
         if (code.Length >= 2)
-            LoadMerkezLicense(code);
+            LoadMerkezIntoForm(code, quiet: true);
+        else
+            PreviewPublicApiUrl();
     }
 
-    private void LoadMerkezLicense(string firmCode)
+    /// <summary>.env → MSSQL / API / Redis / Object alanlari (kurulum tekrar acilinca).</summary>
+    private void LoadEnvIntoForm()
+    {
+        void SetIf(TextBox box, string key)
+        {
+            var v = TryReadEnvValue(key);
+            if (!string.IsNullOrWhiteSpace(v))
+                box.Text = v;
+        }
+
+        SetIf(_mssqlHost, "MSSQL_HOST");
+        SetIf(_mssqlPort, "MSSQL_PORT");
+        SetIf(_mssqlDb, "MSSQL_DATABASE");
+        SetIf(_mssqlUser, "MSSQL_USER");
+        // sifre: goster — kurulum makinesinde zaten var
+        SetIf(_mssqlPass, "MSSQL_PASSWORD");
+        SetIf(_driver, "MSSQL_DRIVER");
+        SetIf(_apiPort, "API_PORT");
+        SetIf(_firm, "DEFAULT_FIRM_NO");
+        SetIf(_period, "DEFAULT_PERIOD");
+        SetIf(_dllPath, "LOGO_OBJECT_DLL_PATH");
+        SetIf(_exePath, "LOGO_OBJECT_EXE_PATH");
+        SetIf(_progId, "LOGO_OBJECT_PROGID");
+        SetIf(_dokployWebhook, "DOKPLOY_WEBHOOK_URL");
+
+        var redis = TryReadEnvValue("REDIS_URL");
+        if (!string.IsNullOrWhiteSpace(redis))
+        {
+            _useRedis.Checked = true;
+            _redisUrl.Text = redis;
+            _redisUrl.Enabled = true;
+        }
+        var rabbit = TryReadEnvValue("RABBITMQ_URL");
+        if (!string.IsNullOrWhiteSpace(rabbit))
+        {
+            _useRabbit.Checked = true;
+            _rabbitUrl.Text = rabbit;
+            _rabbitUrl.Enabled = true;
+        }
+        var objEn = TryReadEnvValue("LOGO_OBJECT_ENABLED");
+        if (string.Equals(objEn, "true", StringComparison.OrdinalIgnoreCase))
+            _objEnabled.Checked = true;
+        var pub = TryReadEnvValue("PUBLIC_API_URL")
+                  ?? TryReadEnvValue("EXFIN_PUBLIC_API_URL")
+                  ?? TryReadEnvValue("VITE_EXFIN_API_URL");
+        if (!string.IsNullOrWhiteSpace(pub))
+            _publicApiUrl.Text = pub.Trim().TrimEnd('/');
+    }
+
+    /// <summary>Merkez tenant_registry → form (ad, lisans, max_users, public URL, kilit).</summary>
+    private void LoadMerkezIntoForm(string firmCode, bool quiet)
     {
         try
         {
+            _status.Text = quiet
+                ? _status.Text
+                : "Merkezden okunuyor...";
+            Application.DoEvents();
+
+            string? displayName = null;
+            string? license = null;
+            int? maxUsers = null;
+            string? apiUrl = null;
+            bool locked = false;
+            int? logoFirm = null;
+            int? logoPeriod = null;
+
             var rpc = MerkezTenantClient.TryFetchLicense(MerkezTenantClient.DefaultRestBase, firmCode);
             if (rpc is { Ok: true })
             {
-                if (!string.IsNullOrWhiteSpace(rpc.DisplayName) && string.IsNullOrWhiteSpace(_firmName.Text))
-                    _firmName.Text = rpc.DisplayName;
+                displayName = rpc.DisplayName;
                 if (rpc.LicenseExpiry is not null)
-                    _licenseExpiry.Text = rpc.LicenseExpiry.Value.ToString("yyyy-MM-dd");
-                if (rpc.MaxUsers is > 0)
-                    _maxUsers.Text = rpc.MaxUsers.Value.ToString();
-                if (FirmRegistry.IsSetupCompleted())
-                    ApplyFirmIdentityLock(fromMerkez: true);
-                return;
+                    license = rpc.LicenseExpiry.Value.ToString("yyyy-MM-dd");
+                maxUsers = rpc.MaxUsers;
+                apiUrl = rpc.ExfinApiUrl;
+                locked = true;
             }
 
             var row = MerkezClient.GetTenantAsync(firmCode).GetAwaiter().GetResult();
-            if (row is null) return;
-            if (!string.IsNullOrWhiteSpace(row.DisplayName) && string.IsNullOrWhiteSpace(_firmName.Text))
-                _firmName.Text = row.DisplayName;
-            if (!string.IsNullOrWhiteSpace(row.LicenseExpiry))
-                _licenseExpiry.Text = row.LicenseExpiry.Length >= 10
-                    ? row.LicenseExpiry[..10]
-                    : row.LicenseExpiry;
-            if (row.MaxUsers is > 0)
-                _maxUsers.Text = row.MaxUsers.Value.ToString();
-            if (row.FirmLocked == true || FirmRegistry.IsSetupCompleted())
+            if (row is not null)
+            {
+                if (!string.IsNullOrWhiteSpace(row.DisplayName))
+                    displayName = row.DisplayName;
+                if (!string.IsNullOrWhiteSpace(row.LicenseExpiry))
+                    license = row.LicenseExpiry.Length >= 10 ? row.LicenseExpiry[..10] : row.LicenseExpiry;
+                if (row.MaxUsers is > 0)
+                    maxUsers = row.MaxUsers;
+                if (!string.IsNullOrWhiteSpace(row.ExfinApiUrl))
+                    apiUrl = row.ExfinApiUrl;
+                if (row.FirmLocked == true)
+                    locked = true;
+                logoFirm = row.LogoFirmNr;
+                logoPeriod = row.LogoPeriodNr;
+            }
+
+            if (rpc is null && row is null)
+            {
+                if (!quiet)
+                {
+                    MessageBox.Show(
+                        $"Merkezde '{firmCode}' bulunamadi.\nKaydet ile yeni kayit + lanly.app olusur.",
+                        "Merkez",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+                }
+                PreviewPublicApiUrl();
+                _lanlyHint.Text = "Merkezde kayit yok — Kaydet ile yazilir.";
+                return;
+            }
+
+            if (!string.IsNullOrWhiteSpace(displayName))
+                _firmName.Text = displayName;
+            if (!string.IsNullOrWhiteSpace(license))
+                _licenseExpiry.Text = license;
+            if (maxUsers is > 0)
+                _maxUsers.Text = maxUsers.Value.ToString();
+            if (!string.IsNullOrWhiteSpace(apiUrl))
+                _publicApiUrl.Text = apiUrl.Trim().TrimEnd('/');
+            else
+                PreviewPublicApiUrl();
+
+            if (logoFirm is > 0)
+                _firm.Text = logoFirm.Value.ToString("000");
+            if (logoPeriod is > 0)
+                _period.Text = logoPeriod.Value.ToString("00");
+
+            if (locked || FirmRegistry.IsSetupCompleted())
                 ApplyFirmIdentityLock(fromMerkez: true);
+
+            _lanlyHint.Text = string.IsNullOrWhiteSpace(_publicApiUrl.Text)
+                ? "Public API URL merkezden bekleniyor."
+                : $"BI / Server Code baglantisi: {_publicApiUrl.Text}";
+            _status.Text =
+                $"Merkez OK · {firmCode}" +
+                (maxUsers is > 0 ? $" · max_users={maxUsers}" : "") +
+                (string.IsNullOrWhiteSpace(license) ? "" : $" · lisans={license}") +
+                (string.IsNullOrWhiteSpace(_publicApiUrl.Text) ? "" : $"\nAPI: {_publicApiUrl.Text}");
+
+            if (!quiet)
+            {
+                MessageBox.Show(
+                    $"Merkezden yuklendi.\n\nFirma: {_firmName.Text} ({firmCode})\n" +
+                    $"Lisans: {_licenseExpiry.Text}\nMax kullanici: {_maxUsers.Text}\n" +
+                    $"API URL: {_publicApiUrl.Text}",
+                    "Merkez",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            }
         }
-        catch
+        catch (Exception ex)
         {
-            // sessiz — yerel profil yeterli
+            PreviewPublicApiUrl();
+            _lanlyHint.Text = "Merkez okunamadi: " + TruncUi(ex.Message, 80);
+            if (!quiet)
+                MessageBox.Show("Merkez okuma: " + ex.Message, "Merkez", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
+    }
+
+    private static string TruncUi(string? s, int max)
+    {
+        var t = (s ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim();
+        return t.Length <= max ? t : t[..max] + "...";
     }
 
     private void ApplyFirmIdentityLock(bool fromMerkez)
@@ -220,8 +394,10 @@ public sealed class MainForm : Form
         _firmCode.BackColor = UiTheme.Background;
         _licenseExpiry.ReadOnly = true;
         _maxUsers.ReadOnly = true;
+        _publicApiUrl.ReadOnly = true;
+        _publicApiUrl.BackColor = UiTheme.Background;
         _firmLockHint.Text = fromMerkez
-            ? "Firma adi/kodu kilitli (merkez). Lisans ve kullanici sayisi merkezden okunur."
+            ? "Firma adi/kodu kilitli (merkez). Lisans, max kullanici ve API URL merkezden."
             : "Firma adi/kodu kilitli (yerel kayit). Ikinci kurulumda degistirilemez.";
         _firmLockHint.ForeColor = UiTheme.Accent;
     }
@@ -255,33 +431,47 @@ public sealed class MainForm : Form
 
         var group = UiTheme.CreateGroup("Firma kimligi");
         group.Location = new Point(8, 8);
-        group.Size = new Size(700, 360);
+        group.Size = new Size(700, 460);
 
         var y = 28;
         y = AddField(group, "Firma adi", _firmName, y, labelWidth: 120, fieldWidth: 520);
-        y = AddField(group, "Firma kodu", _firmCode, y, labelWidth: 120, fieldWidth: 520);
+        y = AddField(group, "Firma kodu", _firmCode, y, labelWidth: 120, fieldWidth: 400);
+        _btnRefreshMerkez.Text = "Merkezden yenile";
+        _btnRefreshMerkez.Location = new Point(540, y - 34);
+        _btnRefreshMerkez.Size = new Size(130, 28);
+        UiTheme.StyleSecondaryButton(_btnRefreshMerkez);
+        group.Controls.Add(_btnRefreshMerkez);
+
         y = AddField(group, "Logo kullanici", _logoUser, y, labelWidth: 120, fieldWidth: 520);
         y = AddField(group, "Logo sifre", _logoPass, y, password: true, labelWidth: 120, fieldWidth: 520);
         y = AddField(group, "Lisans bitis", _licenseExpiry, y, labelWidth: 120, fieldWidth: 200);
         y = AddField(group, "Max kullanici", _maxUsers, y, labelWidth: 120, fieldWidth: 120);
+        y = AddField(group, "Public API URL", _publicApiUrl, y, labelWidth: 120, fieldWidth: 520);
 
         _licenseExpiry.PlaceholderText = "merkezden (YYYY-MM-DD)";
         _maxUsers.PlaceholderText = "merkezden";
+        _publicApiUrl.PlaceholderText = "https://{firma}.lanly.app (Kaydet ile olusur)";
         _licenseExpiry.ReadOnly = true;
         _maxUsers.ReadOnly = true;
 
         _firmLockHint.Location = new Point(16, y + 4);
         _firmLockHint.Size = new Size(660, 22);
         UiTheme.StyleLabel(_firmLockHint, muted: true);
-        _firmLockHint.Text = "Ilk kayitta merkeze yazilir; sonra ad/kod kilitlenir.";
+        _firmLockHint.Text = "Ilk kayitta merkeze + lanly.app yazilir; sonra ad/kod kilitlenir.";
         group.Controls.Add(_firmLockHint);
+
+        _lanlyHint.Location = new Point(16, y + 28);
+        _lanlyHint.Size = new Size(660, 22);
+        UiTheme.StyleLabel(_lanlyHint, muted: true);
+        _lanlyHint.Text = "Server Code = firma kodu · BI: insight.lanly.app";
+        group.Controls.Add(_lanlyHint);
 
         var hint = UiTheme.CreateSectionHint(
             "Firma adi bir kez → RetailEX merkez tenant_registry (Server Code).\n" +
-            "Logo alanlari bos acilir; bos kayit = varsayilan auth (hub). Lisans/max kullanici merkezden.\n" +
-            "Realtime: SSE + Redis (opsiyonel). RabbitMQ yalniz agir rapor job.",
+            "Public API: https://{kod}.lanly.app (Cloudflare). Lisans/max kullanici merkezden.\n" +
+            "Logo alanlari bos = varsayilan auth. «Merkezden yenile» ile satiri cekin.",
             640);
-        hint.Location = new Point(16, y + 28);
+        hint.Location = new Point(16, y + 52);
         hint.Size = new Size(660, 56);
         group.Controls.Add(hint);
 
@@ -772,6 +962,12 @@ public sealed class MainForm : Form
         _status.Text = "BI istemci adresi (lanly.app / kamu IP) cozuluyor...";
         Application.DoEvents();
         var clientUrl = ServiceHelper.FormatClientApiUrl(apiPort, firmCode);
+        if (!string.IsNullOrWhiteSpace(_publicApiUrl.Text)
+            && _publicApiUrl.Text.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            && _publicApiUrl.Text.Contains(".lanly.app", StringComparison.OrdinalIgnoreCase))
+        {
+            clientUrl = _publicApiUrl.Text.Trim().TrimEnd('/');
+        }
 
         // Cloudflare: https://{firma}.lanly.app → http://{kamuIP}:{port}
         var lanlyMsg = "";
@@ -787,22 +983,31 @@ public sealed class MainForm : Form
             if (lanly.Ok && !string.IsNullOrWhiteSpace(lanly.Url))
             {
                 clientUrl = lanly.Url.TrimEnd('/');
+                _publicApiUrl.Text = clientUrl;
+                _lanlyHint.Text = $"lanly.app hazir: {clientUrl} → {lanly.Origin ?? originHttp}";
                 lanlyMsg =
                     $"lanly.app: {clientUrl} → {lanly.Origin ?? originHttp}";
             }
             else
             {
+                _publicApiUrl.Text = clientUrl;
                 // Hostname URL yine de merkezde https://{code}.lanly.app kalsın;
                 // DNS/ingress sonra api.lanly.app / script ile tamamlanabilir.
                 lanlyMsg =
                     $"lanly.app uyarisi: {lanly.Error ?? "basarisiz"} — {lanly.Message ?? ""}\n" +
                     $"Hedef URL yine: {clientUrl} (Dokploy lanly-api Redeploy veya scripts/provision-exfin-lanly-hostname.sh)";
+                _lanlyHint.Text = TruncUi(lanlyMsg, 120);
             }
         }
         catch (Exception ex)
         {
+            _publicApiUrl.Text = clientUrl;
             lanlyMsg = "lanly.app atlandi: " + ex.Message;
+            _lanlyHint.Text = TruncUi(lanlyMsg, 120);
         }
+
+        updates["PUBLIC_API_URL"] = clientUrl;
+        updates["EXFIN_PUBLIC_API_URL"] = clientUrl;
 
         // Merkez tenant_registry: bridge DDL/RPC → PostgREST RPC → bridge upsert
         _status.Text = "Merkez DB kaydi (tenant_registry)...";
@@ -934,6 +1139,12 @@ public sealed class MainForm : Form
             _licenseExpiry.Text = licenseExpiry.Length >= 10 ? licenseExpiry[..10] : licenseExpiry;
         if (maxUsers is > 0)
             _maxUsers.Text = maxUsers.Value.ToString();
+        _publicApiUrl.Text = clientUrl;
+        _firmName.Text = firmName;
+        _firmCode.Text = firmCode;
+        _lanlyHint.Text = string.IsNullOrWhiteSpace(lanlyMsg)
+            ? $"BI / Server Code: {clientUrl}"
+            : TruncUi(lanlyMsg.Replace("\n", " · "), 140);
 
         try
         {
