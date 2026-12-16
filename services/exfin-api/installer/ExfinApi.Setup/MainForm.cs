@@ -93,9 +93,11 @@ public sealed class MainForm : Form
         Controls.Add(footer);
         Controls.Add(header);
 
-        // Defaults (Logo kimlik: yalnizca bos alan — LoadExisting doluysa dokunmaz)
-        _logoUser.Text = DefaultLoginCredentials.LogoUsername;
-        _logoPass.Text = DefaultLoginCredentials.LogoPassword;
+        // Logo kimlik alanlari bos acilir; Kaydet'te bossa varsayilan auth .env/connection'a yazilir
+        _logoUser.Text = "";
+        _logoPass.Text = "";
+        _logoUser.PlaceholderText = "Logo kullanici (bos = varsayilan auth)";
+        _logoPass.PlaceholderText = "Logo sifre (bos = varsayilan auth)";
         _mssqlHost.Text = "127.0.0.1";
         _mssqlPort.Text = "1433";
         _mssqlUser.Text = "sa";
@@ -148,26 +150,10 @@ public sealed class MainForm : Form
             if (!string.IsNullOrWhiteSpace(profile.Period)) _period.Text = profile.Period;
         }
 
-        // Kayitli .env Logo kimlikleri varsa formu doldur (bos default'un uzerine yazma)
-        var envLogoUser = TryReadEnvValue("LOGO_OBJECT_USERNAME")
-            ?? TryReadEnvValue("LOGO_REST_USERNAME");
-        var envLogoPass = TryReadEnvValue("LOGO_OBJECT_PASSWORD")
-            ?? TryReadEnvValue("LOGO_REST_PASSWORD");
-        if (!string.IsNullOrWhiteSpace(envLogoUser))
-            _logoUser.Text = envLogoUser.Trim();
-        if (!string.IsNullOrEmpty(envLogoPass))
-            _logoPass.Text = envLogoPass;
-
-        var conn = FirmRegistry.TryLoadDefaultConnectionLogo();
-        if (conn is not null)
-        {
-            if (!string.IsNullOrWhiteSpace(conn.Value.Username)
-                && string.IsNullOrWhiteSpace(envLogoUser))
-                _logoUser.Text = conn.Value.Username.Trim();
-            if (!string.IsNullOrEmpty(conn.Value.Password)
-                && string.IsNullOrEmpty(envLogoPass))
-                _logoPass.Text = conn.Value.Password;
-        }
+        // Logo kullanici/sifre UI'da bos kalsin — kullanici kendisi yazar.
+        // Kaydet/Upsert sirasinda bos alanlar varsayilan auth ile doldurulur (.env + connection).
+        _logoUser.Text = "";
+        _logoPass.Text = "";
     }
 
     private static string? TryReadEnvValue(string key)
@@ -209,7 +195,7 @@ public sealed class MainForm : Form
 
         var hint = UiTheme.CreateSectionHint(
             "Firma adi bir kez kaydedilir. Kod login ekraninda kullanilir (ornek: ACME).\n" +
-            "Logo kullanici/sifre: kayitli .env/firma varsa forma yuklenir; bos birakilirsa varsayilan onerilir.\n" +
+            "Logo kullanici/sifre alanlari bos acilir; bos kaydedilirse varsayilan auth .env'e yazilir.\n" +
             "Realtime: SSE + Redis onbellek (opsiyonel). RabbitMQ yalniz agir rapor job.",
             640);
         hint.Location = new Point(16, y + 8);

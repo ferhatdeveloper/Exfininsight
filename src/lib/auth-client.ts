@@ -1,5 +1,5 @@
 /**
- * Auth against EXFIN auth gateway (JWT for PostgREST) — firm-scoped SaaS login.
+ * Auth against EXFIN Hub API (logo-identify / logo-login) + optional auth gateway.
  */
 
 const AUTH_URL = (import.meta.env.VITE_AUTH_URL || 'http://localhost:3001').replace(/\/$/, '');
@@ -7,6 +7,41 @@ const AUTH_BYPASS = String(import.meta.env.VITE_AUTH_BYPASS || 'false') === 'tru
 const BYPASS_FIRM_CODE = import.meta.env.VITE_BYPASS_FIRM_CODE || 'DEMO';
 const BYPASS_TENANT_ID =
   import.meta.env.VITE_BYPASS_TENANT_ID || '10000000-0000-0000-0000-000000000001';
+
+function isLoopbackApiUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '::1';
+  } catch {
+    return false;
+  }
+}
+
+function pageIsRemote(): boolean {
+  if (typeof window === 'undefined') return false;
+  const h = window.location.hostname;
+  return h !== 'localhost' && h !== '127.0.0.1' && h !== '::1';
+}
+
+/** Hub API base — same resolution as exfin-api client (env / localStorage / same-origin). */
+export function resolveHubApiBase(override?: string): string {
+  const fromOverride = (override || '').replace(/\/$/, '');
+  if (fromOverride && !(pageIsRemote() && isLoopbackApiUrl(fromOverride))) {
+    return fromOverride;
+  }
+  if (typeof window !== 'undefined') {
+    const fromClient = (localStorage.getItem('exfin_client_api_url') || '').replace(/\/$/, '');
+    if (fromClient && !(pageIsRemote() && isLoopbackApiUrl(fromClient))) {
+      return fromClient;
+    }
+  }
+  const fromEnv = (import.meta.env.VITE_EXFIN_API_URL || '').replace(/\/$/, '');
+  if (fromEnv && !(pageIsRemote() && isLoopbackApiUrl(fromEnv))) {
+    return fromEnv;
+  }
+  if (typeof window !== 'undefined') return '';
+  return 'http://127.0.0.1:8000';
+}
 
 export interface ReportPermissions {
   allowed_categories: string[];
@@ -76,9 +111,50 @@ export interface LoginResult {
   error?: string;
 }
 
+export interface LogoFirmChoice {
+  firm_code: string;
+  name: string;
+  api_base_url?: string;
+  firm_no?: string;
+  period?: string;
+  connection_id?: string | null;
+  is_default?: boolean;
+  source?: string;
+}
+
+export interface LogoIdentifyResult {
+  success: boolean;
+  username?: string;
+  displayName?: string;
+  firms?: LogoFirmChoice[];
+  error?: string;
+}
+
 const STORAGE_TOKEN = 'exfin_access_token';
+/** Kept in sync with exfin-api.ts for Hub JWT on report requests. */
+const STORAGE_TOKEN_API = 'exfin_auth_token';
 const STORAGE_USER = 'exfin_user';
 const STORAGE_TENANT = 'exfin_tenant';
+const STORAGE_REMEMBER_USER = 'exfin_remember_username';
+const STORAGE_REMEMBER_FLAG = 'exfin_remember_me';
+const STORAGE_AUTH_SOURCE = 'exfin_auth_source';
+
+function syncApiToken(token: string | null) {
+  if (typeof window === 'undefined') return;
+  if (token) {
+    localStorage.setItem(STORAGE_TOKEN_API, token);
+  } else {
+    localStorage.removeItem(STORAGE_TOKEN_API);
+  }
+}
+
+function hubErrorMessage(data: any, fallback: string): string {
+  if (!data) return fallback;
+  if (typeof data.detail === 'string') return data.detail;
+  if (Array.isArray(data.detail) && data.detail[0]?.msg) return String(data.detail[0].msg);
+  if (typeof data.error === 'string') return data.error;
+  return fallback;
+}
 
 function bypassUser(): AuthUser {
   return {
@@ -154,7 +230,11 @@ export const authClient = {
 
   setSession(token: string, user: AuthUser, tenant?: AuthTenant | null) {
     localStorage.setItem(STORAGE_TOKEN, token);
+    syncApiToken(token);
     localStorage.setItem(STORAGE_USER, JSON.stringify(user));
+    if (user.source) {
+      localStorage.setItem(STORAGE_AUTH_SOURCE, user.source);
+    }
     if (tenant) {
       localStorage.setItem(STORAGE_TENANT, JSON.stringify(tenant));
     } else if (user.tenant_id && user.firm_code) {
@@ -172,8 +252,129 @@ export const authClient = {
 
   clearSession() {
     localStorage.removeItem(STORAGE_TOKEN);
+    syncApiToken(null);
     localStorage.removeItem(STORAGE_USER);
     localStorage.removeItem(STORAGE_TENANT);
+    localStorage.removeItem(STORAGE_AUTH_SOURCE);
+  },
+
+  getRememberedUsername(): string | null {
+    if (typeof window === 'undefined') return null;
+    if (localStorage.getItem(STORAGE_REMEMBER_FLAG) !== '1') return null;
+    return localStorage.getItem(STORAGE_REMEMBER_USER);
+  },
+
+  setRememberMe(enabled: boolean, username?: string) {
+    if (typeof window === 'undefined') return;
+    if (enabled && username) {
+      localStorage.setItem(STORAGE_REMEMBER_FLAG, '1');
+      localStorage.setItem(STORAGE_REMEMBER_USER, username.trim());
+    } else {
+      localStorage.removeItem(STORAGE_REMEMBER_FLAG);
+      localStorage.removeItem(STORAGE_REMEMBER_USER);
+    }
+  },
+
+  /** Adım 1 — Hub: kullanıcı + şifre → firma/şube listesi (JWT yok). */
+  async logoIdentify(
+    username: string,
+    password: string,
+    apiBaseOverride?: string,
+  ): Promise<LogoIdentifyResult> {
+    const base = resolveHubApiBase(apiBaseOverride);
+    try {
+      const res = await fetch(`${base}/api/v1/auth/logo-identify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: username.trim(), password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { success: false, error: hubErrorMessage(data, 'Giriş başarısız') };
+      }
+      const firms: LogoFirmChoice[] = Array.isArray(data.firms) ? data.firms : [];
+      if (firms.length === 0) {
+        return { success: false, error: 'Erişilebilir firma yok' };
+      }
+      return {
+        success: true,
+        username: data.user?.username || username,
+        displayName: data.user?.name || username,
+        firms,
+      };
+    } catch (e: any) {
+      return { success: false, error: e.message || 'Ağ hatası' };
+    }
+  },
+
+  /** Adım 2 — Hub: seçilen firma + Logo user/pass → JWT. */
+  async logoLogin(
+    firm: LogoFirmChoice,
+    username: string,
+    password: string,
+    hubBaseOverride?: string,
+    rememberMe = false,
+  ): Promise<LoginResult> {
+    const hubPortFallback = resolveHubApiBase(hubBaseOverride);
+    let targetBase = (firm.api_base_url || '').trim().replace(/\/$/, '');
+    if (!targetBase) targetBase = hubPortFallback;
+
+    try {
+      const res = await fetch(`${targetBase}/api/v1/auth/logo-login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          firm_code: firm.firm_code,
+          username: username.trim(),
+          password,
+          firm_no: firm.firm_no || undefined,
+          period: firm.period || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.access_token) {
+        return { success: false, error: hubErrorMessage(data, 'Bağlantı başarısız') };
+      }
+
+      const apiUrl = (data.tenant?.api_base_url || targetBase || '').replace(/\/$/, '');
+      if (apiUrl && typeof window !== 'undefined') {
+        localStorage.setItem('exfin_client_api_url', apiUrl);
+      }
+
+      const user: AuthUser = {
+        id: data.user?.username || username,
+        email: `${(data.user?.username || username).toLowerCase()}@logo.local`,
+        name: data.user?.name || data.user?.username || username,
+        role: data.user?.role || 'exfin_user',
+        firm_no: data.user?.firm_no || firm.firm_no || data.tenant?.logo_firm_no,
+        firm_code: data.user?.firm_code || data.tenant?.code || firm.firm_code,
+        tenant_name: data.tenant?.name || firm.name,
+        tenant_id: data.tenant?.connection_id || undefined,
+        is_active: true,
+        logo_usercode: data.user?.username || username,
+        source: 'logo_hub',
+        report_permissions: { allowed_categories: [], allowed_report_ids: [], all_reports: true },
+      };
+      const tenant: AuthTenant = {
+        id: data.tenant?.connection_id || user.firm_code || firm.firm_code,
+        code: data.tenant?.code || firm.firm_code,
+        name: data.tenant?.name || firm.name,
+        logo_firm_no: data.tenant?.logo_firm_no || firm.firm_no,
+        default_period: data.tenant?.default_period || firm.period,
+      };
+
+      this.setSession(data.access_token, user, tenant);
+      this.setRememberMe(rememberMe, username);
+
+      return {
+        success: true,
+        access_token: data.access_token,
+        user,
+        tenant,
+      };
+    } catch (e: any) {
+      return { success: false, error: e.message || 'Ağ hatası' };
+    }
   },
 
   async login(firmCode: string, email: string, password: string): Promise<LoginResult> {
@@ -441,6 +642,51 @@ export const authClient = {
     if (AUTH_BYPASS) return this.getUser() || bypassUser();
     const token = this.getToken();
     if (!token) return null;
+
+    const existing = this.getUser();
+    const source =
+      existing?.source ||
+      (typeof window !== 'undefined' ? localStorage.getItem(STORAGE_AUTH_SOURCE) : null);
+
+    // Hub JWT (logo-login) — doğrula /api/v1/auth/me
+    if (source === 'logo_hub') {
+      try {
+        const base = resolveHubApiBase();
+        const res = await fetch(`${base}/api/v1/auth/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) {
+          this.clearSession();
+          return null;
+        }
+        const identity = await res.json();
+        const user: AuthUser = {
+          ...existing,
+          id: identity.sub || existing?.id || 'logo-user',
+          email: existing?.email || `${(identity.sub || 'user').toLowerCase()}@logo.local`,
+          name: identity.name || existing?.name || identity.sub,
+          role: identity.role || existing?.role || 'exfin_user',
+          firm_no: identity.firm_no || existing?.firm_no,
+          firm_code: identity.firm_code || existing?.firm_code,
+          tenant_id: identity.tenant_id || existing?.tenant_id,
+          logo_usercode: identity.sub || existing?.logo_usercode,
+          source: 'logo_hub',
+          is_active: true,
+          report_permissions:
+            existing?.report_permissions || {
+              allowed_categories: [],
+              allowed_report_ids: [],
+              all_reports: true,
+            },
+        };
+        localStorage.setItem(STORAGE_USER, JSON.stringify(user));
+        syncApiToken(token);
+        return user;
+      } catch {
+        return existing;
+      }
+    }
+
     try {
       const res = await fetch(`${AUTH_URL}/auth/me`, {
         headers: { Authorization: `Bearer ${token}` },

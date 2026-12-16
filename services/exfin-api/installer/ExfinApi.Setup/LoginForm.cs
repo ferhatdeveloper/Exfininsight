@@ -133,8 +133,11 @@ public sealed class LoginForm : Form
         Controls.Add(footer);
         Controls.Add(header);
 
-        _username.Text = DefaultLoginCredentials.LogoUsername;
-        _password.Text = DefaultLoginCredentials.LogoPassword;
+        // Kimlik alanlari bos — kullanici yazar; kurulumda bos birakilirsa varsayilan auth uygulanir
+        _username.Text = "";
+        _password.Text = "";
+        _username.PlaceholderText = "Logo kullanici";
+        _password.PlaceholderText = "Sifre";
         _apiPort.Text = "8000";
         ReloadHints();
         AcceptButton = _btnPrimary;

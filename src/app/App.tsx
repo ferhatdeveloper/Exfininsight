@@ -62,11 +62,11 @@ export default function App() {
     })();
   }, []);
 
-  const handleLoginSuccess = (token: string, userData: any) => {
+  const handleLoginSuccess = (token: string, userData: any, tenant?: any) => {
     setAccessToken(token);
     setUser(userData);
     setIsAuthenticated(true);
-    authClient.setSession(token, userData);
+    authClient.setSession(token, userData, tenant);
   };
 
   const handleLogout = () => {

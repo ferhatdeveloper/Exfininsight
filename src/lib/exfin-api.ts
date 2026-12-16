@@ -138,9 +138,11 @@ class ExfinApiClient {
   private healthCheckInProgress: boolean = false;
 
   constructor() {
-    // Load token from localStorage if exists
+    // Load token from localStorage if exists (Hub login uses both keys)
     if (typeof window !== 'undefined') {
-      this.authToken = localStorage.getItem('exfin_auth_token');
+      this.authToken =
+        localStorage.getItem('exfin_auth_token') ||
+        localStorage.getItem('exfin_access_token');
     }
 
     // Check backend availability on init (non-blocking)
@@ -370,7 +372,15 @@ class ExfinApiClient {
     if (AUTH_BYPASS_MODE) {
       return TEMP_AUTH_TOKEN;
     }
-    return this.authToken || '';
+    if (this.authToken) return this.authToken;
+    if (typeof window !== 'undefined') {
+      return (
+        localStorage.getItem('exfin_auth_token') ||
+        localStorage.getItem('exfin_access_token') ||
+        ''
+      );
+    }
+    return '';
   }
 
   /**
