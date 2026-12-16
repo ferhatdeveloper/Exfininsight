@@ -144,6 +144,48 @@ export interface DBConnection {
   password?: string;
 }
 
+/** Multi-dataset firma bağlantısı (`firm_connections` / `logo_connections`). */
+export interface FirmConnectionPublic {
+  id: string;
+  tenant_code: string;
+  name: string;
+  firm_no?: string;
+  period?: string;
+  mssql_host?: string;
+  mssql_port?: number;
+  mssql_database?: string;
+  mssql_user?: string;
+  mssql_password?: string;
+  mssql_driver?: string;
+  mssql_encrypt?: boolean;
+  mssql_trust_server_certificate?: boolean;
+  mssql_options?: Record<string, unknown>;
+  logo_rest_base_url?: string;
+  logo_username?: string;
+  api_base_url?: string;
+  is_active?: boolean;
+  is_default?: boolean;
+  last_test_at?: string | null;
+  last_test_status?: string | null;
+  source?: string;
+}
+
+export type FirmConnectionUpsert = {
+  tenant_code: string;
+  name?: string;
+  firm_no?: string;
+  period?: string;
+  mssql_host: string;
+  mssql_port?: number;
+  mssql_database: string;
+  mssql_user?: string;
+  mssql_password?: string;
+  is_active?: boolean;
+  is_default?: boolean;
+  api_base_url?: string;
+  mssql_options?: Record<string, unknown>;
+};
+
 export interface ApiResponse<T = any> {
   success: boolean;
   data?: T;
@@ -504,6 +546,16 @@ class ExfinApiClient {
   async post<T = any>(endpoint: string, body?: any): Promise<ApiResponse<T>> {
     return this.request<T>(endpoint, {
       method: 'POST',
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  }
+
+  /**
+   * PATCH request
+   */
+  async patch<T = any>(endpoint: string, body?: any): Promise<ApiResponse<T>> {
+    return this.request<T>(endpoint, {
+      method: 'PATCH',
       body: body ? JSON.stringify(body) : undefined,
     });
   }
@@ -1055,13 +1107,70 @@ class ExfinApiClient {
   }
 
   // ============================================
-  // DATABASE CONNECTIONS
+  // FIRM CONNECTIONS (multi-dataset / firm_connections)
+  // ============================================
+
+  async listFirmConnections(includeInactive = true): Promise<
+    ApiResponse<{ success: boolean; connections: FirmConnectionPublic[]; count?: number }>
+  > {
+    const q = includeInactive ? '?include_inactive=true' : '';
+    return this.get(`/connections${q}`);
+  }
+
+  async createFirmConnection(
+    body: FirmConnectionUpsert,
+  ): Promise<ApiResponse<{ success: boolean; connection: FirmConnectionPublic }>> {
+    return this.post('/connections', body);
+  }
+
+  async updateFirmConnection(
+    id: string,
+    body: Partial<FirmConnectionUpsert>,
+  ): Promise<ApiResponse<{ success: boolean; connection: FirmConnectionPublic }>> {
+    return this.patch(`/connections/${encodeURIComponent(id)}`, body);
+  }
+
+  async deleteFirmConnection(id: string): Promise<ApiResponse<{ success: boolean }>> {
+    return this.delete(`/connections/${encodeURIComponent(id)}`);
+  }
+
+  async testFirmConnection(payload: {
+    connection_id?: string;
+    tenant_code?: string;
+    mssql_host?: string;
+    mssql_port?: number;
+    mssql_database?: string;
+    mssql_user?: string;
+    mssql_password?: string;
+  }): Promise<ApiResponse<{ success: boolean; error?: string }>> {
+    return this.post('/connections/test', payload);
+  }
+
+  // ============================================
+  // DATABASE CONNECTIONS (legacy in-memory)
   // ============================================
 
   /**
-   * Get all database connections
+   * Get all database connections — prefers firm_connections, falls back to legacy.
    */
-  async getConnections(): Promise<ApiResponse<{ success: boolean; connections: DBConnection[] }>> {
+  async getConnections(): Promise<
+    ApiResponse<{ success: boolean; connections: DBConnection[] }>
+  > {
+    const firm = await this.listFirmConnections(true);
+    const rows = (firm.data as any)?.connections || (firm as any)?.connections;
+    if (firm.success && Array.isArray(rows) && rows.length > 0) {
+      const mapped: DBConnection[] = rows.map((c: FirmConnectionPublic) => ({
+        id: undefined,
+        name: c.name || c.tenant_code,
+        type: 'MSSQL',
+        host: c.mssql_host || '',
+        port: c.mssql_port || 1433,
+        database: c.mssql_database || '',
+        username: c.mssql_user || '',
+        password: '',
+      }));
+      return { success: true, data: { success: true, connections: mapped } };
+    }
     return this.get('/database/connections');
   }
 
@@ -1069,7 +1178,20 @@ class ExfinApiClient {
    * Save database connection
    */
   async saveConnection(connection: Omit<DBConnection, 'id'>): Promise<ApiResponse<any>> {
-    // API expects specific field names
+    const tenantCode = connection.name.trim().toUpperCase().replace(/\s+/g, '_') || 'DEFAULT';
+    const firm = await this.createFirmConnection({
+      tenant_code: tenantCode,
+      name: connection.name.trim(),
+      mssql_host: connection.host.trim(),
+      mssql_port: Number(connection.port) || 1433,
+      mssql_database: (connection.database || '').trim(),
+      mssql_user: connection.username || '',
+      mssql_password: connection.password || '',
+      is_active: true,
+      is_default: false,
+    });
+    if (firm.success) return firm;
+
     const apiConnection = {
       Name: connection.name,
       Type: connection.type,
@@ -1086,13 +1208,32 @@ class ExfinApiClient {
    * Delete database connection
    */
   async deleteConnection(name: string): Promise<ApiResponse<any>> {
-    return this.delete(`/database/connections/${name}`);
+    const firm = await this.listFirmConnections(true);
+    const rows: FirmConnectionPublic[] =
+      (firm.data as any)?.connections || (firm as any)?.connections || [];
+    const match = rows.find(
+      (c) =>
+        (c.name || '').toLowerCase() === name.toLowerCase() ||
+        (c.tenant_code || '').toLowerCase() === name.toLowerCase(),
+    );
+    if (match?.id) return this.deleteFirmConnection(match.id);
+    return this.delete(`/database/connections/${encodeURIComponent(name)}`);
   }
 
   /**
    * Test database connection
    */
   async testConnection(connection: Omit<DBConnection, 'id'>): Promise<ApiResponse<any>> {
+    const firmTest = await this.testFirmConnection({
+      mssql_host: connection.host,
+      mssql_port: Number(connection.port) || 1433,
+      mssql_database: connection.database || '',
+      mssql_user: connection.username || '',
+      mssql_password: connection.password || '',
+    });
+    if (firmTest.success || (firmTest.data as any)?.success === false) {
+      return firmTest;
+    }
     const apiConnection = {
       Name: connection.name,
       Type: connection.type,

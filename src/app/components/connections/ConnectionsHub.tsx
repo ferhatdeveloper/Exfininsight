@@ -1,5 +1,6 @@
 /**
- * Birleşik API adresi + MSSQL bağlantı + LOGO kullanıcı / rapor yetkisi yönetimi.
+ * Entegrasyonlar — multi-dataset (firm_connections) + kullanıcı / lisans yönetimi.
+ * Referans: Setup Entegrasyonlar tablosu; EXFIN navy marka.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -7,8 +8,11 @@ import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import {
   CheckCircle2,
-  Database,
+  Eye,
+  Info,
+  KeyRound,
   Loader2,
+  Pencil,
   Plus,
   RefreshCw,
   Server,
@@ -17,7 +21,7 @@ import {
   UserCheck,
   UserX,
   Users,
-  KeyRound,
+  XCircle,
 } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
@@ -32,7 +36,11 @@ import {
   DialogTitle,
 } from '@/app/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { exfinApi, type DBConnection } from '@/lib/exfin-api';
+import {
+  exfinApi,
+  type FirmConnectionPublic,
+  type FirmConnectionUpsert,
+} from '@/lib/exfin-api';
 import {
   authClient,
   type ManagedUser,
@@ -46,9 +54,48 @@ import {
   defaultSetupForm,
 } from '@/lib/setup-client';
 import { LOGO_CATEGORIES } from '@/data/logo-reports';
+import {
+  fetchTenantRegistryRow,
+  getStoredServerCode,
+} from '@/lib/merkez-tenant';
 
 const CLIENT_API_KEY = 'exfin_client_api_url';
 const DEFAULT_PWD = '142536';
+const NAVY = '#1e3a8a';
+const TEAL_HEADER = '#c5e4e8';
+
+type HubTab = 'integrations' | 'users' | 'settings';
+
+type ConnForm = {
+  id?: string;
+  tenant_code: string;
+  name: string;
+  description: string;
+  integration_type: string;
+  language: string;
+  db_type: string;
+  host: string;
+  port: number;
+  database: string;
+  username: string;
+  password: string;
+  is_active: boolean;
+};
+
+const emptyConn = (): ConnForm => ({
+  tenant_code: '',
+  name: '',
+  description: '',
+  integration_type: 'TigerWings',
+  language: 'Turkish',
+  db_type: 'SqlServer',
+  host: '',
+  port: 1433,
+  database: '',
+  username: 'sa',
+  password: '',
+  is_active: true,
+});
 
 function getStoredApiUrl(): string {
   return (
@@ -58,30 +105,55 @@ function getStoredApiUrl(): string {
   ).replace(/\/$/, '');
 }
 
-type ConnForm = {
-  name: string;
-  type: string;
-  host: string;
-  port: number;
-  database: string;
-  username: string;
-  password: string;
-};
+function fmtTs(iso?: string | null): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso).slice(0, 19).replace('T', ' ');
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
 
-const emptyConn = (): ConnForm => ({
-  name: 'LOGO MSSQL',
-  type: 'MSSQL',
-  host: '127.0.0.1',
-  port: 1433,
-  database: '',
-  username: 'sa',
-  password: '',
-});
+function nextReloadHint(last?: string | null): string {
+  if (!last) return '—';
+  const d = new Date(last);
+  if (Number.isNaN(d.getTime())) return '—';
+  d.setHours(d.getHours() + 6);
+  return fmtTs(d.toISOString());
+}
+
+function langLabel(code: string): string {
+  const c = (code || '').toLowerCase();
+  if (c.startsWith('tr') || c === 'turkish') return 'Turkish';
+  if (c.startsWith('en') || c === 'english') return 'English';
+  if (c.startsWith('ar')) return 'Arabic';
+  return code || 'Turkish';
+}
+
+function mapFirmToForm(c: FirmConnectionPublic): ConnForm {
+  const opts = (c.mssql_options || {}) as Record<string, unknown>;
+  return {
+    id: c.id,
+    tenant_code: c.tenant_code || '',
+    name: c.name || c.tenant_code || '',
+    description: String(opts.description || c.name || c.tenant_code || ''),
+    integration_type: String(opts.integration_type || 'TigerWings'),
+    language: String(opts.language || 'Turkish'),
+    db_type: String(opts.db_type || 'SqlServer'),
+    host: c.mssql_host || '',
+    port: c.mssql_port || 1433,
+    database: c.mssql_database || '',
+    username: c.mssql_user || 'sa',
+    password: '',
+    is_active: c.is_active !== false,
+  };
+}
 
 export function ConnectionsHub() {
   const navigate = useNavigate();
   const me = authClient.getUser();
   const admin = isReportAdmin(me?.role) || authClient.bypassEnabled;
+
+  const [tab, setTab] = useState<HubTab>('integrations');
 
   // —— API URL ——
   const [apiUrl, setApiUrl] = useState(getStoredApiUrl);
@@ -92,16 +164,21 @@ export function ConnectionsHub() {
     mssql?: boolean;
   } | null>(null);
 
-  // —— Connections ——
-  const [connections, setConnections] = useState<DBConnection[]>([]);
+  // —— Firm connections ——
+  const [firms, setFirms] = useState<FirmConnectionPublic[]>([]);
   const [connLoading, setConnLoading] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<'add' | 'edit' | 'detail'>('add');
   const [form, setForm] = useState<ConnForm>(emptyConn);
   const [savingConn, setSavingConn] = useState(false);
+  const [testingConn, setTestingConn] = useState(false);
 
-  // —— Users ——
+  // —— Users / license ——
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [maxUsers, setMaxUsers] = useState<number | null>(null);
   const [permUser, setPermUser] = useState<ManagedUser | null>(null);
   const [permCats, setPermCats] = useState<string[]>([]);
   const [permReports, setPermReports] = useState<string[]>([]);
@@ -130,6 +207,16 @@ export function ConnectionsHub() {
     const fromPool = [...new Set(reportCatalog.map((r) => r.category).filter(Boolean))];
     return [...new Set([...fromLogo, ...fromPool])].sort((a, b) => a.localeCompare(b, 'tr'));
   }, [reportCatalog]);
+
+  const selected = useMemo(
+    () => firms.find((f) => f.id === selectedId) || null,
+    [firms, selectedId],
+  );
+
+  const activeUserCount = useMemo(
+    () => users.filter((u) => u.is_active).length,
+    [users],
+  );
 
   const probe = async () => {
     setChecking(true);
@@ -169,11 +256,16 @@ export function ConnectionsHub() {
   const loadConnections = useCallback(async () => {
     setConnLoading(true);
     try {
-      const res = await exfinApi.getConnections();
-      const list = (res.data as any)?.connections || (res as any)?.connections || [];
-      setConnections(Array.isArray(list) ? list : []);
+      const res = await exfinApi.listFirmConnections(true);
+      const list =
+        (res.data as any)?.connections || (res as any)?.connections || [];
+      const rows: FirmConnectionPublic[] = Array.isArray(list) ? list : [];
+      setFirms(rows);
+      setSelectedId((prev) =>
+        prev && rows.some((c) => c.id === prev) ? prev : null,
+      );
     } catch {
-      setConnections([]);
+      setFirms([]);
     } finally {
       setConnLoading(false);
     }
@@ -187,6 +279,22 @@ export function ConnectionsHub() {
     setUsers(res.users);
     setUsersLoading(false);
   }, [admin]);
+
+  const loadLicense = useCallback(async () => {
+    const code = getStoredServerCode() || authClient.getTenant()?.code || '';
+    if (!code) {
+      setMaxUsers(null);
+      return;
+    }
+    try {
+      const row = await fetchTenantRegistryRow(code);
+      setMaxUsers(
+        typeof row.max_users === 'number' && row.max_users > 0 ? row.max_users : null,
+      );
+    } catch {
+      setMaxUsers(null);
+    }
+  }, []);
 
   const loadRoles = useCallback(async () => {
     if (!admin) return;
@@ -218,35 +326,111 @@ export function ConnectionsHub() {
     void loadUsers();
     void loadRoles();
     void loadCatalog();
-  }, [loadConnections, loadUsers, loadRoles, loadCatalog]);
+    void loadLicense();
+  }, [loadConnections, loadUsers, loadRoles, loadCatalog, loadLicense]);
+
+  const openAdd = () => {
+    setForm(emptyConn());
+    setModalMode('add');
+    setModalOpen(true);
+  };
+
+  const openEdit = () => {
+    if (!selected) {
+      toast.message('Önce bir satır seçin');
+      return;
+    }
+    setForm(mapFirmToForm(selected));
+    setModalMode('edit');
+    setModalOpen(true);
+  };
+
+  const openDetail = () => {
+    if (!selected) {
+      toast.message('Önce bir satır seçin');
+      return;
+    }
+    setForm(mapFirmToForm(selected));
+    setModalMode('detail');
+    setModalOpen(true);
+  };
+
+  const buildPayload = (): FirmConnectionUpsert => {
+    const code =
+      form.tenant_code.trim().toUpperCase().replace(/\s+/g, '_') ||
+      form.name.trim().toUpperCase().replace(/\s+/g, '_') ||
+      'DATASET';
+    return {
+      tenant_code: code,
+      name: form.name.trim() || code,
+      mssql_host: form.host.trim(),
+      mssql_port: Number(form.port) || 1433,
+      mssql_database: form.database.trim(),
+      mssql_user: form.username,
+      mssql_password: form.password,
+      is_active: form.is_active,
+      is_default: false,
+      mssql_options: {
+        description: form.description.trim() || form.name.trim(),
+        integration_type: form.integration_type || 'TigerWings',
+        language: form.language || 'Turkish',
+        db_type: form.db_type || 'SqlServer',
+      },
+    };
+  };
+
+  const runTest = async (): Promise<boolean> => {
+    if (!form.host.trim() || !form.database.trim()) {
+      toast.error('Server ve veritabanı zorunlu');
+      return false;
+    }
+    setTestingConn(true);
+    try {
+      const res = await exfinApi.testFirmConnection({
+        connection_id: form.id,
+        mssql_host: form.host.trim(),
+        mssql_port: Number(form.port) || 1433,
+        mssql_database: form.database.trim(),
+        mssql_user: form.username,
+        mssql_password: form.password || undefined,
+      });
+      const ok = res.success && (res.data as any)?.success !== false;
+      if (!ok) {
+        toast.error((res.data as any)?.error || res.error || 'Bağlantı testi başarısız');
+        return false;
+      }
+      toast.success('Bağlantı testi başarılı');
+      return true;
+    } finally {
+      setTestingConn(false);
+    }
+  };
 
   const saveConnection = async () => {
     if (!form.name.trim() || !form.host.trim() || !form.database.trim()) {
-      toast.error('Ad, host ve veritabanı zorunlu');
+      toast.error('Ad, server ve veritabanı zorunlu');
       return;
     }
     setSavingConn(true);
     try {
-      const payload: Omit<DBConnection, 'id'> = {
-        name: form.name.trim(),
-        type: form.type || 'MSSQL',
-        host: form.host.trim(),
-        port: Number(form.port) || 1433,
-        database: form.database.trim(),
-        username: form.username,
-        password: form.password,
-      };
-      const test = await exfinApi.testConnection(payload);
-      if (!test.success && !(test.data as any)?.success) {
-        toast.error((test as any).error || (test.data as any)?.error || 'Bağlantı testi başarısız');
+      const payload = buildPayload();
+      const tested = await runTest();
+      if (!tested) {
         setSavingConn(false);
         return;
       }
-      const saved = await exfinApi.saveConnection(payload);
-      if (!saved.success) {
-        toast.error(saved.error || 'Kayıt başarısız');
+      let res;
+      if (modalMode === 'edit' && form.id) {
+        const { tenant_code: _tc, ...patch } = payload;
+        res = await exfinApi.updateFirmConnection(form.id, patch);
       } else {
-        toast.success('Bağlantı kaydedildi');
+        res = await exfinApi.createFirmConnection(payload);
+      }
+      if (!res.success) {
+        toast.error(res.error || 'Kayıt başarısız');
+      } else {
+        toast.success(modalMode === 'edit' ? 'Entegrasyon güncellendi' : 'Entegrasyon kaydedildi');
+        setModalOpen(false);
         setForm(emptyConn());
         await loadConnections();
       }
@@ -255,20 +439,42 @@ export function ConnectionsHub() {
     }
   };
 
-  const removeConnection = async (name: string) => {
-    const res = await exfinApi.deleteConnection(name);
+  const removeSelected = async () => {
+    if (!selected) {
+      toast.message('Önce bir satır seçin');
+      return;
+    }
+    if (!window.confirm(`“${selected.name || selected.tenant_code}” silinsin mi?`)) return;
+    const res = await exfinApi.deleteFirmConnection(selected.id);
     if (res.success) {
       toast.success('Silindi');
+      setSelectedId(null);
       await loadConnections();
     } else {
       toast.error(res.error || 'Silinemedi');
     }
   };
 
+  const reloadSelected = async () => {
+    if (!selected) {
+      toast.message('Önce bir satır seçin');
+      return;
+    }
+    setTestingConn(true);
+    try {
+      const res = await exfinApi.testFirmConnection({ connection_id: selected.id });
+      const ok = res.success && (res.data as any)?.success !== false;
+      if (!ok) toast.error((res.data as any)?.error || 'Yenileme başarısız');
+      else toast.success('Veri bağlantısı yenilendi');
+      await loadConnections();
+    } finally {
+      setTestingConn(false);
+    }
+  };
+
   const syncLogo = async (resetPasswords = false) => {
     setSyncing(true);
     try {
-      // Prefer client-side fetch then push — works even if auth EXFIN_API_URL unset
       const logoRes = await exfinApi.listLogoUsers();
       const remoteUsers = (logoRes.data as any)?.users || (logoRes as any)?.users;
       const result = await authClient.syncLogoUsers({
@@ -289,6 +495,10 @@ export function ConnectionsHub() {
   };
 
   const toggleActive = async (u: ManagedUser) => {
+    if (!u.is_active && maxUsers != null && activeUserCount >= maxUsers) {
+      toast.error(`Lisans limiti: en fazla ${maxUsers} aktif kullanıcı`);
+      return;
+    }
     const res = await authClient.patchUser(u.id, { is_active: !u.is_active });
     if (res.error) toast.error(res.error);
     else {
@@ -403,99 +613,618 @@ export function ConnectionsHub() {
     return reportCatalog.filter((r) => set.has(r.category.toLowerCase()));
   }, [reportCatalog, permCats]);
 
-  return (
-    <div className="min-h-full bg-slate-50">
-      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 space-y-10">
-        <header className="space-y-1">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-            Yönetim
-          </p>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            API, bağlantı ve kullanıcılar
-          </h1>
-          <p className="text-sm text-slate-500 max-w-2xl">
-            Veri sunucusu API adresini kaydedin, MSSQL bağlantısını test edin, LOGO
-            kullanıcılarını çekin. Yeni kullanıcılar pasif ve şifre {DEFAULT_PWD} ile gelir;
-            admin aktif edip rapor yetkisi verir.
-          </p>
-        </header>
+  const readOnlyModal = modalMode === 'detail';
 
-        {/* 1. API */}
-        <section className="space-y-4 border border-slate-200 bg-white p-5">
-          <div className="flex items-center gap-2">
-            <Server className="h-4 w-4 text-slate-700" />
-            <h2 className="text-sm font-semibold text-slate-900">1 · EXFIN API adresi</h2>
-          </div>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <Input
-              className="font-mono text-sm h-10"
-              value={apiUrl}
-              onChange={(e) => setApiUrl(e.target.value)}
-              placeholder="http://192.168.1.50:8000"
-            />
-            <div className="flex gap-2 shrink-0">
-              <Button type="button" variant="outline" disabled={checking} onClick={() => void probe()}>
-                {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Test'}
-              </Button>
-              <Button type="button" onClick={saveApiUrl}>
-                Kaydet
-              </Button>
-            </div>
-          </div>
-          {health ? (
-            <div
+  const tabs: { id: HubTab; label: string; icon: typeof Server }[] = [
+    { id: 'integrations', label: 'Entegrasyonlar', icon: Server },
+    { id: 'users', label: 'Kullanıcılar', icon: Users },
+    { id: 'settings', label: 'API & Roller', icon: KeyRound },
+  ];
+
+  return (
+    <div className="flex min-h-full flex-col bg-[#f4f6f8]">
+      {/* Sub-header */}
+      <div
+        className="flex h-11 shrink-0 items-center justify-between px-4 text-white"
+        style={{ background: `linear-gradient(90deg, ${NAVY} 0%, #0f2744 100%)` }}
+      >
+        <div className="flex items-center gap-3">
+          <h1 className="text-sm font-semibold tracking-wide">Entegrasyonlar</h1>
+          <span className="hidden text-[11px] text-white/60 sm:inline">
+            Multi-dataset · firm_connections
+          </span>
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-8 w-8 p-0 text-white/80 hover:bg-white/10 hover:text-white"
+          onClick={() => {
+            void loadConnections();
+            void loadUsers();
+            void loadLicense();
+          }}
+          disabled={connLoading}
+          aria-label="Yenile"
+          title="Yenile"
+        >
+          <RefreshCw className={cn('h-4 w-4', connLoading && 'animate-spin')} />
+        </Button>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex shrink-0 gap-1 border-b border-slate-200 bg-white px-3 pt-2">
+        {tabs.map((t) => {
+          const Icon = t.icon;
+          const on = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
               className={cn(
-                'flex flex-wrap items-center gap-2 text-sm px-3 py-2 border',
-                health.ok
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                  : 'border-rose-200 bg-rose-50 text-rose-900',
+                'inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-semibold transition-colors',
+                on
+                  ? 'border-[#1e3a8a] text-[#1e3a8a]'
+                  : 'border-transparent text-slate-500 hover:text-slate-800',
               )}
             >
-              {health.ok ? <CheckCircle2 className="h-4 w-4" /> : <Server className="h-4 w-4" />}
-              <span>{health.detail}</span>
-              {health.ok ? (
-                <Badge variant="outline" className="text-[10px] bg-white">
-                  MSSQL {health.mssql ? 'hazır' : 'boş'}
-                </Badge>
+              <Icon className="h-3.5 w-3.5" />
+              {t.label}
+              {t.id === 'users' && maxUsers != null ? (
+                <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
+                  {activeUserCount}/{maxUsers}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Content */}
+      <div className="flex min-h-0 flex-1 flex-col">
+        {tab === 'integrations' ? (
+          <>
+            <div className="min-h-0 flex-1 overflow-auto p-3 sm:p-4">
+              <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[960px] text-left text-sm">
+                    <thead>
+                      <tr style={{ backgroundColor: TEAL_HEADER }}>
+                        {[
+                          'Entegrasyon adı',
+                          'Açıklama',
+                          'Tip',
+                          'Dil',
+                          'DB tipi',
+                          'Yenileme',
+                          'Son yenileme',
+                          'Sonraki',
+                          'Aktif',
+                        ].map((h) => (
+                          <th
+                            key={h}
+                            className="whitespace-nowrap px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-slate-700"
+                          >
+                            {h}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {connLoading ? (
+                        <tr>
+                          <td colSpan={9} className="px-3 py-10 text-center text-slate-500">
+                            <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin" />
+                            Yükleniyor…
+                          </td>
+                        </tr>
+                      ) : firms.length === 0 ? (
+                        <tr>
+                          <td colSpan={9} className="px-3 py-12 text-center text-slate-400">
+                            Kayıtlı entegrasyon yok. Alt çubuktan Ekle ile MSSQL dataset ekleyin.
+                          </td>
+                        </tr>
+                      ) : (
+                        firms.map((c) => {
+                          const opts = (c.mssql_options || {}) as Record<string, unknown>;
+                          const on = selectedId === c.id;
+                          const st = (c.last_test_status || '').toLowerCase();
+                          const ok = st === 'ok' || st === 'success' || st === 'successful';
+                          return (
+                            <tr
+                              key={c.id}
+                              onClick={() => setSelectedId(c.id)}
+                              onDoubleClick={() => {
+                                setSelectedId(c.id);
+                                setForm(mapFirmToForm(c));
+                                setModalMode('edit');
+                                setModalOpen(true);
+                              }}
+                              className={cn(
+                                'cursor-pointer border-t border-slate-100 transition-colors',
+                                on ? 'bg-[#1e3a8a]/[0.08]' : 'hover:bg-slate-50',
+                              )}
+                            >
+                              <td className="px-3 py-2.5 font-medium text-slate-900">
+                                {c.name || c.tenant_code}
+                              </td>
+                              <td className="px-3 py-2.5 text-slate-600">
+                                {String(opts.description || c.name || c.tenant_code)}
+                              </td>
+                              <td className="px-3 py-2.5 font-medium text-[#334155]">
+                                {String(opts.integration_type || 'TigerWings')}
+                              </td>
+                              <td className="px-3 py-2.5 text-slate-600">
+                                {langLabel(String(opts.language || 'Turkish'))}
+                              </td>
+                              <td className="px-3 py-2.5 text-slate-600">
+                                {String(opts.db_type || 'SqlServer')}
+                              </td>
+                              <td className="px-3 py-2.5">
+                                {ok ? (
+                                  <span className="inline-flex items-center gap-1 text-emerald-700">
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                    Successful
+                                  </span>
+                                ) : c.last_test_status ? (
+                                  <span className="inline-flex items-center gap-1 text-amber-700">
+                                    <XCircle className="h-3.5 w-3.5" />
+                                    {c.last_test_status}
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-400">—</span>
+                                )}
+                              </td>
+                              <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs text-slate-600">
+                                {fmtTs(c.last_test_at)}
+                              </td>
+                              <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs text-slate-600">
+                                {nextReloadHint(c.last_test_at)}
+                              </td>
+                              <td className="px-3 py-2.5">
+                                {c.is_active !== false ? (
+                                  <span className="inline-flex items-center gap-1 text-emerald-700">
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                    Yes
+                                  </span>
+                                ) : (
+                                  <span className="text-slate-400">No</span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom toolbar */}
+            <div
+              className="flex shrink-0 flex-wrap items-center gap-1.5 border-t border-slate-700 px-3 py-2"
+              style={{ background: '#2d3748' }}
+            >
+              {(
+                [
+                  { label: 'Ekle', icon: Plus, onClick: openAdd, primary: true },
+                  { label: 'Düzenle', icon: Pencil, onClick: openEdit },
+                  { label: 'Sil', icon: Trash2, onClick: () => void removeSelected() },
+                  {
+                    label: 'Veriyi Yenile',
+                    icon: RefreshCw,
+                    onClick: () => void reloadSelected(),
+                    busy: testingConn,
+                  },
+                  { label: 'Detay', icon: Eye, onClick: openDetail },
+                ] as const
+              ).map((b) => (
+                <Button
+                  key={b.label}
+                  type="button"
+                  size="sm"
+                  variant={b.primary ? 'default' : 'secondary'}
+                  className={cn(
+                    'h-8 gap-1.5 text-xs',
+                    b.primary
+                      ? 'bg-[#1e3a8a] text-white hover:bg-[#1e3a8a]/90'
+                      : 'bg-slate-600 text-white hover:bg-slate-500',
+                  )}
+                  onClick={b.onClick}
+                  disabled={'busy' in b && b.busy}
+                >
+                  {'busy' in b && b.busy ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <b.icon className="h-3.5 w-3.5" />
+                  )}
+                  {b.label}
+                </Button>
+              ))}
+              <div className="ml-auto hidden text-[11px] text-slate-400 sm:block">
+                {firms.length} entegrasyon
+              </div>
+            </div>
+          </>
+        ) : null}
+
+        {tab === 'users' ? (
+          <div className="flex-1 space-y-4 overflow-auto p-4 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">Kullanıcılar ve yetkiler</h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Lisans:{' '}
+                  {maxUsers != null ? (
+                    <span className="font-mono text-[#1e3a8a]">
+                      {activeUserCount} / {maxUsers} aktif
+                    </span>
+                  ) : (
+                    <span className="text-slate-400">merkezden okunamadı</span>
+                  )}
+                </p>
+              </div>
+              {admin ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={syncing}
+                    onClick={() => void syncLogo(false)}
+                  >
+                    {syncing ? (
+                      <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="mr-1 h-3.5 w-3.5" />
+                    )}
+                    LOGO kullanıcılarını çek
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={syncing}
+                    onClick={() => void syncLogo(true)}
+                  >
+                    Şifreleri {DEFAULT_PWD} yap
+                  </Button>
+                </div>
               ) : null}
             </div>
-          ) : null}
-        </section>
 
-        {/* 2. Connections */}
-        <section className="space-y-4 border border-slate-200 bg-white p-5">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2">
-              <Database className="h-4 w-4 text-slate-700" />
-              <h2 className="text-sm font-semibold text-slate-900">2 · Veri bağlantıları</h2>
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-8 w-8 md:w-auto p-0 md:px-3"
-              onClick={() => void loadConnections()}
-              disabled={connLoading}
-              aria-label="Yenile"
-              title="Yenile"
-            >
-              <RefreshCw className={cn('h-3.5 w-3.5 md:mr-1', connLoading && 'animate-spin')} />
-              <span className="hidden md:inline">Yenile</span>
-            </Button>
+            {!admin ? (
+              <p className="text-sm text-slate-500">Kullanıcı yönetimi yalnızca admin içindir.</p>
+            ) : usersLoading ? (
+              <div className="flex items-center gap-2 text-sm text-slate-500">
+                <Loader2 className="h-4 w-4 animate-spin" /> Yükleniyor…
+              </div>
+            ) : users.length === 0 ? (
+              <p className="text-sm text-slate-400">
+                Kullanıcı yok. LOGO sync ile oluşturun (varsayılan pasif).
+              </p>
+            ) : (
+              <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr style={{ backgroundColor: TEAL_HEADER }}>
+                      {['Kullanıcı', 'LOGO kod', 'Yetki rolü', 'Durum', 'İşlem'].map((h) => (
+                        <th
+                          key={h}
+                          className={cn(
+                            'px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-slate-700',
+                            h === 'İşlem' && 'text-right',
+                          )}
+                        >
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {users.map((u) => (
+                      <tr key={u.id} className="border-t border-slate-100">
+                        <td className="px-3 py-2">
+                          <div className="font-medium text-slate-900">{u.name || u.email}</div>
+                          <div className="text-xs text-slate-500">{u.email}</div>
+                        </td>
+                        <td className="px-3 py-2 font-mono text-xs">{u.logo_usercode || '—'}</td>
+                        <td className="px-3 py-2">
+                          <select
+                            className="h-8 max-w-[160px] border border-slate-200 bg-white px-1.5 text-xs text-slate-800"
+                            value={u.report_role_id || ''}
+                            onChange={(e) => void assignRole(u, e.target.value)}
+                          >
+                            <option value="">— rol yok —</option>
+                            {roles.map((r) => (
+                              <option key={r.id} value={r.id}>
+                                {r.name}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="px-3 py-2">
+                          <div className="flex items-center gap-2">
+                            <Switch
+                              checked={!!u.is_active}
+                              onCheckedChange={() => void toggleActive(u)}
+                            />
+                            <span className="text-xs text-slate-500">
+                              {u.is_active ? (
+                                <span className="inline-flex items-center gap-1 text-emerald-700">
+                                  <UserCheck className="h-3 w-3" /> Aktif
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-amber-700">
+                                  <UserX className="h-3 w-3" /> Pasif
+                                </span>
+                              )}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="space-x-1 px-3 py-2 text-right">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-xs"
+                            onClick={() => void openPerms(u)}
+                          >
+                            <Shield className="mr-1 h-3 w-3" />
+                            Override
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 text-xs"
+                            onClick={() => void resetPwd(u)}
+                          >
+                            Şifre sıfırla
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
+        ) : null}
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <div className="space-y-1">
-              <Label>Ad</Label>
+        {tab === 'settings' ? (
+          <div className="flex-1 space-y-6 overflow-auto p-4 sm:p-6">
+            <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex items-center gap-2">
+                <Server className="h-4 w-4 text-[#1e3a8a]" />
+                <h2 className="text-sm font-semibold text-slate-900">EXFIN API adresi</h2>
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input
+                  className="h-10 font-mono text-sm"
+                  value={apiUrl}
+                  onChange={(e) => setApiUrl(e.target.value)}
+                  placeholder="http://192.168.1.50:8000"
+                />
+                <div className="flex shrink-0 gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={checking}
+                    onClick={() => void probe()}
+                  >
+                    {checking ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Test'}
+                  </Button>
+                  <Button
+                    type="button"
+                    className="bg-[#1e3a8a] hover:bg-[#1e3a8a]/90"
+                    onClick={saveApiUrl}
+                  >
+                    Kaydet
+                  </Button>
+                </div>
+              </div>
+              {health ? (
+                <div
+                  className={cn(
+                    'flex flex-wrap items-center gap-2 border px-3 py-2 text-sm',
+                    health.ok
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                      : 'border-rose-200 bg-rose-50 text-rose-900',
+                  )}
+                >
+                  {health.ok ? (
+                    <CheckCircle2 className="h-4 w-4" />
+                  ) : (
+                    <Server className="h-4 w-4" />
+                  )}
+                  <span>{health.detail}</span>
+                  {health.ok ? (
+                    <Badge variant="outline" className="bg-white text-[10px]">
+                      MSSQL {health.mssql ? 'hazır' : 'boş'}
+                    </Badge>
+                  ) : null}
+                </div>
+              ) : null}
+            </section>
+
+            <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <KeyRound className="h-4 w-4 text-[#1e3a8a]" />
+                  <h2 className="text-sm font-semibold text-slate-900">Yetki rolleri</h2>
+                </div>
+                {admin ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setRoleForm({ code: '', name: '', description: '', all_reports: false });
+                      setRoleCats([]);
+                      setRoleReports([]);
+                      setNewRoleOpen(true);
+                    }}
+                  >
+                    <Plus className="mr-1 h-3.5 w-3.5" />
+                    Yeni rol
+                  </Button>
+                ) : null}
+              </div>
+              {!admin ? (
+                <p className="text-sm text-slate-500">Rol yönetimi yalnızca admin içindir.</p>
+              ) : rolesLoading ? (
+                <div className="flex items-center gap-2 text-sm text-slate-500">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Yükleniyor…
+                </div>
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {roles.map((r) => (
+                    <div
+                      key={r.id}
+                      className="flex items-start justify-between gap-2 border border-slate-100 px-3 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-medium text-slate-900">{r.name}</span>
+                          <Badge variant="outline" className="font-mono text-[10px]">
+                            {r.code}
+                          </Badge>
+                          {r.is_system ? (
+                            <Badge variant="outline" className="text-[10px]">
+                              sistem
+                            </Badge>
+                          ) : null}
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-slate-500">
+                          {r.description ||
+                            (r.all_reports
+                              ? 'Tüm raporlara erişim'
+                              : `${(r.allowed_categories || []).length} kategori`)}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 gap-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 text-xs"
+                          onClick={() => openRoleEdit(r)}
+                        >
+                          Düzenle
+                        </Button>
+                        {!r.is_system ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 text-rose-600"
+                            onClick={() => void removeRole(r)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <div className="flex justify-end">
+              <Button type="button" variant="outline" onClick={() => navigate('/dashboards')}>
+                Dashboard’a dön
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {/* Integration modal */}
+      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
+        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-[#1e3a8a]">
+              <Info className="h-4 w-4" />
+              {modalMode === 'add'
+                ? 'Entegrasyon bilgisi'
+                : modalMode === 'edit'
+                  ? 'Entegrasyonu düzenle'
+                  : 'Entegrasyon detayı'}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1 sm:col-span-2">
+              <Label>Entegrasyon adı</Label>
               <Input
+                disabled={readOnlyModal}
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
               />
             </div>
-            <div className="space-y-1">
-              <Label>Host</Label>
+            <div className="space-y-1 sm:col-span-2">
+              <Label>Açıklama</Label>
               <Input
+                disabled={readOnlyModal}
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Dataset kodu</Label>
+              <Input
+                className="font-mono"
+                disabled={readOnlyModal || modalMode === 'edit'}
+                value={form.tenant_code}
+                placeholder={form.name || 'LOGO'}
+                onChange={(e) => setForm({ ...form, tenant_code: e.target.value })}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Tip</Label>
+              <select
+                disabled={readOnlyModal}
+                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
+                value={form.integration_type}
+                onChange={(e) => setForm({ ...form, integration_type: e.target.value })}
+              >
+                <option value="TigerWings">Tiger / Tiger Wings</option>
+                <option value="GO">GO</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div className="space-y-1">
+              <Label>Dil</Label>
+              <select
+                disabled={readOnlyModal}
+                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
+                value={form.language}
+                onChange={(e) => setForm({ ...form, language: e.target.value })}
+              >
+                <option value="Turkish">Turkish</option>
+                <option value="English">English</option>
+                <option value="Arabic">Arabic</option>
+              </select>
+            </div>
+            <div className="space-y-1">
+              <Label>DB tipi</Label>
+              <select
+                disabled={readOnlyModal}
+                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
+                value={form.db_type}
+                onChange={(e) => setForm({ ...form, db_type: e.target.value })}
+              >
+                <option value="SqlServer">SQL Server</option>
+              </select>
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <Label>Server adresi</Label>
+              <Input
+                disabled={readOnlyModal}
                 value={form.host}
+                placeholder="192.168.1.10"
                 onChange={(e) => setForm({ ...form, host: e.target.value })}
               />
             </div>
@@ -503,21 +1232,24 @@ export function ConnectionsHub() {
               <Label>Port</Label>
               <Input
                 type="number"
+                disabled={readOnlyModal}
                 value={form.port}
                 onChange={(e) => setForm({ ...form, port: Number(e.target.value) || 1433 })}
               />
             </div>
             <div className="space-y-1">
-              <Label>Veritabanı</Label>
+              <Label>Ana veritabanı</Label>
               <Input
+                disabled={readOnlyModal}
                 value={form.database}
+                placeholder="LOGO"
                 onChange={(e) => setForm({ ...form, database: e.target.value })}
-                placeholder="LOGODB_001_01"
               />
             </div>
             <div className="space-y-1">
               <Label>Kullanıcı</Label>
               <Input
+                disabled={readOnlyModal}
                 value={form.username}
                 onChange={(e) => setForm({ ...form, username: e.target.value })}
               />
@@ -526,291 +1258,58 @@ export function ConnectionsHub() {
               <Label>Şifre</Label>
               <Input
                 type="password"
+                disabled={readOnlyModal}
                 value={form.password}
+                placeholder={modalMode === 'edit' ? '(değiştirmek için yazın)' : ''}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
               />
             </div>
           </div>
-          <Button type="button" onClick={() => void saveConnection()} disabled={savingConn}>
-            {savingConn ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Plus className="h-4 w-4 mr-2" />}
-            Test et ve kaydet
-          </Button>
-
-          <div className="border-t border-slate-100 pt-3 space-y-2">
-            {connections.length === 0 ? (
-              <p className="text-sm text-slate-400">Kayıtlı bağlantı yok</p>
-            ) : (
-              connections.map((c) => (
-                <div
-                  key={c.name}
-                  className="flex items-center justify-between gap-2 border border-slate-100 px-3 py-2 text-sm"
-                >
-                  <div className="min-w-0">
-                    <div className="font-medium text-slate-900 truncate">{c.name}</div>
-                    <div className="text-xs text-slate-500 truncate">
-                      {c.type} · {c.host}:{c.port} / {c.database}
-                    </div>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="text-rose-600"
-                    onClick={() => void removeConnection(c.name)}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </div>
-              ))
-            )}
-          </div>
-        </section>
-
-        {/* 3. Roles */}
-        <section className="space-y-4 border border-slate-200 bg-white p-5">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2">
-              <KeyRound className="h-4 w-4 text-slate-700" />
-              <h2 className="text-sm font-semibold text-slate-900">3 · Yetki rolleri</h2>
-            </div>
-            {admin ? (
+          <DialogFooter className="gap-2 sm:gap-2">
+            {!readOnlyModal ? (
               <Button
                 type="button"
-                size="sm"
                 variant="outline"
-                onClick={() => {
-                  setRoleForm({ code: '', name: '', description: '', all_reports: false });
-                  setRoleCats([]);
-                  setRoleReports([]);
-                  setNewRoleOpen(true);
-                }}
+                disabled={testingConn || savingConn}
+                onClick={() => void runTest()}
               >
-                <Plus className="h-3.5 w-3.5 mr-1" />
-                Yeni rol
+                {testingConn ? (
+                  <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                ) : null}
+                Test Connection
               </Button>
             ) : null}
-          </div>
-          <p className="text-xs text-slate-500">
-            Roller kategori/rapor paketidir. Kullanıcıya rol atanır; isteğe bağlı kullanıcı
-            override’ı birleşir. Sistem: izleyici, analist, yönetici, tam erişim.
-          </p>
-          {!admin ? (
-            <p className="text-sm text-slate-500">Rol yönetimi yalnızca admin içindir.</p>
-          ) : rolesLoading ? (
-            <div className="flex items-center gap-2 text-sm text-slate-500">
-              <Loader2 className="h-4 w-4 animate-spin" /> Yükleniyor…
-            </div>
-          ) : (
-            <div className="grid gap-2 sm:grid-cols-2">
-              {roles.map((r) => (
-                <div
-                  key={r.id}
-                  className="border border-slate-100 px-3 py-2.5 flex items-start justify-between gap-2"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-medium text-slate-900 text-sm">{r.name}</span>
-                      <Badge variant="outline" className="text-[10px] font-mono">
-                        {r.code}
-                      </Badge>
-                      {r.is_system ? (
-                        <Badge variant="outline" className="text-[10px]">
-                          sistem
-                        </Badge>
-                      ) : null}
-                      {r.all_reports ? (
-                        <Badge className="text-[10px] bg-slate-800">tüm raporlar</Badge>
-                      ) : null}
-                    </div>
-                    <p className="text-xs text-slate-500 mt-0.5 truncate">
-                      {r.description ||
-                        (r.all_reports
-                          ? 'Tüm raporlara erişim'
-                          : `${(r.allowed_categories || []).length} kategori · ${(r.allowed_report_ids || []).length} rapor`)}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 gap-1">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="h-7 text-xs"
-                      onClick={() => openRoleEdit(r)}
-                    >
-                      Düzenle
-                    </Button>
-                    {!r.is_system ? (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-7 text-rose-600"
-                        onClick={() => void removeRole(r)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* 4. Users */}
-        <section className="space-y-4 border border-slate-200 bg-white p-5">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-slate-700" />
-              <h2 className="text-sm font-semibold text-slate-900">4 · Kullanıcılar ve yetkiler</h2>
-            </div>
-            {admin ? (
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={syncing}
-                  onClick={() => void syncLogo(false)}
-                >
-                  {syncing ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />
-                  ) : (
-                    <RefreshCw className="h-3.5 w-3.5 mr-1" />
-                  )}
-                  LOGO kullanıcılarını çek
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={syncing}
-                  onClick={() => void syncLogo(true)}
-                  title="Tüm sync edilenlerin BI şifresini 142536 yap"
-                >
-                  Şifreleri {DEFAULT_PWD} yap
-                </Button>
-              </div>
+            <Button type="button" variant="ghost" onClick={() => setModalOpen(false)}>
+              {readOnlyModal ? 'Kapat' : 'Cancel'}
+            </Button>
+            {!readOnlyModal ? (
+              <Button
+                type="button"
+                className="bg-[#1e3a8a] hover:bg-[#1e3a8a]/90"
+                disabled={savingConn}
+                onClick={() => void saveConnection()}
+              >
+                {savingConn ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
+                Save
+              </Button>
             ) : null}
-          </div>
-
-          {!admin ? (
-            <p className="text-sm text-slate-500">Kullanıcı yönetimi yalnızca admin içindir.</p>
-          ) : usersLoading ? (
-            <div className="flex items-center gap-2 text-sm text-slate-500">
-              <Loader2 className="h-4 w-4 animate-spin" /> Yükleniyor…
-            </div>
-          ) : users.length === 0 ? (
-            <p className="text-sm text-slate-400">
-              Kullanıcı yok. LOGO sync veya manuel ekleme ile oluşturun (varsayılan pasif).
-            </p>
-          ) : (
-            <div className="overflow-x-auto border border-slate-100">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
-                  <tr>
-                    <th className="px-3 py-2 font-medium">Kullanıcı</th>
-                    <th className="px-3 py-2 font-medium">LOGO kod</th>
-                    <th className="px-3 py-2 font-medium">Yetki rolü</th>
-                    <th className="px-3 py-2 font-medium">Durum</th>
-                    <th className="px-3 py-2 font-medium text-right">İşlem</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {users.map((u) => (
-                    <tr key={u.id} className="border-t border-slate-100">
-                      <td className="px-3 py-2">
-                        <div className="font-medium text-slate-900">{u.name || u.email}</div>
-                        <div className="text-xs text-slate-500">{u.email}</div>
-                      </td>
-                      <td className="px-3 py-2 font-mono text-xs">{u.logo_usercode || '—'}</td>
-                      <td className="px-3 py-2">
-                        <select
-                          className="h-8 max-w-[160px] border border-slate-200 bg-white px-1.5 text-xs text-slate-800"
-                          value={u.report_role_id || ''}
-                          onChange={(e) => void assignRole(u, e.target.value)}
-                        >
-                          <option value="">— rol yok —</option>
-                          {roles.map((r) => (
-                            <option key={r.id} value={r.id}>
-                              {r.name}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="px-3 py-2">
-                        <div className="flex items-center gap-2">
-                          <Switch
-                            checked={!!u.is_active}
-                            onCheckedChange={() => void toggleActive(u)}
-                          />
-                          <span className="text-xs text-slate-500">
-                            {u.is_active ? (
-                              <span className="inline-flex items-center gap-1 text-emerald-700">
-                                <UserCheck className="h-3 w-3" /> Aktif
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 text-amber-700">
-                                <UserX className="h-3 w-3" /> Pasif
-                              </span>
-                            )}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-3 py-2 text-right space-x-1">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-7 text-xs"
-                          onClick={() => void openPerms(u)}
-                          title="Kullanıcıya özel override"
-                        >
-                          <Shield className="h-3 w-3 mr-1" />
-                          Override
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 text-xs"
-                          onClick={() => void resetPwd(u)}
-                        >
-                          Şifre sıfırla
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <p className="text-[11px] text-slate-400">
-            Giriş kimliği e-posta (LOGO kod → kod@logo.local). Pasif kullanıcılar giriş yapamaz.
-          </p>
-        </section>
-
-        <div className="flex justify-end">
-          <Button type="button" variant="outline" onClick={() => navigate('/dashboards')}>
-            Dashboard’a dön
-          </Button>
-        </div>
-      </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!permUser} onOpenChange={(o) => !o && setPermUser(null)}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               Rapor yetkisi · {permUser?.name || permUser?.email}
             </DialogTitle>
           </DialogHeader>
           <p className="text-xs text-slate-500">
-            Bu ekran kullanıcıya özel override’dır; rol izinleriyle birleşir (union). Önce yetki
-            rolü atayın; ek rapor gerekirse buradan seçin.
+            Kullanıcıya özel override; rol izinleriyle birleşir.
           </p>
           <div className="space-y-3">
             <div>
-              <div className="text-[11px] font-semibold uppercase text-slate-500 mb-1.5">
+              <div className="mb-1.5 text-[11px] font-semibold uppercase text-slate-500">
                 Kategoriler
               </div>
               <div className="flex flex-wrap gap-2">
@@ -826,10 +1325,10 @@ export function ConnectionsHub() {
                         )
                       }
                       className={cn(
-                        'px-2 py-1 text-xs border',
+                        'border px-2 py-1 text-xs',
                         on
-                          ? 'bg-slate-800 text-white border-slate-800'
-                          : 'bg-white text-slate-700 border-slate-200',
+                          ? 'border-[#1e3a8a] bg-[#1e3a8a] text-white'
+                          : 'border-slate-200 bg-white text-slate-700',
                       )}
                     >
                       {cat}
@@ -839,16 +1338,16 @@ export function ConnectionsHub() {
               </div>
             </div>
             <div>
-              <div className="text-[11px] font-semibold uppercase text-slate-500 mb-1.5">
+              <div className="mb-1.5 text-[11px] font-semibold uppercase text-slate-500">
                 Raporlar (override)
               </div>
-              <div className="max-h-48 overflow-y-auto border border-slate-100 divide-y">
+              <div className="max-h-48 divide-y overflow-y-auto border border-slate-100">
                 {(permCats.length ? reportsInCats : reportCatalog).slice(0, 200).map((r) => {
                   const on = permReports.includes(r.id);
                   return (
                     <label
                       key={r.id}
-                      className="flex items-center gap-2 px-2 py-1.5 text-xs cursor-pointer hover:bg-slate-50"
+                      className="flex cursor-pointer items-center gap-2 px-2 py-1.5 text-xs hover:bg-slate-50"
                     >
                       <input
                         type="checkbox"
@@ -859,8 +1358,8 @@ export function ConnectionsHub() {
                           )
                         }
                       />
-                      <span className="truncate flex-1">{r.name}</span>
-                      <span className="text-slate-400 shrink-0">{r.category}</span>
+                      <span className="flex-1 truncate">{r.name}</span>
+                      <span className="shrink-0 text-slate-400">{r.category}</span>
                     </label>
                   );
                 })}
@@ -871,7 +1370,12 @@ export function ConnectionsHub() {
             <Button type="button" variant="ghost" onClick={() => setPermUser(null)}>
               İptal
             </Button>
-            <Button type="button" disabled={permSaving} onClick={() => void savePerms()}>
+            <Button
+              type="button"
+              className="bg-[#1e3a8a] hover:bg-[#1e3a8a]/90"
+              disabled={permSaving}
+              onClick={() => void savePerms()}
+            >
               {permSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Kaydet'}
             </Button>
           </DialogFooter>
@@ -879,7 +1383,7 @@ export function ConnectionsHub() {
       </Dialog>
 
       <Dialog open={!!editRole} onOpenChange={(o) => !o && setEditRole(null)}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Rol düzenle · {editRole?.name}</DialogTitle>
           </DialogHeader>
@@ -910,65 +1414,35 @@ export function ConnectionsHub() {
                 Tüm raporlara erişim
               </label>
               {!editRole.all_reports ? (
-                <>
-                  <div>
-                    <div className="text-[11px] font-semibold uppercase text-slate-500 mb-1.5">
-                      Kategoriler
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      {categories.map((cat) => {
-                        const on = roleCats.includes(cat);
-                        return (
-                          <button
-                            key={cat}
-                            type="button"
-                            onClick={() =>
-                              setRoleCats((prev) =>
-                                on ? prev.filter((c) => c !== cat) : [...prev, cat],
-                              )
-                            }
-                            className={cn(
-                              'px-2 py-1 text-xs border',
-                              on
-                                ? 'bg-slate-800 text-white border-slate-800'
-                                : 'bg-white text-slate-700 border-slate-200',
-                            )}
-                          >
-                            {cat}
-                          </button>
-                        );
-                      })}
-                    </div>
+                <div>
+                  <div className="mb-1.5 text-[11px] font-semibold uppercase text-slate-500">
+                    Kategoriler
                   </div>
-                  <div>
-                    <div className="text-[11px] font-semibold uppercase text-slate-500 mb-1.5">
-                      Tekil raporlar
-                    </div>
-                    <div className="max-h-40 overflow-y-auto border border-slate-100 divide-y">
-                      {reportCatalog.slice(0, 200).map((r) => {
-                        const on = roleReports.includes(r.id);
-                        return (
-                          <label
-                            key={r.id}
-                            className="flex items-center gap-2 px-2 py-1.5 text-xs cursor-pointer hover:bg-slate-50"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={on}
-                              onChange={() =>
-                                setRoleReports((prev) =>
-                                  on ? prev.filter((x) => x !== r.id) : [...prev, r.id],
-                                )
-                              }
-                            />
-                            <span className="truncate flex-1">{r.name}</span>
-                            <span className="text-slate-400 shrink-0">{r.category}</span>
-                          </label>
-                        );
-                      })}
-                    </div>
+                  <div className="flex flex-wrap gap-2">
+                    {categories.map((cat) => {
+                      const on = roleCats.includes(cat);
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() =>
+                            setRoleCats((prev) =>
+                              on ? prev.filter((c) => c !== cat) : [...prev, cat],
+                            )
+                          }
+                          className={cn(
+                            'border px-2 py-1 text-xs',
+                            on
+                              ? 'border-[#1e3a8a] bg-[#1e3a8a] text-white'
+                              : 'border-slate-200 bg-white text-slate-700',
+                          )}
+                        >
+                          {cat}
+                        </button>
+                      );
+                    })}
                   </div>
-                </>
+                </div>
               ) : null}
             </div>
           ) : null}
@@ -976,7 +1450,12 @@ export function ConnectionsHub() {
             <Button type="button" variant="ghost" onClick={() => setEditRole(null)}>
               İptal
             </Button>
-            <Button type="button" disabled={roleSaving} onClick={() => void saveRoleEdit()}>
+            <Button
+              type="button"
+              className="bg-[#1e3a8a] hover:bg-[#1e3a8a]/90"
+              disabled={roleSaving}
+              onClick={() => void saveRoleEdit()}
+            >
               {roleSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Kaydet'}
             </Button>
           </DialogFooter>
@@ -984,7 +1463,7 @@ export function ConnectionsHub() {
       </Dialog>
 
       <Dialog open={newRoleOpen} onOpenChange={setNewRoleOpen}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Yeni yetki rolü</DialogTitle>
           </DialogHeader>
@@ -1023,43 +1502,17 @@ export function ConnectionsHub() {
               />
               Tüm raporlara erişim
             </label>
-            {!roleForm.all_reports ? (
-              <div>
-                <div className="text-[11px] font-semibold uppercase text-slate-500 mb-1.5">
-                  Kategoriler
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {categories.map((cat) => {
-                    const on = roleCats.includes(cat);
-                    return (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() =>
-                          setRoleCats((prev) =>
-                            on ? prev.filter((c) => c !== cat) : [...prev, cat],
-                          )
-                        }
-                        className={cn(
-                          'px-2 py-1 text-xs border',
-                          on
-                            ? 'bg-slate-800 text-white border-slate-800'
-                            : 'bg-white text-slate-700 border-slate-200',
-                        )}
-                      >
-                        {cat}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : null}
           </div>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => setNewRoleOpen(false)}>
               İptal
             </Button>
-            <Button type="button" disabled={roleSaving} onClick={() => void createRole()}>
+            <Button
+              type="button"
+              className="bg-[#1e3a8a] hover:bg-[#1e3a8a]/90"
+              disabled={roleSaving}
+              onClick={() => void createRole()}
+            >
               {roleSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Oluştur'}
             </Button>
           </DialogFooter>
