@@ -79,7 +79,14 @@ foreach ($f in @("run.py", "requirements.txt", "requirements-windows.txt", ".env
     if (Test-Path $src) { Copy-Item $src (Join-Path $Stage $f) -Force }
 }
 
-# 4) Service scripts
+# 4) Branding icon (Desktop / Start Menu shortcuts + ARP DisplayIcon)
+$iconSrc = Join-Path $InstallerRoot "icon.ico"
+if (-not (Test-Path -LiteralPath $iconSrc)) {
+    Write-Error "icon.ico missing: $iconSrc"
+}
+Copy-Item $iconSrc (Join-Path $Stage "icon.ico") -Force
+
+# 5) Service scripts
 Copy-Item (Join-Path $InstallerRoot "install-service.ps1") $Stage -Force
 Copy-Item (Join-Path $InstallerRoot "uninstall-service.ps1") $Stage -Force
 
@@ -98,7 +105,7 @@ $echoOff = '@' + 'echo off'
     'pause'
 ), [System.Text.Encoding]::ASCII)
 
-# 5) Bundle nssm.exe (win64) for Windows Service without PATH dependency
+# 6) Bundle nssm.exe (win64) for Windows Service without PATH dependency
 function Find-NssmExe {
     $candidates = @()
     if ($env:NSSM_EXE) { $candidates += $env:NSSM_EXE }

@@ -10,12 +10,18 @@
     <RootNamespace>ExfinApi.Setup</RootNamespace>
     <Product>EXFIN Insight API Setup</Product>
     <Company>EXFIN</Company>
-    <Version>1.0.9</Version>
-    <ApplicationIcon />
+    <Version>1.0.10</Version>
+    <ApplicationIcon>..\icon.ico</ApplicationIcon>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Header PictureBox + Form.Icon fallback (ApplicationIcon already embeds into EXE) -->
+    <EmbeddedResource Include="..\resources\exfin-insight-256.png" LogicalName="ExfinApi.Setup.exfin-insight-256.png" />
+    <EmbeddedResource Include="..\icon.ico" LogicalName="ExfinApi.Setup.icon.ico" />
+  </ItemGroup>
 </Project>

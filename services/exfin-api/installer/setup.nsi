@@ -213,16 +213,18 @@ Section "EXFIN Insight API" SecMain
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayVersion" "${PRODUCT_VERSION}"
   WriteRegStr HKLM "${UNINSTKEY}" "Publisher" "${PRODUCT_PUBLISHER}"
   WriteRegStr HKLM "${UNINSTKEY}" "InstallLocation" "$INSTDIR"
-  WriteRegStr HKLM "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\ExfinApi.Setup.exe"
+  ; Prefer dedicated icon.ico (also baked into ExfinApi.Setup.exe via ApplicationIcon)
+  WriteRegStr HKLM "${UNINSTKEY}" "DisplayIcon" "$INSTDIR\icon.ico"
   WriteRegStr HKLM "${UNINSTKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegDWORD HKLM "${UNINSTKEY}" "NoModify" 1
   WriteRegDWORD HKLM "${UNINSTKEY}" "NoRepair" 1
 
   CreateDirectory "$SMPROGRAMS\EXFIN Insight"
-  CreateShortCut "$SMPROGRAMS\EXFIN Insight\API Setup.lnk" "$INSTDIR\ExfinApi.Setup.exe"
-  CreateShortCut "$SMPROGRAMS\EXFIN Insight\Install Service.lnk" "$INSTDIR\install-service.cmd"
-  CreateShortCut "$SMPROGRAMS\EXFIN Insight\Uninstall.lnk" "$INSTDIR\Uninstall.exe"
-  CreateShortCut "$DESKTOP\EXFIN API Setup.lnk" "$INSTDIR\ExfinApi.Setup.exe"
+  ; CreateShortCut link target [params [icon [index]]] — explicit icon so Desktop is never blank
+  CreateShortCut "$SMPROGRAMS\EXFIN Insight\API Setup.lnk" "$INSTDIR\ExfinApi.Setup.exe" "" "$INSTDIR\icon.ico" 0
+  CreateShortCut "$SMPROGRAMS\EXFIN Insight\Install Service.lnk" "$INSTDIR\install-service.cmd" "" "$INSTDIR\icon.ico" 0
+  CreateShortCut "$SMPROGRAMS\EXFIN Insight\Uninstall.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\icon.ico" 0
+  CreateShortCut "$DESKTOP\EXFIN API Setup.lnk" "$INSTDIR\ExfinApi.Setup.exe" "" "$INSTDIR\icon.ico" 0
 
   ; Launch WinForms setup wizard after files are on disk
   DetailPrint "Launching configuration wizard..."

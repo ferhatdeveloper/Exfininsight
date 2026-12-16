@@ -29,6 +29,9 @@ public static class UiTheme
         form.BackColor = Background;
         form.ForeColor = Text;
         form.Font = new Font("Segoe UI", 9.25F, FontStyle.Regular, GraphicsUnit.Point);
+        var icon = BrandAssets.AppIcon;
+        if (icon is not null)
+            form.Icon = icon;
     }
 
     public static void StylePrimaryButton(Button button)
@@ -155,13 +158,16 @@ public static class UiTheme
         return hint;
     }
 
-    /// <summary>Üst başlık şeridi: navy bar + başlık + alt satır. subtitleLabel ile dinamik güncelleme.</summary>
+    /// <summary>Üst başlık şeridi: logo + navy bar + başlık + alt satır. subtitleLabel ile dinamik güncelleme.</summary>
     public static Panel CreateHeader(string title, string subtitle, int widthHint = 700, Label? subtitleLabel = null)
     {
+        const int logoSize = 40;
+        const int textLeft = 24 + logoSize + 12; // 76
+
         var header = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 88,
+            Height = 92,
             BackColor = Surface,
             Padding = new Padding(0),
         };
@@ -173,13 +179,27 @@ public static class UiTheme
             BackColor = HeaderBar,
         };
 
+        var logo = BrandAssets.LogoImage;
+        if (logo is not null)
+        {
+            var pic = new PictureBox
+            {
+                Image = logo,
+                SizeMode = PictureBoxSizeMode.Zoom,
+                Size = new Size(logoSize, logoSize),
+                Location = new Point(24, 22),
+                BackColor = Color.Transparent,
+            };
+            header.Controls.Add(pic);
+        }
+
         var brand = new Label
         {
             Text = "EXFIN Insight",
             Font = new Font("Segoe UI Semibold", 8.5F, FontStyle.Bold),
             ForeColor = Accent,
             AutoSize = true,
-            Location = new Point(24, 14),
+            Location = new Point(textLeft, 14),
             BackColor = Color.Transparent,
         };
 
@@ -189,7 +209,7 @@ public static class UiTheme
             Font = new Font("Segoe UI Semibold", 14F, FontStyle.Bold),
             ForeColor = Text,
             AutoSize = true,
-            Location = new Point(24, 32),
+            Location = new Point(textLeft, 32),
             BackColor = Color.Transparent,
         };
 
@@ -198,8 +218,8 @@ public static class UiTheme
         sub.Font = new Font("Segoe UI", 8.75F);
         sub.ForeColor = Muted;
         sub.AutoSize = false;
-        sub.Size = new Size(Math.Max(480, widthHint - 48), 28);
-        sub.Location = new Point(24, 58);
+        sub.Size = new Size(Math.Max(400, widthHint - textLeft - 24), 28);
+        sub.Location = new Point(textLeft, 58);
         sub.BackColor = Color.Transparent;
 
         header.Controls.Add(sub);
