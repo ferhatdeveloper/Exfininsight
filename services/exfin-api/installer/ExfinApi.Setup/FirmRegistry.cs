@@ -16,6 +16,12 @@ public sealed class FirmProfile
     public string Period { get; set; } = "01";
     public bool SetupCompleted { get; set; }
     public DateTimeOffset? SetupAt { get; set; }
+    /// <summary>Firma adı/kodu kilitli (yerel + merkez firm_locked).</summary>
+    public bool FirmLocked { get; set; }
+    public bool MerkezSynced { get; set; }
+    public string? LicenseExpiry { get; set; }
+    public int? MaxUsers { get; set; }
+    public string? ExfinApiUrl { get; set; }
 }
 
 public sealed class UserSession
@@ -86,15 +92,15 @@ public static class FirmRegistry
 
     public static string SuggestCodeFromName(string? name)
     {
-        var raw = (name ?? "").Trim().ToUpperInvariant();
+        // RetailEX + web login Server Code: küçük harf (örn. marjan)
+        var raw = (name ?? "").Trim().ToLowerInvariant();
         if (string.IsNullOrEmpty(raw))
-            return "FIRMA";
+            return "firma";
 
-        // Harf/rakam; boşluk ve noktalama → alt çizgi
         var sb = new StringBuilder();
         foreach (var ch in raw)
         {
-            if (ch is >= 'A' and <= 'Z' or >= '0' and <= '9')
+            if (ch is >= 'a' and <= 'z' or >= '0' and <= '9')
                 sb.Append(ch);
             else if (ch is ' ' or '-' or '_' or '.')
             {
@@ -105,7 +111,7 @@ public static class FirmRegistry
 
         var code = Regex.Replace(sb.ToString(), "_+", "_").Trim('_');
         if (code.Length < 2)
-            code = "FIRMA";
+            code = "firma";
         if (code.Length > 24)
             code = code[..24].TrimEnd('_');
         return code;
@@ -113,8 +119,25 @@ public static class FirmRegistry
 
     public static string NormalizeFirmCode(string? code)
     {
-        var s = Regex.Replace((code ?? "").Trim().ToUpperInvariant(), @"[^A-Z0-9_-]", "");
+        var s = Regex.Replace((code ?? "").Trim().ToLowerInvariant(), @"[^a-z0-9_.-]", "");
         return s.Length >= 2 ? s : "";
+    }
+
+    public static void LockFirmIdentity(FirmProfile profile, MerkezRegisterResult? merkez = null)
+    {
+        profile.FirmIdentityLocked = true;
+        if (merkez is { Ok: true })
+        {
+            profile.MerkezRegistered = true;
+            if (!string.IsNullOrWhiteSpace(merkez.Code))
+                profile.FirmCode = NormalizeFirmCode(merkez.Code);
+            if (!string.IsNullOrWhiteSpace(merkez.DisplayName))
+                profile.FirmName = merkez.DisplayName.Trim();
+            profile.MaxUsers = merkez.MaxUsers;
+            profile.LicenseExpiry = merkez.LicenseExpiry;
+            profile.ExfinApiUrl = merkez.ExfinApiUrl;
+        }
+        SaveProfile(profile);
     }
 
     /// <summary>

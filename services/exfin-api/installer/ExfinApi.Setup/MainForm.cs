@@ -18,6 +18,9 @@ public sealed class MainForm : Form
     private readonly TextBox _firmCode = new();
     private readonly TextBox _logoUser = new();
     private readonly TextBox _logoPass = new();
+    private readonly TextBox _licenseExpiry = new();
+    private readonly TextBox _maxUsers = new();
+    private readonly Label _firmLockHint = new();
     private readonly TextBox _mssqlHost = new();
     private readonly TextBox _mssqlPort = new();
     private readonly TextBox _mssqlDb = new();
@@ -46,6 +49,7 @@ public sealed class MainForm : Form
     private readonly TextBox _dokployWebhook = new();
     private readonly Label _status = new();
     private readonly bool _forceSetup;
+    private bool _firmIdentityLocked;
 
     public MainForm(bool forceSetup = false)
     {
@@ -148,12 +152,78 @@ public sealed class MainForm : Form
             _firmCode.Tag = "manual";
             if (!string.IsNullOrWhiteSpace(profile.FirmNo)) _firm.Text = profile.FirmNo;
             if (!string.IsNullOrWhiteSpace(profile.Period)) _period.Text = profile.Period;
+            if (!string.IsNullOrWhiteSpace(profile.LicenseExpiry))
+                _licenseExpiry.Text = profile.LicenseExpiry;
+            if (profile.MaxUsers is > 0)
+                _maxUsers.Text = profile.MaxUsers.Value.ToString();
+
+            if (profile.FirmLocked || profile.SetupCompleted || FirmRegistry.IsSetupCompleted())
+                ApplyFirmIdentityLock(fromMerkez: profile.MerkezSynced);
         }
 
         // Logo kullanici/sifre UI'da bos kalsin — kullanici kendisi yazar.
         // Kaydet/Upsert sirasinda bos alanlar varsayilan auth ile doldurulur (.env + connection).
         _logoUser.Text = "";
         _logoPass.Text = "";
+        _logoUser.PlaceholderText = $"bos = {DefaultLoginCredentials.LogoUsername}";
+        _logoPass.PlaceholderText = "bos = varsayilan auth";
+
+        // Merkezden lisans / kilit
+        var code = FirmRegistry.NormalizeFirmCode(_firmCode.Text);
+        if (code.Length >= 2)
+            LoadMerkezLicense(code);
+    }
+
+    private void LoadMerkezLicense(string firmCode)
+    {
+        try
+        {
+            var rpc = MerkezTenantClient.TryFetchLicense(MerkezTenantClient.DefaultRestBase, firmCode);
+            if (rpc is { Ok: true })
+            {
+                if (!string.IsNullOrWhiteSpace(rpc.DisplayName) && string.IsNullOrWhiteSpace(_firmName.Text))
+                    _firmName.Text = rpc.DisplayName;
+                if (rpc.LicenseExpiry is not null)
+                    _licenseExpiry.Text = rpc.LicenseExpiry.Value.ToString("yyyy-MM-dd");
+                if (rpc.MaxUsers is > 0)
+                    _maxUsers.Text = rpc.MaxUsers.Value.ToString();
+                if (FirmRegistry.IsSetupCompleted())
+                    ApplyFirmIdentityLock(fromMerkez: true);
+                return;
+            }
+
+            var row = MerkezClient.GetTenantAsync(firmCode).GetAwaiter().GetResult();
+            if (row is null) return;
+            if (!string.IsNullOrWhiteSpace(row.DisplayName) && string.IsNullOrWhiteSpace(_firmName.Text))
+                _firmName.Text = row.DisplayName;
+            if (!string.IsNullOrWhiteSpace(row.LicenseExpiry))
+                _licenseExpiry.Text = row.LicenseExpiry.Length >= 10
+                    ? row.LicenseExpiry[..10]
+                    : row.LicenseExpiry;
+            if (row.MaxUsers is > 0)
+                _maxUsers.Text = row.MaxUsers.Value.ToString();
+            if (row.FirmLocked == true || FirmRegistry.IsSetupCompleted())
+                ApplyFirmIdentityLock(fromMerkez: true);
+        }
+        catch
+        {
+            // sessiz — yerel profil yeterli
+        }
+    }
+
+    private void ApplyFirmIdentityLock(bool fromMerkez)
+    {
+        _firmIdentityLocked = true;
+        _firmName.ReadOnly = true;
+        _firmCode.ReadOnly = true;
+        _firmName.BackColor = UiTheme.Background;
+        _firmCode.BackColor = UiTheme.Background;
+        _licenseExpiry.ReadOnly = true;
+        _maxUsers.ReadOnly = true;
+        _firmLockHint.Text = fromMerkez
+            ? "Firma adi/kodu kilitli (merkez). Lisans ve kullanici sayisi merkezden okunur."
+            : "Firma adi/kodu kilitli (yerel kayit). Ikinci kurulumda degistirilemez.";
+        _firmLockHint.ForeColor = UiTheme.Accent;
     }
 
     private static string? TryReadEnvValue(string key)
@@ -185,20 +255,33 @@ public sealed class MainForm : Form
 
         var group = UiTheme.CreateGroup("Firma kimligi");
         group.Location = new Point(8, 8);
-        group.Size = new Size(700, 280);
+        group.Size = new Size(700, 360);
 
         var y = 28;
         y = AddField(group, "Firma adi", _firmName, y, labelWidth: 120, fieldWidth: 520);
         y = AddField(group, "Firma kodu", _firmCode, y, labelWidth: 120, fieldWidth: 520);
         y = AddField(group, "Logo kullanici", _logoUser, y, labelWidth: 120, fieldWidth: 520);
         y = AddField(group, "Logo sifre", _logoPass, y, password: true, labelWidth: 120, fieldWidth: 520);
+        y = AddField(group, "Lisans bitis", _licenseExpiry, y, labelWidth: 120, fieldWidth: 200);
+        y = AddField(group, "Max kullanici", _maxUsers, y, labelWidth: 120, fieldWidth: 120);
+
+        _licenseExpiry.PlaceholderText = "merkezden (YYYY-MM-DD)";
+        _maxUsers.PlaceholderText = "merkezden";
+        _licenseExpiry.ReadOnly = true;
+        _maxUsers.ReadOnly = true;
+
+        _firmLockHint.Location = new Point(16, y + 4);
+        _firmLockHint.Size = new Size(660, 22);
+        UiTheme.StyleLabel(_firmLockHint, muted: true);
+        _firmLockHint.Text = "Ilk kayitta merkeze yazilir; sonra ad/kod kilitlenir.";
+        group.Controls.Add(_firmLockHint);
 
         var hint = UiTheme.CreateSectionHint(
-            "Firma adi bir kez kaydedilir. Kod login ekraninda kullanilir (ornek: ACME).\n" +
-            "Logo kullanici/sifre alanlari bos acilir; bos kaydedilirse varsayilan auth .env'e yazilir.\n" +
-            "Realtime: SSE + Redis onbellek (opsiyonel). RabbitMQ yalniz agir rapor job.",
+            "Firma adi bir kez → RetailEX merkez tenant_registry (Server Code).\n" +
+            "Logo alanlari bos acilir; bos kayit = varsayilan auth (hub). Lisans/max kullanici merkezden.\n" +
+            "Realtime: SSE + Redis (opsiyonel). RabbitMQ yalniz agir rapor job.",
             640);
-        hint.Location = new Point(16, y + 8);
+        hint.Location = new Point(16, y + 28);
         hint.Size = new Size(660, 56);
         group.Controls.Add(hint);
 
@@ -568,6 +651,29 @@ public sealed class MainForm : Form
             _firmCode.Text = firmCode;
         }
 
+        // Yerel kilit: ikinci açılışta ad/kod değişimine izin yok
+        var existingProfile = FirmRegistry.LoadProfile();
+        if (_firmIdentityLocked || existingProfile is { FirmLocked: true } || FirmRegistry.IsSetupCompleted())
+        {
+            var lockedCode = FirmRegistry.NormalizeFirmCode(existingProfile?.FirmCode ?? firmCode);
+            var lockedName = (existingProfile?.FirmName ?? firmName).Trim();
+            if (!string.Equals(firmCode, lockedCode, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(firmName, lockedName, StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Show(
+                    "Firma adi ve kodu kilitli — degistirilemez.\nMerkez kaydini guncellemek icin destek / merkez paneli kullanin.",
+                    "Kilitli",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                if (!string.IsNullOrWhiteSpace(lockedName)) _firmName.Text = lockedName;
+                if (!string.IsNullOrWhiteSpace(lockedCode)) _firmCode.Text = lockedCode;
+                ApplyFirmIdentityLock(fromMerkez: existingProfile?.MerkezSynced == true);
+                return;
+            }
+            firmCode = lockedCode;
+            firmName = lockedName;
+        }
+
         if (string.IsNullOrWhiteSpace(_mssqlHost.Text) || string.IsNullOrWhiteSpace(_mssqlDb.Text))
         {
             MessageBox.Show("MSSQL host ve database zorunlu.", "Eksik", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -661,6 +767,141 @@ public sealed class MainForm : Form
             ["REALTIME_POLLER_ENABLED"] = "false",
         };
 
+        _status.Text = "BI istemci adresi (kamu IP) cozuluyor...";
+        Application.DoEvents();
+        var clientUrl = ServiceHelper.FormatClientApiUrl(apiPort);
+
+        // Merkez tenant_registry: bridge DDL/RPC → PostgREST RPC → bridge upsert
+        _status.Text = "Merkez DB kaydi (tenant_registry)...";
+        Application.DoEvents();
+        var merkezSynced = false;
+        string? licenseExpiry = null;
+        int? maxUsers = null;
+        var merkezMsg = "";
+
+        try
+        {
+            // RetailEX bridge: kolon + register_exfin_insight_tenant RPC (idempotent)
+            try
+            {
+                _ = MerkezClient.EnsureExfinSchemaAsync().GetAwaiter().GetResult();
+            }
+            catch
+            {
+                // RPC henüz yoksa / bridge eski sürüm — aşağıda fallback
+            }
+
+            var rpc = MerkezTenantClient.EnsureRegistered(
+                MerkezTenantClient.DefaultRestBase,
+                MerkezTenantClient.DefaultRegisterToken,
+                firmCode,
+                firmName,
+                clientUrl,
+                notes: "EXFIN Insight Setup");
+
+            if (rpc.Ok)
+            {
+                merkezSynced = true;
+                maxUsers = rpc.MaxUsers;
+                licenseExpiry = rpc.LicenseExpiry?.ToString("yyyy-MM-dd");
+                merkezMsg = rpc.AlreadyExists
+                    ? $"Merkez: zaten kayitli / kilitli ({rpc.Code})"
+                    : $"Merkez: yeni kayit ({rpc.Code}) — Server Code = {rpc.Code}";
+                if (!string.IsNullOrWhiteSpace(rpc.DisplayName))
+                    firmName = rpc.DisplayName;
+            }
+            else if (rpc.Error is "rpc_missing" or "permission" or "network"
+                     || (rpc.Error?.StartsWith("http_") ?? false))
+            {
+                // Bridge: kolon DDL + upsert (RetailEX Dokploy redeploy sonrasi)
+                var bridge = MerkezClient.UpsertTenantAsync(
+                        firmCode,
+                        firmName,
+                        clientUrl,
+                        firmNo,
+                        period,
+                        _mssqlDb.Text.Trim(),
+                        logoUsername)
+                    .GetAwaiter()
+                    .GetResult();
+
+                if (bridge.Ok)
+                {
+                    merkezSynced = true;
+                    maxUsers = bridge.Row?.MaxUsers;
+                    licenseExpiry = bridge.Row?.LicenseExpiry;
+                    if (!string.IsNullOrWhiteSpace(licenseExpiry) && licenseExpiry.Length >= 10)
+                        licenseExpiry = licenseExpiry[..10];
+                    merkezMsg = bridge.Created
+                        ? $"Merkez (bridge): yeni kayit ({firmCode.ToLowerInvariant()})"
+                        : $"Merkez (bridge): guncellendi / kilitli ({firmCode})";
+                }
+                else if (bridge.Locked)
+                {
+                    MessageBox.Show(
+                        bridge.Error ?? "Firma merkezde kilitli.",
+                        "Merkez kilit",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                    if (bridge.Row is not null)
+                    {
+                        if (!string.IsNullOrWhiteSpace(bridge.Row.DisplayName))
+                            _firmName.Text = bridge.Row.DisplayName;
+                        if (!string.IsNullOrWhiteSpace(bridge.Row.Code))
+                            _firmCode.Text = bridge.Row.Code.ToUpperInvariant();
+                        maxUsers = bridge.Row.MaxUsers;
+                        licenseExpiry = bridge.Row.LicenseExpiry;
+                    }
+                    ApplyFirmIdentityLock(fromMerkez: true);
+                    var sameIdentity = string.Equals(
+                        FirmRegistry.NormalizeFirmCode(_firmCode.Text),
+                        firmCode,
+                        StringComparison.OrdinalIgnoreCase);
+                    if (!sameIdentity) return;
+                    merkezSynced = true;
+                    merkezMsg = "Merkez: kilitli (mevcut kayit)";
+                }
+                else
+                {
+                    merkezMsg = $"Merkez yazilamadi — RPC: {rpc.Message}; bridge: {bridge.Error}";
+                    var cont = MessageBox.Show(
+                        merkezMsg +
+                        "\n\nYerel kuruluma devam edilsin mi?\n" +
+                        "(Ops: db/seed/merkez/011_exfin_tenant_registry_license.sql + RetailEX Dokploy Redeploy)",
+                        "Merkez uyarisi",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning);
+                    if (cont != DialogResult.Yes) return;
+                }
+            }
+            else
+            {
+                merkezMsg = rpc.Message;
+                var cont = MessageBox.Show(
+                    "Merkez kaydi: " + rpc.Message +
+                    "\n\nYerel kuruluma devam edilsin mi?",
+                    "Merkez uyarisi",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning);
+                if (cont != DialogResult.Yes) return;
+            }
+        }
+        catch (Exception ex)
+        {
+            merkezMsg = "Merkez: " + ex.Message;
+            var cont = MessageBox.Show(
+                merkezMsg + "\n\nYerel kuruluma devam edilsin mi?",
+                "Merkez uyarisi",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning);
+            if (cont != DialogResult.Yes) return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(licenseExpiry))
+            _licenseExpiry.Text = licenseExpiry.Length >= 10 ? licenseExpiry[..10] : licenseExpiry;
+        if (maxUsers is > 0)
+            _maxUsers.Text = maxUsers.Value.ToString();
+
         try
         {
             EnvWriter.Merge(envPath, updates);
@@ -673,6 +914,11 @@ public sealed class MainForm : Form
                 FirmCode = firmCode,
                 FirmNo = firmNo,
                 Period = period,
+                FirmLocked = true,
+                MerkezSynced = merkezSynced,
+                LicenseExpiry = licenseExpiry,
+                MaxUsers = maxUsers,
+                ExfinApiUrl = clientUrl,
             };
             FirmRegistry.MarkSetupCompleted(profile);
             FirmRegistry.UpsertLocalConnection(
@@ -688,6 +934,7 @@ public sealed class MainForm : Form
                 _driver.Text.Trim(),
                 logoUsername,
                 logoPassword);
+            ApplyFirmIdentityLock(fromMerkez: merkezSynced);
         }
         catch (Exception ex)
         {
@@ -696,9 +943,6 @@ public sealed class MainForm : Form
             return;
         }
 
-        _status.Text = "BI istemci adresi (kamu IP) cozuluyor...";
-        Application.DoEvents();
-        var clientUrl = ServiceHelper.FormatClientApiUrl(apiPort);
         var hostNote = ServiceHelper.LastHostWasPublic
             ? "Kamu IP kullanildi."
             : "Kamu IP alinamadi; yerel IPv4 kullanildi.";
@@ -714,11 +958,18 @@ public sealed class MainForm : Form
         var dokployNote = !string.IsNullOrWhiteSpace(dokployUrl)
             ? "Dokploy: webhook cagrilacak (uzak query pool redeploy)."
             : "Dokploy: webhook yok — UI'da Redeploy API (query pool) veya scripts/trigger-dokploy-redeploy.sh";
+        var merkezNote = string.IsNullOrWhiteSpace(merkezMsg)
+            ? (merkezSynced ? "Merkez: OK" : "Merkez: atlandi")
+            : merkezMsg;
+        var licenseNote = !string.IsNullOrWhiteSpace(licenseExpiry) || maxUsers is > 0
+            ? $"Lisans: bitis={licenseExpiry ?? "-"} / max_users={maxUsers?.ToString() ?? "-"}"
+            : "Lisans: merkezden sonra okunur.";
         var msg =
-            $".env + firma kaydedildi:\n{envPath}\n\nFirma: {firmName} ({firmCode})\n\n" +
+            $".env + firma kaydedildi:\n{envPath}\n\nFirma: {firmName} ({firmCode})\n{merkezNote}\n{licenseNote}\n\n" +
             $"BI istemci:\nVITE_EXFIN_API_URL={clientUrl}\n({hostNote})\n\n{firewallNote}\n" +
             $"{redisNote}\n{rabbitNote}\n{dokployNote}\n" +
-            "Realtime: SSE + Redis (opsiyonel). Agir rapor: opsiyonel RabbitMQ.\n";
+            "Realtime: SSE + Redis (opsiyonel). Agir rapor: opsiyonel RabbitMQ.\n" +
+            $"Varsayilan auth: {DefaultLoginCredentials.LogoUsername} (UI bos; hub ile eslesir).\n";
 
         var installWorker = _useRabbit.Checked && !string.IsNullOrWhiteSpace(rabbitUrl);
         var svcOk = true;

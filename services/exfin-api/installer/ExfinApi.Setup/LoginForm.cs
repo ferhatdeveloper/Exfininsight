@@ -133,10 +133,10 @@ public sealed class LoginForm : Form
         Controls.Add(footer);
         Controls.Add(header);
 
-        // Kimlik alanlari bos — kullanici yazar; kurulumda bos birakilirsa varsayilan auth uygulanir
+        // Kimlik alanlari bos — varsayilan auth .env/connection'da; kullanici yazar
         _username.Text = "";
         _password.Text = "";
-        _username.PlaceholderText = "Logo kullanici";
+        _username.PlaceholderText = $"Logo kullanici (or. {DefaultLoginCredentials.LogoUsername})";
         _password.PlaceholderText = "Sifre";
         _apiPort.Text = "8000";
         ReloadHints();
@@ -204,8 +204,13 @@ public sealed class LoginForm : Form
 
     private async Task DoIdentifyAsync()
     {
-        var user = _username.Text.Trim();
-        var pass = _password.Text;
+        // Bos birakilirsa hub varsayilan auth (kurulumda .env'e yazilan ile ayni)
+        var user = string.IsNullOrWhiteSpace(_username.Text)
+            ? DefaultLoginCredentials.LogoUsername
+            : _username.Text.Trim();
+        var pass = string.IsNullOrEmpty(_password.Text)
+            ? DefaultLoginCredentials.LogoPassword
+            : _password.Text;
         if (string.IsNullOrEmpty(user) || string.IsNullOrEmpty(pass))
         {
             MessageBox.Show("Logo kullanici ve sifre gerekli.", "Eksik",
