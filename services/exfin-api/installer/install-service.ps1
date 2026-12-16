@@ -257,6 +257,50 @@ function Wait-WindowsServiceRunning {
     return ($last -eq 'RUNNING')
 }
 
+function Invoke-ExfinConsoleSmoke {
+    param(
+        [Parameter(Mandatory = $true)][string]$ApiExePath,
+        [int]$ListenPort = 8000
+    )
+    if (-not (Test-Path -LiteralPath $ApiExePath)) {
+        return 'exe missing'
+    }
+    $outFile = [System.IO.Path]::GetTempFileName()
+    $errFile = [System.IO.Path]::GetTempFileName()
+    try {
+        $p = Start-Process -FilePath $ApiExePath `
+            -ArgumentList @('--host', '127.0.0.1', '--port', ("$ListenPort")) `
+            -WorkingDirectory (Split-Path -Parent $ApiExePath) `
+            -PassThru -NoNewWindow `
+            -RedirectStandardOutput $outFile `
+            -RedirectStandardError $errFile
+        Start-Sleep -Seconds 8
+        $alive = -not $p.HasExited
+        if ($alive) {
+            try { $p.Kill() } catch { }
+            try { $p.WaitForExit(3000) } catch { }
+        }
+        $err = ''
+        if (Test-Path -LiteralPath $errFile) {
+            $err = (Get-Content -LiteralPath $errFile -Raw -ErrorAction SilentlyContinue)
+            if ($err -and $err.Length -gt 600) { $err = $err.Substring($err.Length - 600) }
+        }
+        $out = ''
+        if (Test-Path -LiteralPath $outFile) {
+            $out = (Get-Content -LiteralPath $outFile -Raw -ErrorAction SilentlyContinue)
+            if ($out -and $out.Length -gt 400) { $out = $out.Substring($out.Length - 400) }
+        }
+        $bits = @()
+        $bits += ('alive8s=' + $alive)
+        $bits += ('exit=' + $(if ($null -ne $p.ExitCode) { $p.ExitCode } else { 'n/a' }))
+        if ($err) { $bits += ('stderr=' + (($err -replace '\s+', ' ').Trim())) }
+        if ($out) { $bits += ('stdout=' + (($out -replace '\s+', ' ').Trim())) }
+        return ($bits -join ' | ')
+    } finally {
+        Remove-Item -LiteralPath $outFile, $errFile -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Test-ApiHttpHealth {
     param(
         [int]$ListenPort,
@@ -302,7 +346,22 @@ function Complete-ServiceInstallSuccess {
     )
     Write-Host ('OK ' + $Via + ' ' + $ServiceName + ' RUNNING port=' + $ListenPort)
     Write-Host ('Health http://127.0.0.1:' + $ListenPort + '/api/v1/health')
-    $null = Test-ApiHttpHealth -ListenPort $ListenPort -TimeoutSeconds 18
+    $healthOk = Test-ApiHttpHealth -ListenPort $ListenPort -TimeoutSeconds 25
+    if (-not $healthOk) {
+        $diag = Get-ServiceStartDiagnostics -Name $ServiceName -NssmExe $NssmExe -ApiExe $ApiExePath
+        Write-Host ('ERROR health failed after RUNNING | ' + $diag)
+        # Console smoke: process may crash under LocalSystem but show error in interactive run
+        if ($ApiExePath -and (Test-Path -LiteralPath $ApiExePath)) {
+            Write-Host 'Trying console smoke (ExfinApi.exe 8s)...'
+            try {
+                $smoke = Invoke-ExfinConsoleSmoke -ApiExePath $ApiExePath -ListenPort $ListenPort
+                if ($smoke) { Write-Host ('console.smoke=' + $smoke) }
+            } catch {
+                Write-Host ('console.smoke failed: ' + $_.Exception.Message)
+            }
+        }
+        throw ('service RUNNING but health failed on port ' + $ListenPort + ' | ' + $diag)
+    }
     if ($DoFirewall) {
         Ensure-FirewallRule -ListenPort $ListenPort | Out-Null
     } else {

@@ -469,6 +469,27 @@ try {{
         return string.IsNullOrWhiteSpace(ip) ? "127.0.0.1" : ip;
     }
 
+    /// <summary>Son satırlar — Login 502 diyaloğunda gösterilir.</summary>
+    public static string ReadServiceErrLogTail(int lines = 24)
+    {
+        try
+        {
+            var path = Path.Combine(InstallDir, "logs", "service.err.log");
+            if (!File.Exists(path)) return "";
+            var all = File.ReadAllLines(path);
+            if (all.Length == 0) return "";
+            var take = Math.Min(Math.Max(1, lines), all.Length);
+            var slice = all.Skip(all.Length - take).ToArray();
+            var text = string.Join(Environment.NewLine, slice).Trim();
+            if (text.Length > 1200) text = "..." + text[^1200..];
+            return text;
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
     public static (bool Ok, string Message) TestMssql(
         string host, int port, string database, string user, string password, string driver)
     {

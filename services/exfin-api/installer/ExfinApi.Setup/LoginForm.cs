@@ -242,12 +242,19 @@ public sealed class LoginForm : Form
             if (!ok)
             {
                 _status.Text = healthMsg;
-                MessageBox.Show(
-                    healthMsg + "\n\nServisin calistigindan emin olun (LocalSystem ExfinApi).\n" +
-                    "Denenen: " + string.Join(", ", candidates),
-                    "API yok",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
+                var errTail = ServiceHelper.ReadServiceErrLogTail(24);
+                var body =
+                    healthMsg + "\n\nServisin calistigindan emin olun (EXFIN API / ExfinApi).\n" +
+                    "Denenen: " + string.Join(", ", candidates);
+                if (!string.IsNullOrWhiteSpace(errTail))
+                    body += "\n\n--- logs\\service.err.log (son) ---\n" + errTail;
+                else
+                    body +=
+                        "\n\nPowerShell (yonetici):\n" +
+                        "  nssm status ExfinApi\n" +
+                        "  nssm get ExfinApi Application\n" +
+                        "  Get-Content 'C:\\Program Files\\EXFIN\\InsightAPI\\logs\\service.err.log' -Tail 40";
+                MessageBox.Show(body, "API yok", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 

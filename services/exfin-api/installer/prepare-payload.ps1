@@ -90,6 +90,7 @@ Copy-Item $iconSrc (Join-Path $Stage "icon.ico") -Force
 Copy-Item (Join-Path $InstallerRoot "install-service.ps1") $Stage -Force
 Copy-Item (Join-Path $InstallerRoot "uninstall-service.ps1") $Stage -Force
 Copy-Item (Join-Path $InstallerRoot "create-desktop-shortcut.ps1") $Stage -Force
+Copy-Item (Join-Path $InstallerRoot "diagnose-service.ps1") $Stage -Force
 
 # Batch launcher: no here-string. Build @echo off with string concat (ASCII).
 $echoOff = '@' + 'echo off'
@@ -103,6 +104,12 @@ $echoOff = '@' + 'echo off'
     $echoOff
     'cd /d "%~dp0"'
     'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0uninstall-service.ps1"'
+    'pause'
+), [System.Text.Encoding]::ASCII)
+[System.IO.File]::WriteAllLines((Join-Path $Stage "diagnose-service.cmd"), [string[]]@(
+    $echoOff
+    'cd /d "%~dp0"'
+    'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0diagnose-service.ps1"'
     'pause'
 ), [System.Text.Encoding]::ASCII)
 
