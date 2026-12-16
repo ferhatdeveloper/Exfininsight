@@ -238,7 +238,11 @@ public static class ServiceHelper
     {
         if (string.IsNullOrWhiteSpace(stdout)) return false;
         return stdout.Contains("OK nssm", StringComparison.OrdinalIgnoreCase)
-               || stdout.Contains("OK sc.exe", StringComparison.OrdinalIgnoreCase);
+               || stdout.Contains("OK sc.exe", StringComparison.OrdinalIgnoreCase)
+               || stdout.Contains("RUNNING port=", StringComparison.OrdinalIgnoreCase)
+               || stdout.Contains("treating as success", StringComparison.OrdinalIgnoreCase)
+               || (stdout.Contains("OK ", StringComparison.OrdinalIgnoreCase)
+                   && stdout.Contains(" RUNNING", StringComparison.OrdinalIgnoreCase));
     }
 
     private static bool LooksLikeHardFailure(string text)
@@ -256,6 +260,19 @@ public static class ServiceHelper
                || text.Contains("YONETICI yetkisi", StringComparison.OrdinalIgnoreCase)
                || text.Contains("sc create failed", StringComparison.OrdinalIgnoreCase)
                || text.Contains("sc start failed", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// START_PENDING race: nssm may print WARN/ERROR-ish lines while service is already RUNNING.
+    /// Prefer explicit OK / RUNNING success markers over hard-failure keywords.
+    /// </summary>
+    private static bool LooksLikeStartPendingRaceNoise(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        return text.Contains("START_PENDING", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("Unexpected status SERVICE_START_PENDING", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("skip sc create (avoid 1639)", StringComparison.OrdinalIgnoreCase)
+               || text.Contains("service already exists", StringComparison.OrdinalIgnoreCase);
     }
 
     public static (bool Ok, string Message) RunPowerShell(string scriptPath, string args = "")
@@ -289,18 +306,30 @@ public static class ServiceHelper
             && !cleanStdout.Contains(cleanStderr, StringComparison.Ordinal))
             combined = (cleanStdout + Environment.NewLine + cleanStderr).Trim();
 
-        // Exit 0 or clear OK line = success; benign "service name invalid" noise never fails the UI.
-        var ok = p.ExitCode == 0
-                 || LooksLikeInstallSuccess(cleanStdout)
-                 || LooksLikeInstallSuccess(stdout);
-        if (LooksLikeHardFailure(combined) || LooksLikeHardFailure(stdout) || LooksLikeHardFailure(stderr))
+        // Exit 0 or clear OK/RUNNING line = success; START_PENDING race must not paint red UI.
+        var successHint = LooksLikeInstallSuccess(cleanStdout)
+                          || LooksLikeInstallSuccess(stdout)
+                          || LooksLikeInstallSuccess(combined);
+        var hardFail = LooksLikeHardFailure(combined)
+                       || LooksLikeHardFailure(stdout)
+                       || LooksLikeHardFailure(stderr);
+        var ok = p.ExitCode == 0 || successHint;
+        // Hard-failure keywords lose when an explicit success marker is present
+        // (nssm START_PENDING race used to write ERROR then recover to RUNNING).
+        if (hardFail && !successHint)
             ok = false;
+        else if (successHint)
+            ok = true;
 
         if (ok)
         {
             // Prefer clean success stdout; do not show filtered-away stderr noise.
             var successMsg = !string.IsNullOrWhiteSpace(cleanStdout) ? cleanStdout : combined;
-            return (true, string.IsNullOrWhiteSpace(successMsg) ? "Servis kuruldu." : successMsg);
+            if (LooksLikeStartPendingRaceNoise(successMsg) || LooksLikeStartPendingRaceNoise(stdout))
+            {
+                // Keep the OK lines visible; race is informational only.
+            }
+            return (true, string.IsNullOrWhiteSpace(successMsg) ? "Servis kuruldu (RUNNING)." : successMsg);
         }
 
         var failMsg = string.IsNullOrWhiteSpace(combined)

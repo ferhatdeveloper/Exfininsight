@@ -185,6 +185,9 @@ function Invoke-Nssm {
         if ($stderr) { $chunks += $stderr }
         $combined = ($chunks -join [Environment]::NewLine).Trim()
 
+        # Always record last exit for callers that use -IgnoreExitCode (e.g. nssm start race).
+        $script:LastNssmExitCode = $exitCode
+
         if (-not $IgnoreExitCode -and $exitCode -ne 0) {
             $joined = ($NssmArgs -join ' ')
             $detail = if ($combined) { $combined } else { '(no output)' }
@@ -193,6 +196,137 @@ function Invoke-Nssm {
         return $combined
     } finally {
         Remove-Item -LiteralPath $outFile, $errFile -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Get-WindowsServiceState([string]$Name, [string]$NssmExe) {
+    if ($NssmExe -and (Test-Path -LiteralPath $NssmExe)) {
+        try {
+            $st = Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('status', $Name) -IgnoreExitCode
+            if ($st) {
+                $t = ($st -replace '\s+', ' ').Trim().ToUpperInvariant()
+                if ($t -match 'SERVICE_RUNNING|\bRUNNING\b') { return 'RUNNING' }
+                if ($t -match 'SERVICE_START_PENDING|START_PENDING') { return 'START_PENDING' }
+                if ($t -match 'SERVICE_STOP_PENDING|STOP_PENDING') { return 'STOP_PENDING' }
+                if ($t -match 'SERVICE_STOPPED|\bSTOPPED\b') { return 'STOPPED' }
+                if ($t -match 'SERVICE_PAUSED|\bPAUSED\b') { return 'PAUSED' }
+            }
+        } catch { }
+    }
+
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $svc = Get-Service -Name $Name -ErrorAction SilentlyContinue
+        if ($svc) {
+            switch ($svc.Status.ToString()) {
+                'Running' { return 'RUNNING' }
+                'StartPending' { return 'START_PENDING' }
+                'StopPending' { return 'STOP_PENDING' }
+                'Stopped' { return 'STOPPED' }
+                'Paused' { return 'PAUSED' }
+                default { return $svc.Status.ToString().ToUpperInvariant() }
+            }
+        }
+    } catch { }
+    finally {
+        $ErrorActionPreference = $prevEap
+    }
+
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $scOut = cmd.exe /c ('sc query "' + $Name + '"') 2>&1 | Out-String
+        if ($scOut -match 'STATE\s*:\s*4\s+RUNNING' -or $scOut -match '\bRUNNING\b') { return 'RUNNING' }
+        if ($scOut -match 'STATE\s*:\s*2\s+START_PENDING' -or $scOut -match 'START_PENDING') { return 'START_PENDING' }
+        if ($scOut -match 'STATE\s*:\s*3\s+STOP_PENDING' -or $scOut -match 'STOP_PENDING') { return 'STOP_PENDING' }
+        if ($scOut -match 'STATE\s*:\s*1\s+STOPPED' -or $scOut -match '\bSTOPPED\b') { return 'STOPPED' }
+    } catch { }
+    finally {
+        $ErrorActionPreference = $prevEap
+    }
+    return 'UNKNOWN'
+}
+
+function Wait-WindowsServiceRunning {
+    param(
+        [Parameter(Mandatory = $true)][string]$Name,
+        [string]$NssmExe,
+        [int]$TimeoutSeconds = 25
+    )
+    if ($TimeoutSeconds -lt 3) { $TimeoutSeconds = 3 }
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    $last = 'UNKNOWN'
+    while ((Get-Date) -lt $deadline) {
+        $last = Get-WindowsServiceState -Name $Name -NssmExe $NssmExe
+        if ($last -eq 'RUNNING') { return $true }
+        Start-Sleep -Milliseconds 700
+    }
+    $last = Get-WindowsServiceState -Name $Name -NssmExe $NssmExe
+    Write-Host ('service.state after wait: ' + $Name + '=' + $last)
+    return ($last -eq 'RUNNING')
+}
+
+function Test-ApiHttpHealth {
+    param(
+        [int]$ListenPort,
+        [int]$TimeoutSeconds = 18
+    )
+    if ($ListenPort -le 0) { $ListenPort = 8000 }
+    if ($TimeoutSeconds -lt 3) { $TimeoutSeconds = 3 }
+    $urls = @(
+        ('http://127.0.0.1:' + $ListenPort + '/api/v1/health'),
+        ('http://127.0.0.1:' + $ListenPort + '/health'),
+        ('http://127.0.0.1:' + $ListenPort + '/docs')
+    )
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ((Get-Date) -lt $deadline) {
+        foreach ($u in $urls) {
+            try {
+                $resp = Invoke-WebRequest -Uri $u -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
+                if ($resp.StatusCode -ge 200 -and $resp.StatusCode -lt 500) {
+                    Write-Host ('OK health ' + $u + ' HTTP ' + [int]$resp.StatusCode)
+                    return $true
+                }
+            } catch {
+                # still starting
+            }
+        }
+        Start-Sleep -Milliseconds 800
+    }
+    Write-Host ('WARN health probe timed out port=' + $ListenPort + ' (service may still be warming up)')
+    return $false
+}
+
+function Complete-ServiceInstallSuccess {
+    param(
+        [string]$Via,
+        [int]$ListenPort,
+        [string]$NssmExe,
+        [bool]$DoFirewall,
+        [bool]$DoWorker,
+        [string]$ApiExePath,
+        [string]$PythonPath,
+        [string]$RunPyPath,
+        [string]$WorkerPyPath
+    )
+    Write-Host ('OK ' + $Via + ' ' + $ServiceName + ' RUNNING port=' + $ListenPort)
+    Write-Host ('Health http://127.0.0.1:' + $ListenPort + '/api/v1/health')
+    $null = Test-ApiHttpHealth -ListenPort $ListenPort -TimeoutSeconds 18
+    if ($DoFirewall) {
+        Ensure-FirewallRule -ListenPort $ListenPort | Out-Null
+    } else {
+        Write-Host 'Firewall skipped (-NoFirewall)'
+    }
+    if ($DoWorker) {
+        if ($NssmExe) {
+            $null = Install-WorkerViaNssm -NssmExe $NssmExe -ApiExePath $ApiExePath -PythonPath $PythonPath -RunPyPath $RunPyPath -WorkerPyPath $WorkerPyPath
+        } else {
+            Write-Host 'WARN worker needs nssm.exe (sc.exe fallback does not install ExfinApiWorker)'
+        }
+    } else {
+        Remove-AllWorkerServices -NssmExe $NssmExe
+        Write-Host 'Worker skipped (RABBITMQ_URL empty or -NoWorker)'
     }
 }
 
@@ -358,32 +492,97 @@ function Install-WorkerViaNssm([string]$NssmExe, [string]$ApiExePath, [string]$P
 
     Start-Sleep -Milliseconds 300
     try {
-        Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('start', $WorkerServiceName) | Out-Null
-        Write-Host ('OK nssm ' + $WorkerServiceName)
-        return $true
+        $script:LastNssmExitCode = -1
+        Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('start', $WorkerServiceName) -IgnoreExitCode | Out-Null
+        $wExit = $script:LastNssmExitCode
+        if (Wait-WindowsServiceRunning -Name $WorkerServiceName -NssmExe $NssmExe -TimeoutSeconds 20) {
+            if ($wExit -ne 0) {
+                Write-Host ('WARN worker nssm start exit=' + $wExit + ' but RUNNING (START_PENDING race)')
+            }
+            Write-Host ('OK nssm ' + $WorkerServiceName)
+            return $true
+        }
+        Write-Host ('WARN worker start did not reach RUNNING exit=' + $wExit + ' (API continues)')
+        return $false
     } catch {
         Write-Host ('WARN worker start failed (API continues): ' + $_.Exception.Message)
         return $false
     }
 }
 
-function Install-ViaScExe([string]$ApiExePath, [int]$ListenPort) {
+function Start-ExistingScService([string]$Name, [string]$ApiExePath, [string]$NssmExe) {
+    Write-Host ('Starting existing service (no sc create): ' + $Name)
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $null = cmd.exe /c ('sc start "' + $Name + '"') 2>&1
+    } catch { }
+    finally {
+        $ErrorActionPreference = $prevEap
+    }
+    if (Wait-WindowsServiceRunning -Name $Name -NssmExe $NssmExe -TimeoutSeconds 20) {
+        return $true
+    }
+    # Already running / race: one more status check
+    $st = Get-WindowsServiceState -Name $Name -NssmExe $NssmExe
+    if ($st -eq 'RUNNING') { return $true }
+
+    Write-Host ('WARN sc start did not reach RUNNING (state=' + $st + '); trying stop+start')
+    $ErrorActionPreference = 'Continue'
+    try {
+        $null = cmd.exe /c ('sc stop "' + $Name + '"') 2>&1
+        Start-Sleep -Milliseconds 800
+        $null = cmd.exe /c ('sc start "' + $Name + '"') 2>&1
+    } catch { }
+    finally {
+        $ErrorActionPreference = $prevEap
+    }
+    if (Wait-WindowsServiceRunning -Name $Name -NssmExe $NssmExe -TimeoutSeconds 20) {
+        return $true
+    }
+    $diag = Get-ServiceStartDiagnostics -Name $Name -NssmExe $NssmExe -ApiExe $ApiExePath
+    Write-Host ('ERROR sc start failed diag=' + $diag)
+    return $false
+}
+
+function Install-ViaScExe([string]$ApiExePath, [int]$ListenPort, [string]$NssmExe) {
+    # If service already registered (e.g. nssm install succeeded but start raced),
+    # never sc create again (exit 1639). Just start / restart.
+    if (Test-WindowsServiceExists -Name $ServiceName) {
+        Write-Host ('WARN service already exists; skip sc create (avoid 1639): ' + $ServiceName)
+        return (Start-ExistingScService -Name $ServiceName -ApiExePath $ApiExePath -NssmExe $NssmExe)
+    }
+
     # sc.exe binPath= requires quoted exe when path has spaces; keep args after the quoted exe.
     $binPathValue = '"' + $ApiExePath + '" --host 0.0.0.0 --port ' + $ListenPort
-    Remove-WindowsServiceQuiet -Name $ServiceName -NssmExe $null
     # Pass binPath= value as a single argument (including embedded quotes around exe).
     & sc.exe create $ServiceName ("binPath= " + $binPathValue) start= auto DisplayName= 'EXFIN Insight API'
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host ('ERROR sc create failed exit=' + $LASTEXITCODE + ' binPath=' + $binPathValue)
-        Write-Error ('sc create failed for ' + $ServiceName + ' exit=' + $LASTEXITCODE + ' (check binPath quoting / admin)')
+    $createExit = $LASTEXITCODE
+    if ($createExit -ne 0) {
+        # 1073 / 1639 / already exists: treat as start-only path
+        if ((Test-WindowsServiceExists -Name $ServiceName) -or $createExit -eq 1639 -or $createExit -eq 1073) {
+            Write-Host ('WARN sc create exit=' + $createExit + ' (service exists); starting instead')
+            return (Start-ExistingScService -Name $ServiceName -ApiExePath $ApiExePath -NssmExe $NssmExe)
+        }
+        Write-Host ('ERROR sc create failed exit=' + $createExit + ' binPath=' + $binPathValue)
+        Write-Error ('sc create failed for ' + $ServiceName + ' exit=' + $createExit + ' (check binPath quoting / admin)')
         return $false
     }
     # Working directory for direct sc is not set; EXFIN_API_HOME helps the app find .env
     & sc.exe start $ServiceName
     if ($LASTEXITCODE -ne 0) {
-        $diag = Get-ServiceStartDiagnostics -Name $ServiceName -NssmExe $null -ApiExe $ApiExePath
+        if (Wait-WindowsServiceRunning -Name $ServiceName -NssmExe $NssmExe -TimeoutSeconds 20) {
+            Write-Host 'WARN sc start exit!=0 but service RUNNING; treating as success'
+            return $true
+        }
+        $diag = Get-ServiceStartDiagnostics -Name $ServiceName -NssmExe $NssmExe -ApiExe $ApiExePath
         Write-Host ('ERROR sc start failed exit=' + $LASTEXITCODE + ' diag=' + $diag)
         Write-Error ('sc start failed for ' + $ServiceName + ' exit=' + $LASTEXITCODE + '. ' + $diag)
+        return $false
+    }
+    if (-not (Wait-WindowsServiceRunning -Name $ServiceName -NssmExe $NssmExe -TimeoutSeconds 15)) {
+        $diag = Get-ServiceStartDiagnostics -Name $ServiceName -NssmExe $NssmExe -ApiExe $ApiExePath
+        Write-Host ('ERROR sc start did not reach RUNNING diag=' + $diag)
         return $false
     }
     return $true
@@ -433,7 +632,6 @@ $pyCmd = Get-Command python -ErrorAction SilentlyContinue
 if ($pyCmd) { $Python = $pyCmd.Source }
 
 $Nssm = $NssmEarly
-$health = 'Health http://127.0.0.1:' + $Port + '/api/v1/health'
 $appParams = '--host 0.0.0.0 --port ' + $Port
 $outLog = Join-Path $Root 'logs\service.out.log'
 $errLog = Join-Path $Root 'logs\service.err.log'
@@ -499,27 +697,54 @@ if ($Nssm) {
 
         $phase = 'start'
         Start-Sleep -Milliseconds 300
-        Invoke-Nssm -NssmExe $Nssm -NssmArgs @('start', $ServiceName) | Out-Null
+        # nssm start often returns exit!=0 while status is still START_PENDING;
+        # the service then becomes RUNNING. Do not treat that as failure.
+        $script:LastNssmExitCode = -1
+        $startDetail = Invoke-Nssm -NssmExe $Nssm -NssmArgs @('start', $ServiceName) -IgnoreExitCode
+        $startExit = $script:LastNssmExitCode
+        if ($startDetail) {
+            Write-Host ('nssm start output: ' + $startDetail)
+        }
+        Write-Host ('nssm start exit=' + $startExit + ' (polling for RUNNING...)')
 
-        Write-Host ('OK nssm ' + $ServiceName + ' port=' + $Port + ' via=' + $Nssm)
-        Write-Host $health
-
-        if ($wantFirewall) {
-            Ensure-FirewallRule -ListenPort $Port | Out-Null
-        } else {
-            Write-Host 'Firewall skipped (-NoFirewall)'
+        $running = Wait-WindowsServiceRunning -Name $ServiceName -NssmExe $Nssm -TimeoutSeconds 25
+        if ($running) {
+            if ($startExit -ne 0) {
+                Write-Host ('WARN nssm start exit=' + $startExit + ' but service RUNNING (START_PENDING race); treating as success')
+            }
+            Complete-ServiceInstallSuccess -Via ('nssm via=' + $Nssm) -ListenPort $Port -NssmExe $Nssm `
+                -DoFirewall $wantFirewall -DoWorker $wantWorker `
+                -ApiExePath $ApiExe -PythonPath $Python -RunPyPath $RunPy -WorkerPyPath $WorkerPy
+            exit 0
         }
 
-        if ($wantWorker) {
-            $null = Install-WorkerViaNssm -NssmExe $Nssm -ApiExePath $ApiExe -PythonPath $Python -RunPyPath $RunPy -WorkerPyPath $WorkerPy
-        } else {
-            Remove-AllWorkerServices -NssmExe $Nssm
-            Write-Host 'Worker skipped (RABBITMQ_URL empty or -NoWorker)'
+        # Still not RUNNING after wait — only then consider sc.exe fallback.
+        $diag = Get-ServiceStartDiagnostics -Name $ServiceName -NssmExe $Nssm -ApiExe $ApiExe
+        Write-Host ('WARN nssm start did not reach RUNNING exit=' + $startExit + ' detail=' + $(if ($startDetail) { $startDetail } else { '(none)' }))
+        Write-Host ('DIAG: ' + $diag)
+        if (Test-Path -LiteralPath $ApiExe) {
+            Write-Host 'Trying sc.exe start/fallback (service may already exist — no recreate)...'
+            $ok = Install-ViaScExe -ApiExePath $ApiExe -ListenPort $Port -NssmExe $Nssm
+            if ($ok) {
+                Complete-ServiceInstallSuccess -Via 'sc.exe' -ListenPort $Port -NssmExe $Nssm `
+                    -DoFirewall $wantFirewall -DoWorker $wantWorker `
+                    -ApiExePath $ApiExe -PythonPath $Python -RunPyPath $RunPy -WorkerPyPath $WorkerPy
+                exit 0
+            }
         }
-        exit 0
+        throw ('nssm start failed for ' + $ServiceName + ' (not RUNNING after wait). exit=' + $startExit + ' | ' + $diag)
     } catch {
         $errText = $_.Exception.Message
         if (-not $errText) { $errText = "$_" }
+
+        # Last-chance: service may have come up despite the exception path.
+        if ($phase -eq 'start' -and (Wait-WindowsServiceRunning -Name $ServiceName -NssmExe $Nssm -TimeoutSeconds 8)) {
+            Write-Host ('WARN exception during start but service RUNNING; treating as success: ' + $errText)
+            Complete-ServiceInstallSuccess -Via ('nssm via=' + $Nssm) -ListenPort $Port -NssmExe $Nssm `
+                -DoFirewall $wantFirewall -DoWorker $wantWorker `
+                -ApiExePath $ApiExe -PythonPath $Python -RunPyPath $RunPy -WorkerPyPath $WorkerPy
+            exit 0
+        }
 
         if ($phase -eq 'install') {
             Write-Host ('ERROR nssm install failed: ' + $errText)
@@ -531,19 +756,6 @@ if ($Nssm) {
             $diag = Get-ServiceStartDiagnostics -Name $ServiceName -NssmExe $Nssm -ApiExe $ApiExe
             Write-Host ('ERROR nssm start failed: ' + $errText)
             Write-Host ('DIAG: ' + $diag)
-            Write-Host 'Trying sc.exe fallback after nssm start failure...'
-            if (Test-Path -LiteralPath $ApiExe) {
-                $ok = Install-ViaScExe -ApiExePath $ApiExe -ListenPort $Port
-                if ($ok) {
-                    Write-Host ('OK sc.exe ' + $ServiceName + ' (nssm start failed; sc fallback)')
-                    Write-Host $health
-                    if ($wantFirewall) { Ensure-FirewallRule -ListenPort $Port | Out-Null }
-                    if ($wantWorker -and $Nssm) {
-                        $null = Install-WorkerViaNssm -NssmExe $Nssm -ApiExePath $ApiExe -PythonPath $Python -RunPyPath $RunPy -WorkerPyPath $WorkerPy
-                    }
-                    exit 0
-                }
-            }
             Write-Error ('nssm start failed for ' + $ServiceName + '. Service may be registered but not running. ' + $errText + ' | ' + $diag)
         } else {
             Write-Host ('ERROR nssm failed phase=' + $phase + ': ' + $errText)
@@ -559,24 +771,9 @@ if (-not (Test-Path -LiteralPath $ApiExe)) {
     Write-Error ('Missing ExfinApi.exe and nssm. Dir: ' + $Root + ' Reinstall package that includes ExfinApi.exe + nssm.exe.')
 }
 
-$okSc = Install-ViaScExe -ApiExePath $ApiExe -ListenPort $Port
+$okSc = Install-ViaScExe -ApiExePath $ApiExe -ListenPort $Port -NssmExe $Nssm
 if (-not $okSc) { exit 1 }
-Write-Host ('OK sc.exe ' + $ServiceName + ' (prefer: bundled nssm.exe)')
-Write-Host $health
-
-if ($wantFirewall) {
-    Ensure-FirewallRule -ListenPort $Port | Out-Null
-} else {
-    Write-Host 'Firewall skipped (-NoFirewall)'
-}
-
-if ($wantWorker) {
-    if ($Nssm) {
-        $null = Install-WorkerViaNssm -NssmExe $Nssm -ApiExePath $ApiExe -PythonPath $Python -RunPyPath $RunPy -WorkerPyPath $WorkerPy
-    } else {
-        Write-Host 'WARN worker needs nssm.exe (sc.exe fallback does not install ExfinApiWorker)'
-    }
-} else {
-    Write-Host 'Worker skipped (RABBITMQ_URL empty or -NoWorker)'
-}
+Complete-ServiceInstallSuccess -Via 'sc.exe (prefer: bundled nssm.exe)' -ListenPort $Port -NssmExe $Nssm `
+    -DoFirewall $wantFirewall -DoWorker $wantWorker `
+    -ApiExePath $ApiExe -PythonPath $Python -RunPyPath $RunPy -WorkerPyPath $WorkerPy
 exit 0
