@@ -7,6 +7,7 @@ from typing import Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.clients.logo_rest import LogoRestClient, LogoRestError, get_logo_client
+from app.clients.rest_catalog import load_logo_rest_catalog, rest_schema_for_ai
 from app.middleware.auth import require_auth
 from app.middleware.tenant import get_tenant
 from app.models.schemas import ProxyRequest, TenantContext
@@ -28,6 +29,33 @@ async def rest_status(
         "base_url": logo.base_url or None,
         "limiter": logo.limiter.stats(),
         "cache": logo.cache.stats(),
+        "schema": "GET /api/v1/logo/rest/schema",
+        "schema_catalog": "config/logo-rest/logo_rest_catalog.json",
+        "for_nl_to_sql": False,
+        "primary_read": "mssql",
+    }
+
+
+@router.get("/schema")
+async def rest_schema(
+    compact: bool = True,
+    _: dict = Depends(require_auth),
+):
+    """
+    Logo REST / Tiger REST catalog (metadata).
+    LOGO_REST_BASE_URL gerekmez — dosya katalogudur; upstream çağrı yok.
+    NL→SQL birincil kaynak değildir.
+    """
+    if compact:
+        return {
+            "source": "logo_rest_catalog",
+            "for_nl_to_sql": False,
+            "catalog": rest_schema_for_ai(compact=True),
+        }
+    return {
+        "source": "logo_rest_catalog",
+        "for_nl_to_sql": False,
+        "catalog": load_logo_rest_catalog(),
     }
 
 

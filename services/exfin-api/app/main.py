@@ -21,8 +21,6 @@ from app.routers import (
     database,
     health,
     jobs,
-    logo_object,
-    logo_rest,
     logo_users,
     metrics_router,
     queries,
@@ -32,6 +30,19 @@ from app.routers import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Object / REST router opsiyonel — eksik schema/catalog API boot'unu engellemesin
+try:
+    from app.routers import logo_object as logo_object
+except Exception as e:  # pragma: no cover
+    logo_object = None  # type: ignore
+    logging.getLogger(__name__).error("logo_object router load failed: %s", e)
+
+try:
+    from app.routers import logo_rest as logo_rest
+except Exception as e:  # pragma: no cover
+    logo_rest = None  # type: ignore
+    logging.getLogger(__name__).error("logo_rest router load failed: %s", e)
 
 
 @asynccontextmanager
@@ -112,10 +123,12 @@ def create_app() -> FastAPI:
     app.include_router(queries.router)
     app.include_router(jobs.router)
     app.include_router(realtime.router)
-    app.include_router(logo_rest.router)
-    if hasattr(logo_rest, "alias_router"):
-        app.include_router(logo_rest.alias_router)
-    app.include_router(logo_object.router)
+    if logo_rest is not None:
+        app.include_router(logo_rest.router)
+        if hasattr(logo_rest, "alias_router"):
+            app.include_router(logo_rest.alias_router)
+    if logo_object is not None:
+        app.include_router(logo_object.router)
     app.include_router(logo_users.router)
     app.include_router(schema.router)
     app.include_router(ai.router)

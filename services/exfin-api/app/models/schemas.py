@@ -198,7 +198,11 @@ class ProxyRequest(BaseModel):
 class LogoObjectRequest(BaseModel):
     operation: str = Field(
         default="execute_script",
-        description="open_firm | execute_script | get_table | custom | ...",
+        description=(
+            "okuma (READ_VIA_OBJECT opt-in): open_firm | get_table | get_object; "
+            "yazma (WRITE_ENABLED): create_document | execute_script | custom. "
+            "Varsayılan okuma MSSQL."
+        ),
     )
     firm_no: Optional[str] = None
     period: Optional[str] = None
@@ -211,6 +215,118 @@ class LogoObjectResponse(BaseModel):
     data: Optional[Any] = None
     message: str = ""
     enabled: bool = False
+    write_enabled: bool = False
+
+
+class CreateDocumentRequest(BaseModel):
+    """
+    Güvenli Object belge oluşturma (allowlist).
+    MSSQL DML kullanılmaz — yalnızca Logo Object COM/EXE/HTTP.
+    LOGO_OBJECT_ENABLED + LOGO_OBJECT_WRITE_ENABLED gerekir.
+    """
+
+    document_type: str = Field(
+        ...,
+        description="Object belge tipi (örn. SALES_INVOICES, DAT_LOCAL, STORAGE_TRANSFER)",
+    )
+    firm_no: Optional[str] = None
+    period: Optional[str] = None
+    xml: Optional[str] = Field(
+        default=None,
+        description="Opsiyonel Object XML gövdesi",
+    )
+    data: Optional[dict[str, Any]] = Field(
+        default=None,
+        description="Opsiyonel alan haritası (Runtime'a payload olarak iletilir)",
+    )
+    post: bool = Field(
+        default=False,
+        description="true ise belgeyi Post/Apply etmeye çalışır (Runtime destekliyorsa)",
+    )
+
+
+class CreateDocumentResponse(BaseModel):
+    success: bool
+    operation: str = "create_document"
+    document_type: str = ""
+    data: Optional[Any] = None
+    message: str = ""
+    enabled: bool = False
+    write_enabled: bool = False
+    firm_no: Optional[str] = None
+    period: Optional[str] = None
+
+
+class WriteFromQueryRequest(BaseModel):
+    """
+    Hibrit: MSSQL’den oku → Object ile yaz.
+    query_id (havuz) veya sql (SELECT) zorunlu; MSSQL DML yok.
+    """
+
+    query_id: Optional[str] = Field(
+        default=None,
+        description="Havuz sorgu kodu — MSSQL SELECT render + çalıştır",
+    )
+    sql: Optional[str] = Field(
+        default=None,
+        description="Ham SELECT/WITH — MSSQL; Object get_table kullanılmaz",
+    )
+    params: Optional[dict[str, Any]] = Field(
+        default=None,
+        description="Havuz şablon parametreleri",
+    )
+    document_type: str = Field(
+        ...,
+        description="Object belge tipi (create_document) veya script bağlamı",
+    )
+    firm_no: Optional[str] = None
+    period: Optional[str] = None
+    write_mode: str = Field(
+        default="create_document",
+        description="create_document | script",
+    )
+    payload_map: Optional[dict[str, str]] = Field(
+        default=None,
+        description="Object alan adı → MSSQL kolon adı; boşsa satır olduğu gibi",
+    )
+    per_row: bool = Field(
+        default=True,
+        description="true: her satır ayrı belge; false: tüm satırlar tek payload",
+    )
+    rows_field: str = Field(
+        default="lines",
+        description="per_row=false iken satır listesinin yazılacağı data anahtarı",
+    )
+    xml: Optional[str] = None
+    script_template: Optional[str] = Field(
+        default=None,
+        description="write_mode=script: {rows_json} / {firm_no} / {period} yer tutucuları",
+    )
+    post: bool = False
+    max_rows: int = Field(default=100, ge=1, le=5000)
+    use_queue: bool = Field(
+        default=False,
+        description="true + Rabbit yapılandırılmışsa Object yazmayı kuyruğa al",
+    )
+
+
+class WriteFromQueryResponse(BaseModel):
+    success: bool
+    operation: str = "write_from_query"
+    source_read: str = "mssql"
+    query_id: Optional[str] = None
+    rows_read: int = 0
+    writes_attempted: int = 0
+    writes_ok: int = 0
+    document_type: str = ""
+    results: Optional[list[Any]] = None
+    queued: bool = False
+    job_id: Optional[str] = None
+    message: str = ""
+    enabled: bool = False
+    write_enabled: bool = False
+    firm_no: Optional[str] = None
+    period: Optional[str] = None
 
 
 class DBConnectionIn(BaseModel):
