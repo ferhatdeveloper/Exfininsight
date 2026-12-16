@@ -86,9 +86,10 @@ if (-not (Test-Path -LiteralPath $iconSrc)) {
 }
 Copy-Item $iconSrc (Join-Path $Stage "icon.ico") -Force
 
-# 5) Service scripts
+# 5) Service scripts + desktop shortcut helper (no service logic)
 Copy-Item (Join-Path $InstallerRoot "install-service.ps1") $Stage -Force
 Copy-Item (Join-Path $InstallerRoot "uninstall-service.ps1") $Stage -Force
+Copy-Item (Join-Path $InstallerRoot "create-desktop-shortcut.ps1") $Stage -Force
 
 # Batch launcher: no here-string. Build @echo off with string concat (ASCII).
 $echoOff = '@' + 'echo off'

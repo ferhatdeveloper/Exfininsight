@@ -27,6 +27,11 @@ _env_example = ROOT / '.env.example'
 if _env_example.is_file():
     _datas.append((str(_env_example), '.'))
 
+# EXFIN Insight brand icon (same asset as WinForms Setup / NSIS shortcuts)
+_icon = ROOT / 'installer' / 'icon.ico'
+if not _icon.is_file():
+    _icon = None
+
 hidden = [
     'uvicorn',
     'uvicorn.logging',
@@ -68,6 +73,7 @@ hidden = [
     'app.logging_config',
     'app.cache',
     'app.rabbitmq',
+    'app.worker_main',
     'app.metrics',
     'app.rate_limit',
     'app.routers',
@@ -143,4 +149,5 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     uac_admin=False,
+    icon=str(_icon) if _icon is not None else None,
 )

@@ -58,7 +58,7 @@ choco install nssm
 
 cd services\exfin-api\installer
 .\build.ps1
-.\build.ps1 -Version 1.0.11
+.\build.ps1 -Version 1.0.12
 ```
 
 Çıktı: `installer\output\EXFIN.InsightAPI-Setup-<version>.exe`

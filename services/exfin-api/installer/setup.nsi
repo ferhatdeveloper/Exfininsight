@@ -224,7 +224,14 @@ Section "EXFIN Insight API" SecMain
   CreateShortCut "$SMPROGRAMS\EXFIN Insight\API Setup.lnk" "$INSTDIR\ExfinApi.Setup.exe" "" "$INSTDIR\icon.ico" 0
   CreateShortCut "$SMPROGRAMS\EXFIN Insight\Install Service.lnk" "$INSTDIR\install-service.cmd" "" "$INSTDIR\icon.ico" 0
   CreateShortCut "$SMPROGRAMS\EXFIN Insight\Uninstall.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\icon.ico" 0
-  CreateShortCut "$DESKTOP\EXFIN API Setup.lnk" "$INSTDIR\ExfinApi.Setup.exe" "" "$INSTDIR\icon.ico" 0
+  CreateShortCut "$DESKTOP\EXFIN Insight API.lnk" "$INSTDIR\ExfinApi.Setup.exe" "" "$INSTDIR\icon.ico" 0
+  ; Legacy name cleanup (1.0.9 and earlier)
+  Delete "$DESKTOP\EXFIN API Setup.lnk"
+
+  ; Belt-and-suspenders: WScript.Shell IconLocation (Explorer-friendly .lnk)
+  DetailPrint "Refreshing Desktop shortcut icon..."
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\create-desktop-shortcut.ps1" -InstallDir "$INSTDIR"'
+  Pop $0
 
   ; Launch WinForms setup wizard after files are on disk
   DetailPrint "Launching configuration wizard..."
@@ -268,6 +275,7 @@ Section "Uninstall"
   Pop $0
   un_svc_done:
 
+  Delete "$DESKTOP\EXFIN Insight API.lnk"
   Delete "$DESKTOP\EXFIN API Setup.lnk"
   RMDir /r "$SMPROGRAMS\EXFIN Insight"
   Delete "$INSTDIR\Uninstall.exe"

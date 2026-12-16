@@ -6,6 +6,8 @@ exfin-insight-256.png      : 256px PNG — WinForms header PictureBox (embedded 
 
 Not: Resmi Logo ERP ikonu kullanılmaz (marka belirsizliği). Ürün markası EXFIN Insight.
 
+icon.ico format: classic BI_RGB (BMP) frames — PNG-compressed ICO can show blank on Desktop .lnk.
+
 Build:
   cd services\exfin-api\installer
-  .\build.ps1 -Version 1.0.10
+  .\build.ps1 -Version 1.0.12
