@@ -51,13 +51,14 @@ Function StopAndRemoveExfinService
   DetailPrint "Stopping ExfinApi service..."
   nsExec::ExecToLog 'cmd /c net stop ExfinApi /y >nul 2>&1'
   Pop $0
-  Sleep 500
+  Sleep 800
 
   ; Prefer nssm in the existing install dir (quoted paths for Program Files)
   IfFileExists "$R0\nssm.exe" 0 try_sc_delete
     DetailPrint "Removing ExfinApi via nssm.exe..."
     nsExec::ExecToLog '"$R0\nssm.exe" stop ExfinApi'
     Pop $0
+    Sleep 400
     nsExec::ExecToLog '"$R0\nssm.exe" remove ExfinApi confirm'
     Pop $0
     Goto service_removed
@@ -87,7 +88,7 @@ Function StopAndRemoveExfinService
   ; RabbitMQ worker (optional second service)
   nsExec::ExecToStack 'cmd /c sc query ExfinApiWorker >nul 2>&1'
   Pop $0
-  IntCmp $0 0 worker_present service_done service_done
+  IntCmp $0 0 worker_present unlock_binaries unlock_binaries
   worker_present:
     DetailPrint "Stopping ExfinApiWorker..."
     nsExec::ExecToLog 'cmd /c net stop ExfinApiWorker /y >nul 2>&1'
@@ -97,12 +98,27 @@ Function StopAndRemoveExfinService
       Pop $0
       nsExec::ExecToLog '"$R0\nssm.exe" remove ExfinApiWorker confirm'
       Pop $0
-      Goto service_done
+      Goto unlock_binaries
     worker_sc:
       nsExec::ExecToLog 'cmd /c sc delete ExfinApiWorker >nul 2>&1'
       Pop $0
+  unlock_binaries:
+  ; nssm.exe / ExfinApi.exe often stay locked after stop — force release before File extract
+  DetailPrint "Releasing locks on nssm.exe / ExfinApi.exe..."
+  nsExec::ExecToLog 'cmd /c taskkill /F /IM nssm.exe /T >nul 2>&1'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c taskkill /F /IM ExfinApi.exe /T >nul 2>&1'
+  Pop $0
+  Sleep 1200
+  ; Rename locked nssm so new payload can write nssm.exe
+  IfFileExists "$R0\nssm.exe" 0 service_done
+    Delete "$R0\nssm.exe.old"
+    Rename "$R0\nssm.exe" "$R0\nssm.exe.old"
+    Delete "$R0\nssm.exe.old"
+    ; If still present (rename failed), last-chance delete
+    Delete "$R0\nssm.exe"
   service_done:
-  Sleep 300
+  Sleep 400
 FunctionEnd
 
 ; Backup $INSTDIR\.env to ${ENV_BACKUP} if present.
@@ -194,6 +210,27 @@ Section "EXFIN Insight API" SecMain
   ; Ensure dir exists for File /r
   CreateDirectory "$INSTDIR"
   SetOutPath "$INSTDIR"
+  SetOverwrite on
+
+  ; One more unlock pass right before extract (upgrade: nssm often locked)
+  StrCpy $R0 "$INSTDIR"
+  DetailPrint "Pre-extract unlock (nssm / ExfinApi)..."
+  nsExec::ExecToLog 'cmd /c net stop ExfinApi /y >nul 2>&1'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c net stop ExfinApiWorker /y >nul 2>&1'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c taskkill /F /IM nssm.exe /T >nul 2>&1'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c taskkill /F /IM ExfinApi.exe /T >nul 2>&1'
+  Pop $0
+  Sleep 1000
+  IfFileExists "$INSTDIR\nssm.exe" 0 extract_payload
+    Delete "$INSTDIR\nssm.exe.old"
+    ClearErrors
+    Rename "$INSTDIR\nssm.exe" "$INSTDIR\nssm.exe.old"
+    Delete "$INSTDIR\nssm.exe.old"
+    Delete "$INSTDIR\nssm.exe"
+  extract_payload:
 
   File /r "__STAGE_DIR__\*.*"
 
