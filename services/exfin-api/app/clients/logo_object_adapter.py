@@ -1,8 +1,11 @@
 """
 Opsiyonel Logo Object adaptörü.
 
-- Varsayılan: LOGO_OBJECT_ENABLED=false → tüm ERP işleri MSSQL REST API üzerinden
-- Windows'ta açılınca: COM (progid) veya EXE subprocess (LOGO_OBJECT_EXE_PATH)
+- Okuma: varsayılan MSSQL (havuz / database/execute). Object get_table opt-in
+  (LOGO_OBJECT_READ_VIA_OBJECT=false).
+- Yazma: LOGO_OBJECT_WRITE_ENABLED — yalnızca Object; MSSQL DML yok.
+- Idle: LOGO_OBJECT_IDLE_POLICY + max_concurrent (varsayılan tek yazma).
+- Windows'ta: COM (progid) veya EXE subprocess (LOGO_OBJECT_EXE_PATH)
 - Mac/Linux: import-safe; enabled olsa bile net hata döner
 
 Hook noktaları (Windows):
@@ -16,27 +19,107 @@ import json
 import logging
 import subprocess
 import sys
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, AsyncIterator, Optional
 
 from app.config import Settings, get_settings
-from app.models.schemas import LogoObjectRequest, LogoObjectResponse
+from app.models.schemas import (
+    CreateDocumentRequest,
+    CreateDocumentResponse,
+    LogoObjectRequest,
+    LogoObjectResponse,
+)
+from app.rate_limit import ConcurrentLimiter
 
 logger = logging.getLogger(__name__)
+
+# Okuma (LOGO_OBJECT_ENABLED yeterli)
+READ_OPERATIONS = frozenset(
+    {
+        "open_firm",
+        "open",
+        "get_table",
+        "table",
+        "get_object",
+        "object",
+    }
+)
+
+# Yazma (LOGO_OBJECT_WRITE_ENABLED şart)
+WRITE_OPERATIONS = frozenset(
+    {
+        "create_document",
+        "document",
+        "execute_script",
+        "run_script",
+        "script",
+        "custom",
+    }
+)
+
+# create_document için güvenli belge tipi allowlist (fixture kökleriyle uyumlu + genel)
+DEFAULT_DOCUMENT_TYPES = frozenset(
+    {
+        "SALES_INVOICES",
+        "PURCHASE_INVOICES",
+        "DAT_LOCAL",
+        "STORAGE_TRANSFER",
+        "ORDER_SLIPS",
+        "DISPATCHES",
+        "ARP_VOUCHERS",
+        "SAFEDEPOSITS",
+        "BANKVOUCHERS",
+        "DEMAND_SLIPS",
+    }
+)
 
 
 class LogoObjectDisabled(Exception):
     """Logo Object kapalı veya bu host'ta kullanılamıyor."""
 
 
+class LogoObjectWriteDisabled(Exception):
+    """Object yazma kapalı (LOGO_OBJECT_WRITE_ENABLED=false)."""
+
+
+class LogoObjectReadDisabled(Exception):
+    """Object ile okuma kapalı (LOGO_OBJECT_READ_VIA_OBJECT=false)."""
+
+
+class LogoObjectBusy(Exception):
+    """Object yazma slot’u dolu (IDLE_POLICY=reject)."""
+
+
 class LogoObjectAdapter:
     def __init__(self, settings: Optional[Settings] = None) -> None:
         self.settings = settings or get_settings()
         self._com: Any = None
+        max_c = max(1, int(getattr(self.settings, "logo_object_max_concurrent", 1) or 1))
+        self._write_limiter = ConcurrentLimiter(max_c)
 
     @property
     def enabled(self) -> bool:
         return bool(self.settings.logo_object_enabled)
+
+    @property
+    def write_enabled(self) -> bool:
+        return bool(self.enabled and self.settings.logo_object_write_enabled)
+
+    @property
+    def read_via_object(self) -> bool:
+        """Opt-in: get_table / open_firm COM. Varsayılan False → okuma MSSQL."""
+        return bool(
+            self.enabled and getattr(self.settings, "logo_object_read_via_object", False)
+        )
+
+    @property
+    def idle_policy(self) -> str:
+        raw = (getattr(self.settings, "logo_object_idle_policy", None) or "serialize")
+        pol = str(raw).strip().lower()
+        if pol not in {"serialize", "reject", "queue"}:
+            return "serialize"
+        return pol
 
     @property
     def available(self) -> bool:
@@ -46,6 +129,12 @@ class LogoObjectAdapter:
         if mode in {"stub", "http"}:
             return True
         return sys.platform.startswith("win")
+
+    def custom_method_allowlist(self) -> frozenset[str]:
+        raw = (self.settings.logo_object_custom_methods or "").strip()
+        if not raw:
+            return frozenset()
+        return frozenset(m.strip() for m in raw.split(",") if m.strip())
 
     def _resolve_mode(self) -> str:
         mode = (self.settings.logo_object_mode or "auto").lower()
@@ -61,8 +150,22 @@ class LogoObjectAdapter:
 
     def status(self) -> dict[str, Any]:
         mode = self._resolve_mode()
+        allow = sorted(self.custom_method_allowlist())
         return {
             "enabled": self.enabled,
+            "write_enabled": self.write_enabled,
+            "write_config_flag": "LOGO_OBJECT_WRITE_ENABLED",
+            "write_config_value": bool(self.settings.logo_object_write_enabled),
+            "read_via_object": self.read_via_object,
+            "read_via_object_flag": "LOGO_OBJECT_READ_VIA_OBJECT",
+            "read_via_object_value": bool(
+                getattr(self.settings, "logo_object_read_via_object", False)
+            ),
+            "idle_policy": self.idle_policy,
+            "idle_policy_flag": "LOGO_OBJECT_IDLE_POLICY",
+            "max_concurrent": self._write_limiter.max_concurrent,
+            "write_slots": self._write_limiter.stats(),
+            "write_queue": getattr(self.settings, "logo_object_write_queue", "") or None,
             "platform": sys.platform,
             "available": self.available,
             "mode": mode,
@@ -70,17 +173,43 @@ class LogoObjectAdapter:
             "dll_path": getattr(self.settings, "logo_object_dll_path", "") or None,
             "exe_path": self.settings.logo_object_exe_path or None,
             "http_url": self.settings.logo_object_http_url or None,
+            "read_operations": sorted(READ_OPERATIONS),
+            "write_operations": sorted(WRITE_OPERATIONS),
+            "custom_methods_allowlist": allow,
+            "document_types_allowlist": sorted(DEFAULT_DOCUMENT_TYPES),
+            "primary_read": "mssql",
+            "mssql_dml": False,
             "message": (
-                "Logo Object aktif."
+                (
+                    "Logo Object aktif"
+                    + (" (yazma açık)." if self.write_enabled else " (yazma kapalı).")
+                    + (
+                        " Okuma COM açık (önerilmez)."
+                        if self.read_via_object
+                        else " Okuma: MSSQL."
+                    )
+                )
                 if self.available and self.enabled
                 else (
                     "Logo Object kapalı (LOGO_OBJECT_ENABLED=false). "
-                    "Birincil yol: MSSQL (/api/v1/database/*)."
+                    "Birincil yol: MSSQL (/api/v1/database/* — yalnız SELECT)."
                     if not self.enabled
                     else "Logo Object: Windows COM/EXE, HTTP sidecar veya mode=stub."
                 )
             ),
         }
+
+    @asynccontextmanager
+    async def write_slot(self) -> AsyncIterator[None]:
+        """Object yazma slot’u — varsayılan tek eşzamanlı (serialize)."""
+        policy = self.idle_policy
+        if policy == "reject" and self._write_limiter.in_flight >= self._write_limiter.max_concurrent:
+            raise LogoObjectBusy(
+                "Logo Object yazma meşgul (LOGO_OBJECT_IDLE_POLICY=reject). "
+                "Bekleyin veya use_queue / RabbitMQ kullanın."
+            )
+        async with self._write_limiter.slot():
+            yield
 
     def open_firm(self, firm_no: str, period: str) -> dict[str, Any]:
         """Hook: firma/dönem bağlamı aç."""
@@ -141,7 +270,7 @@ if (Qry.OpenDirect()) {{
         if not self.enabled:
             raise LogoObjectDisabled(
                 "Logo Object disabled (LOGO_OBJECT_ENABLED=false). "
-                "Use /api/v1/database/execute (MSSQL) instead."
+                "Use /api/v1/database/execute (MSSQL SELECT) instead."
             )
         mode = self._resolve_mode()
         if mode in {"stub", "http"}:
@@ -151,6 +280,75 @@ if (Qry.OpenDirect()) {{
                 "Logo Object COM/EXE requires Windows with Logo Object Runtime."
             )
         return mode
+
+    def _ensure_write(self) -> None:
+        if not self.write_enabled:
+            raise LogoObjectWriteDisabled(
+                "Logo Object yazma kapalı (LOGO_OBJECT_WRITE_ENABLED=false). "
+                "Belge oluşturma / script / custom için Setup'ta yazma iznini açın. "
+                "MSSQL DML açılmaz; yazma yalnızca Object COM/EXE."
+            )
+
+    def _classify_operation(self, op: str) -> str:
+        """'read' | 'write' | 'unknown'"""
+        if op in READ_OPERATIONS:
+            return "read"
+        if op in WRITE_OPERATIONS:
+            return "write"
+        return "unknown"
+
+    def _ensure_read_via_object(self) -> None:
+        if not self.read_via_object:
+            raise LogoObjectReadDisabled(
+                "Object ile okuma kapalı (LOGO_OBJECT_READ_VIA_OBJECT=false). "
+                "Okuma: GET/POST /api/v1/queries/*/run veya POST /api/v1/database/execute "
+                "(MSSQL SELECT). Object get_table/open_firm için opt-in flag gerekir."
+            )
+
+    def _ensure_operation_allowed(self, op: str, payload: dict[str, Any]) -> None:
+        kind = self._classify_operation(op)
+        if kind == "read":
+            self._ensure_read_via_object()
+            return
+        if kind == "write":
+            self._ensure_write()
+            if op == "custom":
+                method = str(payload.get("method") or "").strip()
+                allow = self.custom_method_allowlist()
+                if not method:
+                    raise ValueError("custom operation requires payload.method")
+                if not allow:
+                    raise LogoObjectWriteDisabled(
+                        "custom COM metodu kapalı: LOGO_OBJECT_CUSTOM_METHODS "
+                        "allowlist boş. Örn: NewDocument,Post,Apply"
+                    )
+                if method not in allow:
+                    raise LogoObjectWriteDisabled(
+                        f"COM metodu allowlist dışı: {method}. "
+                        f"İzinli: {', '.join(sorted(allow))}"
+                    )
+            return
+        # Rastgele COM metodu (production): kapalı — yazma + custom allowlist şart
+        self._ensure_write()
+        allow = self.custom_method_allowlist()
+        if op not in allow:
+            raise LogoObjectWriteDisabled(
+                f"Bilinmeyen Object operation kapalı: {op}. "
+                "İzinli okuma (opt-in): open_firm, get_table, get_object. "
+                "Yazma: create_document, execute_script, custom (allowlist). "
+                "Veya LOGO_OBJECT_CUSTOM_METHODS içine metod ekleyin."
+            )
+
+    def _normalize_document_type(self, doc_type: str) -> str:
+        name = (doc_type or "").strip().upper()
+        if not name:
+            raise ValueError("document_type zorunlu")
+        if name not in DEFAULT_DOCUMENT_TYPES:
+            raise ValueError(
+                f"document_type allowlist dışı: {doc_type}. "
+                f"İzinli: {', '.join(sorted(DEFAULT_DOCUMENT_TYPES))}"
+            )
+        return name
 
     def _ensure_com(self) -> Any:
         if self._com is not None:
@@ -205,6 +403,7 @@ if (Qry.OpenDirect()) {{
                 data=None,
                 message=f"Logo Object HTTP bridge failed: {e}",
                 enabled=True,
+                write_enabled=self.write_enabled,
             )
         if resp.status_code >= 400:
             return LogoObjectResponse(
@@ -213,6 +412,7 @@ if (Qry.OpenDirect()) {{
                 data=None,
                 message=f"HTTP {resp.status_code}: {resp.text[:500]}",
                 enabled=True,
+                write_enabled=self.write_enabled,
             )
         try:
             data = resp.json()
@@ -224,6 +424,7 @@ if (Qry.OpenDirect()) {{
             data=_safe_serialize(data),
             message="ok",
             enabled=True,
+            write_enabled=self.write_enabled,
         )
 
     def _run_exe(self, envelope: dict[str, Any]) -> Any:
@@ -262,6 +463,236 @@ if (Qry.OpenDirect()) {{
         except json.JSONDecodeError:
             return {"raw": out}
 
+    def probe_login(
+        self,
+        *,
+        username: str,
+        password: str,
+        firm_no: str = "001",
+        period: str = "01",
+        progid: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """Setup / admin: COM Login ile kullanici-sifre dogrula (yazma yok)."""
+        if sys.platform != "win32":
+            return {
+                "ok": False,
+                "error": "Logo Object COM yalnizca Windows'ta.",
+            }
+        user = (username or "").strip()
+        if not user or password is None or password == "":
+            return {
+                "ok": False,
+                "error": "Logo kullanici ve sifre zorunlu.",
+            }
+        firm = (firm_no or "001").strip() or "001"
+        per = (period or "01").strip() or "01"
+        pid = (progid or self.settings.logo_object_progid or "Logo.Object").strip()
+        try:
+            import win32com.client  # type: ignore
+        except ImportError as e:
+            return {"ok": False, "error": f"pywin32 yok: {e}"}
+        com = None
+        try:
+            com = win32com.client.Dispatch(pid)
+        except Exception as e:
+            dll = getattr(self.settings, "logo_object_dll_path", "") or ""
+            return {
+                "ok": False,
+                "error": f"Dispatch {pid} basarisiz: {e}",
+                "progid": pid,
+                "dll_path": dll or None,
+            }
+        used = None
+        last_err = ""
+        raw = None
+        try:
+            for login_name in ("Login", "Connect", "Open"):
+                login_fn = getattr(com, login_name, None)
+                if not callable(login_fn):
+                    continue
+                try:
+                    raw = login_fn(user, password, firm, per)
+                    used = login_name
+                    break
+                except TypeError:
+                    try:
+                        raw = login_fn()
+                        used = login_name + "(noargs)"
+                        break
+                    except Exception as e2:
+                        last_err = f"{login_name}: {e2}"
+                except Exception as e:
+                    last_err = f"{login_name}: {e}"
+            if used is None:
+                return {
+                    "ok": False,
+                    "error": last_err or "Login/Connect/Open yok veya basarisiz",
+                    "progid": pid,
+                }
+            if raw is False or (isinstance(raw, str) and raw.lower() == "false"):
+                return {
+                    "ok": False,
+                    "error": f"{used} return=False (kullanici/sifre veya firma?)",
+                    "progid": pid,
+                    "method": used,
+                }
+            return {
+                "ok": True,
+                "method": used,
+                "progid": pid,
+                "firm_no": firm,
+                "period": per,
+                "username": user,
+                "return": _safe_serialize(raw),
+                "message": f"OK Object {used} ProgID={pid} firm={firm}/{per}",
+            }
+        finally:
+            for bye in ("Logout", "Disconnect", "Close", "Quit"):
+                fn = getattr(com, bye, None) if com is not None else None
+                if callable(fn):
+                    try:
+                        fn()
+                    except Exception:
+                        pass
+
+    def _com_login(self, com: Any, firm: str, per: str) -> None:
+        for login_name in ("Login", "Connect", "Open"):
+            login_fn = getattr(com, login_name, None)
+            if callable(login_fn):
+                try:
+                    login_fn(
+                        self.settings.logo_object_username or "",
+                        self.settings.logo_object_password or "",
+                        firm,
+                        per,
+                    )
+                except TypeError:
+                    try:
+                        login_fn()
+                    except Exception:
+                        pass
+                except Exception as e:
+                    logger.warning("Logo Object %s: %s", login_name, e)
+                break
+
+    def _dispatch_com(
+        self,
+        com: Any,
+        op: str,
+        payload: dict[str, Any],
+        firm: str,
+        per: str,
+    ) -> Any:
+        if op in {"open_firm", "open"}:
+            return {"firm_no": firm, "period": per, "opened": True}
+        if op in {"execute_script", "run_script", "script"}:
+            script = payload.get("script") or payload.get("code") or ""
+            fn = getattr(com, "ExecuteScript", None) or getattr(com, "RunScript", None)
+            if not callable(fn):
+                raise AttributeError("ExecuteScript/RunScript not found on COM object")
+            return fn(script)
+        if op in {"get_table", "table"}:
+            name = payload.get("name") or payload.get("table")
+            fn = getattr(com, "GetTable", None) or getattr(com, "Table", None)
+            if not callable(fn):
+                raise AttributeError("GetTable not found on COM object")
+            return fn(name)
+        if op in {"get_object", "object"}:
+            name = payload.get("name") or payload.get("object")
+            fn = getattr(com, "GetObject", None) or getattr(com, "Object", None)
+            if not callable(fn):
+                raise AttributeError("GetObject not found on COM object")
+            return fn(name)
+        if op in {"create_document", "document"}:
+            return self._com_create_document(com, payload)
+        if op == "custom":
+            method = payload.get("method")
+            args = payload.get("args") or []
+            kwargs = payload.get("kwargs") or {}
+            fn = getattr(com, method, None)
+            if not callable(fn):
+                raise AttributeError(f"COM method not found: {method}")
+            return fn(*args, **kwargs) if kwargs else fn(*args)
+        # Allowlisted unknown op name → COM method
+        fn = getattr(com, op, None)
+        if not callable(fn):
+            raise AttributeError(f"Unknown Logo Object operation: {op}")
+        return fn(**payload) if payload else fn()
+
+    def _com_create_document(self, com: Any, payload: dict[str, Any]) -> Any:
+        doc_type = self._normalize_document_type(
+            str(payload.get("type") or payload.get("document_type") or "")
+        )
+        fn = getattr(com, "NewDocument", None) or getattr(com, "CreateDocument", None)
+        if not callable(fn):
+            raise AttributeError("NewDocument/CreateDocument not found")
+        doc = fn(doc_type)
+        xml = payload.get("xml")
+        if xml and doc is not None:
+            for setter in ("LoadFromXML", "LoadXML", "ImportXML", "SetXML"):
+                set_fn = getattr(doc, setter, None)
+                if callable(set_fn):
+                    set_fn(xml)
+                    break
+        data = payload.get("data")
+        if isinstance(data, dict) and doc is not None:
+            for key, val in data.items():
+                try:
+                    if hasattr(doc, key):
+                        setattr(doc, key, val)
+                except Exception:
+                    pass
+        if payload.get("post") and doc is not None:
+            for post_name in ("Post", "Apply", "Save", "Update"):
+                post_fn = getattr(doc, post_name, None)
+                if callable(post_fn):
+                    post_fn()
+                    break
+        return {
+            "document_type": doc_type,
+            "posted": bool(payload.get("post")),
+            "result": _safe_serialize(doc),
+        }
+
+    async def create_document(
+        self,
+        body: CreateDocumentRequest,
+        *,
+        firm_no: Optional[str] = None,
+        period: Optional[str] = None,
+    ) -> CreateDocumentResponse:
+        """Güvenli belge oluşturma — yazma flag + tip allowlist."""
+        self._ensure_runtime()
+        self._ensure_write()
+        doc_type = self._normalize_document_type(body.document_type)
+        firm = firm_no or body.firm_no or self.settings.logo_object_firm_no
+        per = period or body.period or self.settings.logo_object_period
+        payload = {
+            "type": doc_type,
+            "document_type": doc_type,
+            "xml": body.xml,
+            "data": body.data,
+            "post": body.post,
+        }
+        req = LogoObjectRequest(
+            operation="create_document",
+            firm_no=firm,
+            period=per,
+            payload=payload,
+        )
+        resp = await self.execute(req, firm_no=firm, period=per)
+        return CreateDocumentResponse(
+            success=resp.success,
+            operation="create_document",
+            document_type=doc_type,
+            data=resp.data,
+            message=resp.message,
+            enabled=resp.enabled,
+            write_enabled=self.write_enabled,
+            firm_no=firm,
+            period=per,
+        )
+
     async def execute(
         self,
         body: LogoObjectRequest,
@@ -275,6 +706,60 @@ if (Qry.OpenDirect()) {{
         op = (body.operation or "").strip()
         payload = body.payload or {}
 
+        try:
+            self._ensure_operation_allowed(op, payload)
+        except (
+            LogoObjectWriteDisabled,
+            LogoObjectReadDisabled,
+            ValueError,
+        ) as e:
+            return LogoObjectResponse(
+                success=False,
+                operation=op,
+                data=None,
+                message=str(e),
+                enabled=True,
+                write_enabled=self.write_enabled,
+            )
+
+        kind = self._classify_operation(op)
+        use_write_slot = kind == "write" or (
+            kind == "unknown" and self.write_enabled
+        )
+
+        async def _run() -> LogoObjectResponse:
+            return await self._execute_unlocked(
+                mode=mode,
+                op=op,
+                firm=firm,
+                per=per,
+                payload=payload,
+            )
+
+        if use_write_slot:
+            try:
+                async with self.write_slot():
+                    return await _run()
+            except LogoObjectBusy as e:
+                return LogoObjectResponse(
+                    success=False,
+                    operation=op,
+                    data=None,
+                    message=str(e),
+                    enabled=True,
+                    write_enabled=self.write_enabled,
+                )
+        return await _run()
+
+    async def _execute_unlocked(
+        self,
+        *,
+        mode: str,
+        op: str,
+        firm: str,
+        per: str,
+        payload: dict[str, Any],
+    ) -> LogoObjectResponse:
         if mode == "stub":
             return LogoObjectResponse(
                 success=True,
@@ -284,10 +769,12 @@ if (Qry.OpenDirect()) {{
                     "firm_no": firm,
                     "period": per,
                     "payload": payload,
+                    "write_enabled": self.write_enabled,
                     "hint": "Set LOGO_OBJECT_MODE=com|exe|http for real calls",
                 },
                 message="stub ok (no COM/EXE invoked)",
                 enabled=True,
+                write_enabled=self.write_enabled,
             )
 
         if mode == "http":
@@ -316,6 +803,7 @@ if (Qry.OpenDirect()) {{
                     data=_safe_serialize(result),
                     message="ok",
                     enabled=True,
+                    write_enabled=self.write_enabled,
                 )
             except LogoObjectDisabled as e:
                 return LogoObjectResponse(
@@ -324,82 +812,34 @@ if (Qry.OpenDirect()) {{
                     data=None,
                     message=str(e),
                     enabled=True,
+                    write_enabled=self.write_enabled,
                 )
 
         # COM path
         com = self._ensure_com()
-        for login_name in ("Login", "Connect", "Open"):
-            login_fn = getattr(com, login_name, None)
-            if callable(login_fn):
-                try:
-                    login_fn(
-                        self.settings.logo_object_username or "",
-                        self.settings.logo_object_password or "",
-                        firm,
-                        per,
-                    )
-                except TypeError:
-                    try:
-                        login_fn()
-                    except Exception:
-                        pass
-                except Exception as e:
-                    logger.warning("Logo Object %s: %s", login_name, e)
-                break
+        self._com_login(com, firm, per)
 
         try:
-            result: Any = None
-            if op in {"open_firm", "open"}:
-                result = {"firm_no": firm, "period": per, "opened": True}
-            elif op in {"execute_script", "run_script", "script"}:
-                script = payload.get("script") or payload.get("code") or ""
-                fn = getattr(com, "ExecuteScript", None) or getattr(com, "RunScript", None)
-                if not callable(fn):
-                    raise AttributeError("ExecuteScript/RunScript not found on COM object")
-                result = fn(script)
-            elif op in {"get_table", "table"}:
-                name = payload.get("name") or payload.get("table")
-                fn = getattr(com, "GetTable", None) or getattr(com, "Table", None)
-                if not callable(fn):
-                    raise AttributeError("GetTable not found on COM object")
-                result = fn(name)
-            elif op in {"get_object", "object"}:
-                name = payload.get("name") or payload.get("object")
-                fn = getattr(com, "GetObject", None) or getattr(com, "Object", None)
-                if not callable(fn):
-                    raise AttributeError("GetObject not found on COM object")
-                result = fn(name)
-            elif op in {"create_document", "document"}:
-                doc_type = payload.get("type") or payload.get("document_type")
-                fn = getattr(com, "NewDocument", None) or getattr(com, "CreateDocument", None)
-                if not callable(fn):
-                    raise AttributeError("NewDocument/CreateDocument not found")
-                result = fn(doc_type)
-            elif op == "custom":
-                method = payload.get("method")
-                args = payload.get("args") or []
-                kwargs = payload.get("kwargs") or {}
-                if not method:
-                    raise ValueError("custom operation requires payload.method")
-                fn = getattr(com, method, None)
-                if not callable(fn):
-                    raise AttributeError(f"COM method not found: {method}")
-                result = fn(*args, **kwargs) if kwargs else fn(*args)
-            else:
-                fn = getattr(com, op, None)
-                if not callable(fn):
-                    raise AttributeError(f"Unknown Logo Object operation: {op}")
-                result = fn(**payload) if payload else fn()
-
+            result = self._dispatch_com(com, op, payload, firm, per)
             return LogoObjectResponse(
                 success=True,
                 operation=op,
                 data=_safe_serialize(result),
                 message="ok",
                 enabled=True,
+                write_enabled=self.write_enabled,
             )
         except LogoObjectDisabled:
             raise
+        except LogoObjectWriteDisabled as e:
+            return LogoObjectResponse(
+                success=False,
+                operation=op,
+                data=None,
+                message=str(e),
+                enabled=True,
+                write_enabled=self.write_enabled,
+            )
         except Exception as e:
             logger.exception("Logo Object operation failed: %s", op)
             return LogoObjectResponse(
@@ -408,6 +848,7 @@ if (Qry.OpenDirect()) {{
                 data=None,
                 message=str(e),
                 enabled=True,
+                write_enabled=self.write_enabled,
             )
 
 

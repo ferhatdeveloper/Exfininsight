@@ -24,6 +24,8 @@ public sealed class MainForm : Form
     private readonly Label _firmLockHint = new();
     private readonly Label _lanlyHint = new();
     private readonly Button _btnRefreshMerkez = new();
+    private readonly Button _btnTestObject = new();
+    private readonly Button _btnTestObjectTab = new();
     private readonly TextBox _mssqlHost = new();
     private readonly TextBox _mssqlPort = new();
     private readonly TextBox _mssqlDb = new();
@@ -471,18 +473,25 @@ public sealed class MainForm : Form
         _lanlyHint.Text = "Server Code = firma kodu · BI: insight.lanly.app";
         group.Controls.Add(_lanlyHint);
 
-        // Merkezden yenile — alanlarin altinda (ustte firma kodu yaninda degil)
+        // Merkezden yenile + Object ile kontrol — alanlarin altinda
         _btnRefreshMerkez.Text = "Merkezden yenile";
         _btnRefreshMerkez.Location = new Point(16, y + 56);
         _btnRefreshMerkez.Size = new Size(160, 32);
         UiTheme.StyleSecondaryButton(_btnRefreshMerkez);
         group.Controls.Add(_btnRefreshMerkez);
 
+        _btnTestObject.Text = "Object ile kontrol";
+        _btnTestObject.Location = new Point(188, y + 56);
+        _btnTestObject.Size = new Size(168, 32);
+        UiTheme.StyleSecondaryButton(_btnTestObject);
+        _btnTestObject.Click += (_, _) => TestLogoObject();
+        group.Controls.Add(_btnTestObject);
+
         var hint = UiTheme.CreateSectionHint(
             "Firma adi bir kez → RetailEX merkez tenant_registry (Server Code).\n" +
             "Public API: https://{kod}.lanly.app (Cloudflare).\n" +
             "Lisans bitis / max kullanici yalnizca merkezden (Setup'ta degistirilemez).\n" +
-            "Logo Object aciksa kullanici+sifre zorunlu. Alttaki «Merkezden yenile» ile satiri cekin.",
+            "Logo Object: kullanici+sifre gir → «Object ile kontrol» (COM Login). «Merkezden yenile» satiri ceker.",
             640);
         hint.Location = new Point(16, y + 96);
         hint.Size = new Size(660, 72);
@@ -628,19 +637,27 @@ public sealed class MainForm : Form
 
         var paths = UiTheme.CreateGroup("DLL / EXE yolu");
         paths.Location = new Point(8, 272);
-        paths.Size = new Size(700, 200);
+        paths.Size = new Size(700, 250);
 
         var y = 28;
         y = AddPathField(paths, "DLL yolu", _dllPath, y, "DLL|*.dll|Tum|*.*", "Logo Object DLL secin");
         y = AddPathField(paths, "EXE yolu", _exePath, y, "EXE|*.exe|Tum|*.*", "Logo Object EXE secin");
         y = AddField(paths, "ProgID", _progId, y);
 
+        _btnTestObjectTab.Text = "Object ile kontrol (Login)";
+        _btnTestObjectTab.Location = new Point(134, y);
+        _btnTestObjectTab.Size = new Size(220, 32);
+        UiTheme.StylePrimaryButton(_btnTestObjectTab);
+        _btnTestObjectTab.Click += (_, _) => TestLogoObject();
+        paths.Controls.Add(_btnTestObjectTab);
+        y += 40;
+
         var hint = UiTheme.CreateSectionHint(
-            "Ornek: C:\\Logo\\Objects\\LogoObjects.dll — Okuma her zaman MSSQL. " +
-            "Yazma tikliyse: POST /logo/object/documents veya write-from-query.",
+            "Firma sekmesindeki Logo kullanici/sifre + ProgID ile COM Login dener.\n" +
+            "Okuma her zaman MSSQL. Yazma tikliyse: /logo/object/documents.",
             660);
-        hint.Location = new Point(16, y + 6);
-        hint.Size = new Size(660, 36);
+        hint.Location = new Point(16, y + 4);
+        hint.Size = new Size(660, 40);
         paths.Controls.Add(hint);
 
         panel.Controls.Add(paths);
@@ -849,6 +866,56 @@ public sealed class MainForm : Form
         _status.Text = msg;
         MessageBox.Show(msg, "MSSQL test", MessageBoxButtons.OK,
             ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+    }
+
+    private void TestLogoObject()
+    {
+        if (!_objEnabled.Checked)
+        {
+            MessageBox.Show(
+                "Once «3. Object» sekmesinde Logo Object etkin isaretleyin.",
+                "Object test",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(_logoUser.Text) || string.IsNullOrEmpty(_logoPass.Text))
+        {
+            MessageBox.Show(
+                "Logo kullanici ve sifre gerekli (1. Firma sekmesi).",
+                "Object test",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            return;
+        }
+
+        var firmNo = string.IsNullOrWhiteSpace(_firm.Text) ? "001" : _firm.Text.Trim();
+        var period = string.IsNullOrWhiteSpace(_period.Text) ? "01" : _period.Text.Trim();
+        var progId = string.IsNullOrWhiteSpace(_progId.Text) ? "Logo.Object" : _progId.Text.Trim();
+
+        _status.Text = "Logo Object COM Login deneniyor...";
+        Application.DoEvents();
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            var (ok, msg) = ServiceHelper.TestLogoObject(
+                progId,
+                _dllPath.Text.Trim(),
+                _logoUser.Text.Trim(),
+                _logoPass.Text,
+                firmNo,
+                period);
+            _status.Text = TruncUi(msg, 120);
+            MessageBox.Show(
+                msg,
+                ok ? "Object test OK" : "Object test",
+                MessageBoxButtons.OK,
+                ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            Cursor = Cursors.Default;
+        }
     }
 
     private static string NewJwtSecret()

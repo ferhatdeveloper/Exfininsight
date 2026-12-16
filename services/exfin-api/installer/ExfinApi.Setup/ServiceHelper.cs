@@ -517,4 +517,166 @@ try {{
             return (false, $"MSSQL baglanti hatasi: {ex.Message}");
         }
     }
+
+    /// <summary>
+    /// Logo Object COM Login(user, pass, firm, period) — Setup'ta kimlik dogrulama.
+    /// ProgID (ornek Logo.Object) gerekir; DLL yolu bilgilendirme / hata mesajinda kullanilir.
+    /// </summary>
+    public static (bool Ok, string Message) TestLogoObject(
+        string progId,
+        string? dllPath,
+        string username,
+        string password,
+        string firmNo,
+        string period)
+    {
+        if (string.IsNullOrWhiteSpace(username))
+            return (false, "Logo kullanici bos — Object testi icin zorunlu.");
+        if (string.IsNullOrEmpty(password))
+            return (false, "Logo sifre bos — Object testi icin zorunlu.");
+
+        var pid = string.IsNullOrWhiteSpace(progId) ? "Logo.Object" : progId.Trim();
+        var firm = string.IsNullOrWhiteSpace(firmNo) ? "001" : firmNo.Trim();
+        var per = string.IsNullOrWhiteSpace(period) ? "01" : period.Trim();
+        var dll = (dllPath ?? "").Trim();
+
+        string jsonPath;
+        try
+        {
+            var payload = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                progId = pid,
+                dllPath = dll,
+                username = username.Trim(),
+                password,
+                firmNo = firm,
+                period = per,
+            });
+            jsonPath = Path.Combine(Path.GetTempPath(), "exfin-object-test-" + Guid.NewGuid().ToString("N") + ".json");
+            File.WriteAllText(jsonPath, payload, System.Text.Encoding.UTF8);
+        }
+        catch (Exception ex)
+        {
+            return (false, "Object test dosyasi yazilamadi: " + ex.Message);
+        }
+
+        // ASCII-only PS; credentials from JSON (no shell quoting of password)
+        var ps = $@"
+$ErrorActionPreference = 'Stop'
+$jsonPath = '{jsonPath.Replace("'", "''")}'
+try {{
+  if (-not (Test-Path -LiteralPath $jsonPath)) {{ Write-Output 'FAIL: test json yok'; exit 3 }}
+  $p = Get-Content -LiteralPath $jsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+  $progId = [string]$p.progId
+  $dll = [string]$p.dllPath
+  $user = [string]$p.username
+  $pass = [string]$p.password
+  $firm = [string]$p.firmNo
+  $per = [string]$p.period
+  if ([string]::IsNullOrWhiteSpace($progId)) {{ $progId = 'Logo.Object' }}
+  if ([string]::IsNullOrWhiteSpace($firm)) {{ $firm = '001' }}
+  if ([string]::IsNullOrWhiteSpace($per)) {{ $per = '01' }}
+  if ([string]::IsNullOrWhiteSpace($user)) {{ Write-Output 'FAIL: username bos'; exit 4 }}
+
+  $com = $null
+  try {{
+    $com = New-Object -ComObject $progId
+  }} catch {{
+    $hint = ''
+    if ($dll -and -not (Test-Path -LiteralPath $dll)) {{ $hint = ' DLL bulunamadi: ' + $dll }}
+    elseif ($dll) {{ $hint = ' DLL mevcut; ProgID kayitli mi kontrol edin: ' + $dll }}
+    Write-Output ('FAIL Dispatch ' + $progId + ': ' + $_.Exception.Message + $hint)
+    exit 2
+  }}
+
+  $ok = $false
+  $detail = ''
+  $used = ''
+  foreach ($name in @('Login','Connect','Open')) {{
+    try {{
+      $result = $null
+      try {{
+        $result = $com.$name($user, $pass, $firm, $per)
+      }} catch [System.Runtime.InteropServices.COMException] {{
+        throw
+      }} catch {{
+        # arity farki: parametresiz dene
+        try {{ $result = $com.$name(); $detail = 'parametresiz ' + $name }} catch {{ throw }}
+      }}
+      $used = $name
+      $rv = if ($null -eq $result) {{ '(null)' }} else {{ [string]$result }}
+      # Bazi surumlerde 0/False = basarisiz, 1/True = OK; bazilarinda 0 = OK.
+      # Acik False / 'False' / negatif → fail; digerleri (null, 0, 1, True) → OK + raw.
+      if ($result -is [bool] -and $result -eq $false) {{
+        Write-Output ('FAIL ' + $name + ' return=False (kullanici/sifre veya firma?)')
+        exit 5
+      }}
+      if ($rv -eq 'False' -or $rv -eq 'false') {{
+        Write-Output ('FAIL ' + $name + ' return=False (kullanici/sifre veya firma?)')
+        exit 5
+      }}
+      $ok = $true
+      if (-not $detail) {{ $detail = 'return=' + $rv }}
+      break
+    }} catch {{
+      $detail = $name + ': ' + $_.Exception.Message
+    }}
+  }}
+
+  try {{
+    foreach ($bye in @('Logout','Disconnect','Close','Quit')) {{
+      try {{ $null = $com.$bye() }} catch {{ }}
+    }}
+  }} catch {{ }}
+
+  if ($ok) {{
+    Write-Output ('OK Object ' + $used + ' ProgID=' + $progId + ' firm=' + $firm + '/' + $per + ' user=' + $user + ' ' + $detail)
+    exit 0
+  }}
+  Write-Output ('FAIL Object Login/Connect/Open: ' + $detail)
+  exit 6
+}} catch {{
+  Write-Output ('FAIL Object: ' + $_.Exception.Message)
+  exit 1
+}} finally {{
+  Remove-Item -LiteralPath $jsonPath -Force -ErrorAction SilentlyContinue
+}}
+";
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.System),
+                    "WindowsPowerShell", "v1.0", "powershell.exe"),
+                Arguments = "-NoProfile -ExecutionPolicy Bypass -Command " + QuotePs(ps),
+                WorkingDirectory = InstallDir,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            using var p = Process.Start(psi);
+            if (p is null) return (false, "PowerShell baslatilamadi");
+            var stdout = p.StandardOutput.ReadToEnd();
+            var stderr = p.StandardError.ReadToEnd();
+            if (!p.WaitForExit(45_000))
+            {
+                try { p.Kill(entireProcessTree: true); } catch { /* ignore */ }
+                return (false, "Object test zaman asimina ugradi (45s).");
+            }
+            var msg = string.IsNullOrWhiteSpace(stdout) ? stderr : stdout;
+            msg = (msg ?? "").Trim();
+            var ok = p.ExitCode == 0
+                     || msg.StartsWith("OK Object", StringComparison.OrdinalIgnoreCase);
+            if (string.IsNullOrWhiteSpace(msg))
+                msg = ok ? "OK Object" : $"Object test exit={p.ExitCode}";
+            return (ok, msg);
+        }
+        catch (Exception ex)
+        {
+            try { File.Delete(jsonPath); } catch { /* ignore */ }
+            return (false, "Object test hata: " + ex.Message);
+        }
+    }
 }

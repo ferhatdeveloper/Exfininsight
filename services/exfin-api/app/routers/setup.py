@@ -153,6 +153,14 @@ class ObjectPathCheck(BaseModel):
     exe_path: str = ""
 
 
+class ObjectLoginTestPayload(BaseModel):
+    username: str = ""
+    password: str = ""
+    firm_no: str = "001"
+    period: str = "01"
+    progid: str = "Logo.Object"
+
+
 def _bool_env(v: bool) -> str:
     return "true" if v else "false"
 
@@ -566,3 +574,24 @@ async def setup_check_object_paths(body: ObjectPathCheck):
             r"Örnek DLL: C:\Logo\Objects\LogoObjects.dll veya Unity Object DLL yolu"
         ),
     }
+
+
+@router.post("/test-object")
+async def setup_test_object(body: ObjectLoginTestPayload):
+    """Logo Object COM Login — kullanici/sifre dogrulama (Setup / admin)."""
+    from app.clients.logo_object_adapter import get_logo_object_adapter
+
+    adapter = get_logo_object_adapter()
+    result = adapter.probe_login(
+        username=body.username,
+        password=body.password,
+        firm_no=body.firm_no or "001",
+        period=body.period or "01",
+        progid=body.progid or None,
+    )
+    if not result.get("ok"):
+        raise HTTPException(
+            status_code=400,
+            detail=result.get("error") or "Object Login basarisiz",
+        )
+    return result
