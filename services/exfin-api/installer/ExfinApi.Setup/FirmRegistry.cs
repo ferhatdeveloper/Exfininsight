@@ -131,7 +131,9 @@ public static class FirmRegistry
         string database,
         string user,
         string password,
-        string driver)
+        string driver,
+        string? logoUsername = null,
+        string? logoPassword = null)
     {
         Directory.CreateDirectory(DataDir);
         var code = NormalizeFirmCode(tenantCode);
@@ -166,6 +168,13 @@ public static class FirmRegistry
             }
         }
 
+        var logoUser = string.IsNullOrWhiteSpace(logoUsername)
+            ? DefaultLoginCredentials.LogoUsername
+            : logoUsername.Trim();
+        var logoPass = string.IsNullOrEmpty(logoPassword)
+            ? DefaultLoginCredentials.LogoPassword
+            : logoPassword;
+
         list.Add(new Dictionary<string, object?>
         {
             ["id"] = Guid.NewGuid().ToString("D"),
@@ -183,6 +192,8 @@ public static class FirmRegistry
                 : driver.Trim(),
             ["mssql_encrypt"] = false,
             ["mssql_trust_server_certificate"] = true,
+            ["logo_username"] = logoUser,
+            ["logo_password"] = logoPass,
             ["is_active"] = true,
             ["is_default"] = true,
         });
@@ -197,6 +208,52 @@ public static class FirmRegistry
             ConnectionsPath,
             JsonSerializer.Serialize(payload, JsonOpts),
             new UTF8Encoding(false));
+    }
+
+    /// <summary>
+    /// Kayitli varsayilan baglantidan Logo kullanici/sifre (varsa). Bos default icin.
+    /// </summary>
+    public static (string Username, string Password)? TryLoadDefaultConnectionLogo()
+    {
+        try
+        {
+            if (!File.Exists(ConnectionsPath))
+                return null;
+            using var doc = JsonDocument.Parse(File.ReadAllText(ConnectionsPath));
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("connections", out var arr)
+                || arr.ValueKind != JsonValueKind.Array)
+                return null;
+
+            JsonElement? preferred = null;
+            foreach (var el in arr.EnumerateArray())
+            {
+                preferred ??= el;
+                if (el.TryGetProperty("is_default", out var def)
+                    && def.ValueKind == JsonValueKind.True)
+                {
+                    preferred = el;
+                    break;
+                }
+            }
+            if (preferred is null)
+                return null;
+
+            var row = preferred.Value;
+            var user = row.TryGetProperty("logo_username", out var u)
+                ? u.GetString() ?? ""
+                : "";
+            var pass = row.TryGetProperty("logo_password", out var p)
+                ? p.GetString() ?? ""
+                : "";
+            if (string.IsNullOrWhiteSpace(user) && string.IsNullOrEmpty(pass))
+                return null;
+            return (user, pass);
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     public static void SaveSession(UserSession session)

@@ -16,6 +16,8 @@ public sealed class MainForm : Form
 {
     private readonly TextBox _firmName = new();
     private readonly TextBox _firmCode = new();
+    private readonly TextBox _logoUser = new();
+    private readonly TextBox _logoPass = new();
     private readonly TextBox _mssqlHost = new();
     private readonly TextBox _mssqlPort = new();
     private readonly TextBox _mssqlDb = new();
@@ -91,7 +93,9 @@ public sealed class MainForm : Form
         Controls.Add(footer);
         Controls.Add(header);
 
-        // Defaults
+        // Defaults (Logo kimlik: yalnizca bos alan — LoadExisting doluysa dokunmaz)
+        _logoUser.Text = DefaultLoginCredentials.LogoUsername;
+        _logoPass.Text = DefaultLoginCredentials.LogoPassword;
         _mssqlHost.Text = "127.0.0.1";
         _mssqlPort.Text = "1433";
         _mssqlUser.Text = "sa";
@@ -135,12 +139,56 @@ public sealed class MainForm : Form
     private void LoadExisting()
     {
         var profile = FirmRegistry.LoadProfile();
-        if (profile is null) return;
-        _firmName.Text = profile.FirmName;
-        _firmCode.Text = profile.FirmCode;
-        _firmCode.Tag = "manual";
-        if (!string.IsNullOrWhiteSpace(profile.FirmNo)) _firm.Text = profile.FirmNo;
-        if (!string.IsNullOrWhiteSpace(profile.Period)) _period.Text = profile.Period;
+        if (profile is not null)
+        {
+            _firmName.Text = profile.FirmName;
+            _firmCode.Text = profile.FirmCode;
+            _firmCode.Tag = "manual";
+            if (!string.IsNullOrWhiteSpace(profile.FirmNo)) _firm.Text = profile.FirmNo;
+            if (!string.IsNullOrWhiteSpace(profile.Period)) _period.Text = profile.Period;
+        }
+
+        // Kayitli .env Logo kimlikleri varsa formu doldur (bos default'un uzerine yazma)
+        var envLogoUser = TryReadEnvValue("LOGO_OBJECT_USERNAME")
+            ?? TryReadEnvValue("LOGO_REST_USERNAME");
+        var envLogoPass = TryReadEnvValue("LOGO_OBJECT_PASSWORD")
+            ?? TryReadEnvValue("LOGO_REST_PASSWORD");
+        if (!string.IsNullOrWhiteSpace(envLogoUser))
+            _logoUser.Text = envLogoUser.Trim();
+        if (!string.IsNullOrEmpty(envLogoPass))
+            _logoPass.Text = envLogoPass;
+
+        var conn = FirmRegistry.TryLoadDefaultConnectionLogo();
+        if (conn is not null)
+        {
+            if (!string.IsNullOrWhiteSpace(conn.Value.Username)
+                && string.IsNullOrWhiteSpace(envLogoUser))
+                _logoUser.Text = conn.Value.Username.Trim();
+            if (!string.IsNullOrEmpty(conn.Value.Password)
+                && string.IsNullOrEmpty(envLogoPass))
+                _logoPass.Text = conn.Value.Password;
+        }
+    }
+
+    private static string? TryReadEnvValue(string key)
+    {
+        try
+        {
+            var envPath = Path.Combine(ServiceHelper.InstallDir, ".env");
+            if (!File.Exists(envPath)) return null;
+            var prefix = key + "=";
+            foreach (var line in File.ReadAllLines(envPath))
+            {
+                var t = line.Trim();
+                if (t.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    return t[prefix.Length..].Trim().Trim('"');
+            }
+        }
+        catch
+        {
+            // ignore
+        }
+        return null;
     }
 
     private TabPage BuildFirmTab()
@@ -151,18 +199,21 @@ public sealed class MainForm : Form
 
         var group = UiTheme.CreateGroup("Firma kimligi");
         group.Location = new Point(8, 8);
-        group.Size = new Size(700, 160);
+        group.Size = new Size(700, 280);
 
         var y = 28;
         y = AddField(group, "Firma adi", _firmName, y, labelWidth: 120, fieldWidth: 520);
         y = AddField(group, "Firma kodu", _firmCode, y, labelWidth: 120, fieldWidth: 520);
+        y = AddField(group, "Logo kullanici", _logoUser, y, labelWidth: 120, fieldWidth: 520);
+        y = AddField(group, "Logo sifre", _logoPass, y, password: true, labelWidth: 120, fieldWidth: 520);
 
         var hint = UiTheme.CreateSectionHint(
             "Firma adi bir kez kaydedilir. Kod login ekraninda kullanilir (ornek: ACME).\n" +
+            "Logo kullanici/sifre: kayitli .env/firma varsa forma yuklenir; bos birakilirsa varsayilan onerilir.\n" +
             "Realtime: SSE + Redis onbellek (opsiyonel). RabbitMQ yalniz agir rapor job.",
             640);
         hint.Location = new Point(16, y + 8);
-        hint.Size = new Size(660, 44);
+        hint.Size = new Size(660, 56);
         group.Controls.Add(hint);
 
         panel.Controls.Add(group);
@@ -562,6 +613,12 @@ public sealed class MainForm : Form
 
         var firmNo = string.IsNullOrWhiteSpace(_firm.Text) ? "001" : _firm.Text.Trim();
         var period = string.IsNullOrWhiteSpace(_period.Text) ? "01" : _period.Text.Trim();
+        var logoUsername = string.IsNullOrWhiteSpace(_logoUser.Text)
+            ? DefaultLoginCredentials.LogoUsername
+            : _logoUser.Text.Trim();
+        var logoPassword = string.IsNullOrEmpty(_logoPass.Text)
+            ? DefaultLoginCredentials.LogoPassword
+            : _logoPass.Text;
 
         var installDir = ServiceHelper.InstallDir;
         var envPath = Path.Combine(installDir, ".env");
@@ -598,6 +655,10 @@ public sealed class MainForm : Form
             ["LOGO_OBJECT_PROGID"] = string.IsNullOrWhiteSpace(_progId.Text) ? "Logo.Object" : _progId.Text.Trim(),
             ["LOGO_OBJECT_MODE"] = "auto",
             ["LOGO_OBJECT_CUSTOM_METHODS"] = "",
+            ["LOGO_OBJECT_USERNAME"] = logoUsername,
+            ["LOGO_OBJECT_PASSWORD"] = logoPassword,
+            ["LOGO_REST_USERNAME"] = logoUsername,
+            ["LOGO_REST_PASSWORD"] = logoPassword,
             ["DEFAULT_FIRM_NO"] = firmNo,
             ["DEFAULT_PERIOD"] = period,
             ["FIRM_NO"] = firmNo,
@@ -638,7 +699,9 @@ public sealed class MainForm : Form
                 _mssqlDb.Text.Trim(),
                 _mssqlUser.Text.Trim(),
                 _mssqlPass.Text,
-                _driver.Text.Trim());
+                _driver.Text.Trim(),
+                logoUsername,
+                logoPassword);
         }
         catch (Exception ex)
         {

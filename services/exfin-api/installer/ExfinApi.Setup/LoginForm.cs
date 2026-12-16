@@ -133,6 +133,8 @@ public sealed class LoginForm : Form
         Controls.Add(footer);
         Controls.Add(header);
 
+        _username.Text = DefaultLoginCredentials.LogoUsername;
+        _password.Text = DefaultLoginCredentials.LogoPassword;
         _apiPort.Text = "8000";
         ReloadHints();
         AcceptButton = _btnPrimary;
