@@ -77,12 +77,30 @@ Function StopAndRemoveExfinService
   ; Best-effort legacy name cleanup (older builds)
   nsExec::ExecToStack 'cmd /c sc query ExfinInsightApi >nul 2>&1'
   Pop $0
-  IntCmp $0 0 legacy_present service_done service_done
+  IntCmp $0 0 legacy_present worker_check worker_check
   legacy_present:
     nsExec::ExecToLog 'cmd /c net stop ExfinInsightApi /y >nul 2>&1'
     Pop $0
     nsExec::ExecToLog 'cmd /c sc delete ExfinInsightApi >nul 2>&1'
     Pop $0
+  worker_check:
+  ; RabbitMQ worker (optional second service)
+  nsExec::ExecToStack 'cmd /c sc query ExfinApiWorker >nul 2>&1'
+  Pop $0
+  IntCmp $0 0 worker_present service_done service_done
+  worker_present:
+    DetailPrint "Stopping ExfinApiWorker..."
+    nsExec::ExecToLog 'cmd /c net stop ExfinApiWorker /y >nul 2>&1'
+    Pop $0
+    IfFileExists "$R0\nssm.exe" 0 worker_sc
+      nsExec::ExecToLog '"$R0\nssm.exe" stop ExfinApiWorker'
+      Pop $0
+      nsExec::ExecToLog '"$R0\nssm.exe" remove ExfinApiWorker confirm'
+      Pop $0
+      Goto service_done
+    worker_sc:
+      nsExec::ExecToLog 'cmd /c sc delete ExfinApiWorker >nul 2>&1'
+      Pop $0
   service_done:
   Sleep 300
 FunctionEnd
@@ -217,17 +235,35 @@ Section "Uninstall"
   ; Quiet fallback if PS script missing — only when service exists
   nsExec::ExecToStack 'cmd /c sc query ExfinApi >nul 2>&1'
   Pop $0
-  IntCmp $0 0 un_stop un_svc_done un_svc_done
+  IntCmp $0 0 un_stop un_worker un_worker
   un_stop:
   nsExec::ExecToLog 'cmd /c net stop ExfinApi /y >nul 2>&1'
   Pop $0
   IfFileExists "$INSTDIR\nssm.exe" 0 un_sc
     nsExec::ExecToLog '"$INSTDIR\nssm.exe" remove ExfinApi confirm'
     Pop $0
-    Goto un_svc_done
+    Goto un_worker
   un_sc:
     nsExec::ExecToLog 'cmd /c sc delete ExfinApi >nul 2>&1'
     Pop $0
+  un_worker:
+  ; ExfinApiWorker (RabbitMQ consumer) + firewall rule
+  nsExec::ExecToStack 'cmd /c sc query ExfinApiWorker >nul 2>&1'
+  Pop $0
+  IntCmp $0 0 un_worker_stop un_fw un_fw
+  un_worker_stop:
+  nsExec::ExecToLog 'cmd /c net stop ExfinApiWorker /y >nul 2>&1'
+  Pop $0
+  IfFileExists "$INSTDIR\nssm.exe" 0 un_worker_sc
+    nsExec::ExecToLog '"$INSTDIR\nssm.exe" remove ExfinApiWorker confirm'
+    Pop $0
+    Goto un_fw
+  un_worker_sc:
+    nsExec::ExecToLog 'cmd /c sc delete ExfinApiWorker >nul 2>&1'
+    Pop $0
+  un_fw:
+  nsExec::ExecToLog 'cmd /c netsh advfirewall firewall delete rule name="ExfinApi" >nul 2>&1'
+  Pop $0
   un_svc_done:
 
   Delete "$DESKTOP\EXFIN API Setup.lnk"

@@ -3,13 +3,20 @@ param(
     [int]$Port = 0,
     [switch]$NonInteractive,
     [switch]$Uninstall,
-    [switch]$Status
+    [switch]$Status,
+    [switch]$OpenFirewall,
+    [switch]$NoFirewall,
+    [switch]$InstallWorker,
+    [switch]$NoWorker
 )
 
 $ErrorActionPreference = 'Stop'
 $ServiceName = 'ExfinApi'
+$WorkerServiceName = 'ExfinApiWorker'
+$FirewallRuleName = 'ExfinApi'
 # Current + legacy names from older builds (best-effort cleanup on upgrade)
 $ServiceNameAliases = @('ExfinApi', 'ExfinInsightApi')
+$WorkerServiceAliases = @('ExfinApiWorker')
 $Root = if ($env:EXFIN_API_HOME) { $env:EXFIN_API_HOME } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 Set-Location -LiteralPath $Root
 
@@ -42,6 +49,88 @@ function Read-EnvPort([string]$EnvPath) {
     if ($api -gt 0) { return $api }
     if ($p -gt 0) { return $p }
     return 0
+}
+
+function Read-EnvValue([string]$EnvPath, [string]$Key) {
+    if (-not (Test-Path -LiteralPath $EnvPath)) { return '' }
+    $pattern = '^\s*' + [regex]::Escape($Key) + '\s*=\s*(.*)$'
+    foreach ($line in (Get-Content -LiteralPath $EnvPath)) {
+        if ($line -match $pattern) {
+            $raw = $Matches[1].Trim()
+            if ($raw.StartsWith('"') -and $raw.EndsWith('"') -and $raw.Length -ge 2) {
+                $raw = $raw.Substring(1, $raw.Length - 2).Replace('\"', '"').Replace('\\', '\')
+            }
+            return $raw.Trim()
+        }
+    }
+    return ''
+}
+
+function Ensure-FirewallRule([int]$ListenPort) {
+    if ($ListenPort -le 0) { $ListenPort = 8000 }
+    $display = 'EXFIN Insight API (TCP ' + $ListenPort + ')'
+    Write-Host ('Firewall: ensuring inbound TCP ' + $ListenPort + ' rule=' + $FirewallRuleName)
+
+    # Prefer New-NetFirewallRule; fall back to netsh (older Windows / restricted modules)
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $existing = Get-NetFirewallRule -DisplayName $FirewallRuleName -ErrorAction SilentlyContinue
+        if (-not $existing) {
+            $existing = Get-NetFirewallRule -Name $FirewallRuleName -ErrorAction SilentlyContinue
+        }
+        if ($existing) {
+            Remove-NetFirewallRule -DisplayName $FirewallRuleName -ErrorAction SilentlyContinue | Out-Null
+            Remove-NetFirewallRule -Name $FirewallRuleName -ErrorAction SilentlyContinue | Out-Null
+        }
+        New-NetFirewallRule -Name $FirewallRuleName `
+            -DisplayName $FirewallRuleName `
+            -Description $display `
+            -Direction Inbound `
+            -Action Allow `
+            -Protocol TCP `
+            -LocalPort $ListenPort `
+            -Profile Any `
+            -ErrorAction Stop | Out-Null
+        Write-Host ('OK firewall New-NetFirewallRule TCP ' + $ListenPort)
+        return $true
+    } catch {
+        Write-Host ('New-NetFirewallRule failed; trying netsh: ' + $_.Exception.Message)
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $null = cmd.exe /c ('netsh advfirewall firewall delete rule name="' + $FirewallRuleName + '"') 2>&1
+        $netsh = 'netsh advfirewall firewall add rule name="' + $FirewallRuleName + '" dir=in action=allow protocol=TCP localport=' + $ListenPort + ' profile=any'
+        $null = cmd.exe /c $netsh 2>&1
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host ('OK firewall netsh TCP ' + $ListenPort)
+            return $true
+        }
+        Write-Host ('WARN firewall netsh exit=' + $LASTEXITCODE)
+        return $false
+    } catch {
+        Write-Host ('WARN firewall failed: ' + $_.Exception.Message)
+        return $false
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+}
+
+function Remove-FirewallRuleQuiet {
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        Remove-NetFirewallRule -DisplayName $FirewallRuleName -ErrorAction SilentlyContinue | Out-Null
+        Remove-NetFirewallRule -Name $FirewallRuleName -ErrorAction SilentlyContinue | Out-Null
+        $null = cmd.exe /c ('netsh advfirewall firewall delete rule name="' + $FirewallRuleName + '"') 2>&1
+    } catch { }
+    finally {
+        $ErrorActionPreference = $prevEap
+    }
 }
 
 function Resolve-Nssm {
@@ -224,6 +313,60 @@ function Remove-AllKnownServices($NssmExe) {
     }
 }
 
+function Remove-AllWorkerServices($NssmExe) {
+    $names = @($WorkerServiceName) + @($WorkerServiceAliases | Where-Object { $_ -ne $WorkerServiceName })
+    foreach ($name in $names) {
+        Remove-WindowsServiceQuiet -Name $name -NssmExe $NssmExe
+    }
+}
+
+function Install-WorkerViaNssm([string]$NssmExe, [string]$ApiExePath, [string]$PythonPath, [string]$RunPyPath, [string]$WorkerPyPath) {
+    Remove-AllWorkerServices -NssmExe $NssmExe
+
+    $outLog = Join-Path $Root 'logs\worker.out.log'
+    $errLog = Join-Path $Root 'logs\worker.err.log'
+    New-Item -ItemType Directory -Force -Path (Join-Path $Root 'logs') | Out-Null
+
+    if ($ApiExePath -and (Test-Path -LiteralPath $ApiExePath)) {
+        Write-Host ('nssm install worker Application=' + $ApiExePath + ' --worker')
+        Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('install', $WorkerServiceName, $ApiExePath) | Out-Null
+        Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'Application', $ApiExePath) | Out-Null
+        Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'AppParameters', '--worker') | Out-Null
+    } elseif ($PythonPath -and $WorkerPyPath -and (Test-Path -LiteralPath $WorkerPyPath)) {
+        Write-Host ('nssm install worker python=' + $WorkerPyPath)
+        Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('install', $WorkerServiceName, $PythonPath, $WorkerPyPath) | Out-Null
+    } elseif ($PythonPath -and $RunPyPath -and (Test-Path -LiteralPath $RunPyPath)) {
+        Write-Host ('nssm install worker run.py --worker')
+        Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('install', $WorkerServiceName, $PythonPath, $RunPyPath, '--worker') | Out-Null
+    } else {
+        Write-Host 'WARN worker skipped: no ExfinApi.exe --worker or python scripts/rabbit_worker.py'
+        return $false
+    }
+
+    Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'AppDirectory', $Root) | Out-Null
+    Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'DisplayName', 'EXFIN Insight API Worker') | Out-Null
+    Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'Description', 'EXFIN RabbitMQ report job worker') | Out-Null
+    Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'Start', 'SERVICE_AUTO_START') | Out-Null
+    Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'AppStdout', $outLog) | Out-Null
+    Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'AppStderr', $errLog) | Out-Null
+    Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'AppRotateFiles', '1') | Out-Null
+    Invoke-Nssm -NssmExe $NssmExe -NssmArgs @(
+        'set', $WorkerServiceName, 'AppEnvironmentExtra',
+        'PYTHONUNBUFFERED=1',
+        ('EXFIN_API_HOME=' + $Root)
+    ) | Out-Null
+
+    Start-Sleep -Milliseconds 300
+    try {
+        Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('start', $WorkerServiceName) | Out-Null
+        Write-Host ('OK nssm ' + $WorkerServiceName)
+        return $true
+    } catch {
+        Write-Host ('WARN worker start failed (API continues): ' + $_.Exception.Message)
+        return $false
+    }
+}
+
 function Install-ViaScExe([string]$ApiExePath, [int]$ListenPort) {
     # sc.exe binPath= requires quoted exe when path has spaces; keep args after the quoted exe.
     $binPathValue = '"' + $ApiExePath + '" --host 0.0.0.0 --port ' + $ListenPort
@@ -259,17 +402,32 @@ $NssmEarly = Resolve-Nssm
 
 if ($Uninstall) {
     Remove-AllKnownServices -NssmExe $NssmEarly
-    Write-Host ('Service removed (if present): ' + $ServiceName)
+    Remove-AllWorkerServices -NssmExe $NssmEarly
+    Remove-FirewallRuleQuiet
+    Write-Host ('Service removed (if present): ' + $ServiceName + ' / ' + $WorkerServiceName)
     exit 0
 }
 
-if ($Port -le 0) { $Port = Read-EnvPort (Join-Path $Root '.env') }
+$EnvPath = Join-Path $Root '.env'
+if ($Port -le 0) { $Port = Read-EnvPort $EnvPath }
 if ($Port -le 0) { $Port = 8000 }
+
+$rabbitUrl = Read-EnvValue $EnvPath 'RABBITMQ_URL'
+$wantWorker = $false
+if ($InstallWorker) { $wantWorker = $true }
+elseif ($NoWorker) { $wantWorker = $false }
+elseif (-not [string]::IsNullOrWhiteSpace($rabbitUrl)) { $wantWorker = $true }
+
+$wantFirewall = $true
+if ($NoFirewall) { $wantFirewall = $false }
+elseif ($OpenFirewall) { $wantFirewall = $true }
+# Default: open firewall (Setup checkbox Checked=true). -NoFirewall to skip.
 
 New-Item -ItemType Directory -Force -Path (Join-Path $Root 'logs') | Out-Null
 
 $ApiExe = Join-Path $Root 'ExfinApi.exe'
 $RunPy = Join-Path $Root 'run.py'
+$WorkerPy = Join-Path $Root 'scripts\rabbit_worker.py'
 $Python = $null
 $pyCmd = Get-Command python -ErrorAction SilentlyContinue
 if ($pyCmd) { $Python = $pyCmd.Source }
@@ -345,6 +503,19 @@ if ($Nssm) {
 
         Write-Host ('OK nssm ' + $ServiceName + ' port=' + $Port + ' via=' + $Nssm)
         Write-Host $health
+
+        if ($wantFirewall) {
+            Ensure-FirewallRule -ListenPort $Port | Out-Null
+        } else {
+            Write-Host 'Firewall skipped (-NoFirewall)'
+        }
+
+        if ($wantWorker) {
+            $null = Install-WorkerViaNssm -NssmExe $Nssm -ApiExePath $ApiExe -PythonPath $Python -RunPyPath $RunPy -WorkerPyPath $WorkerPy
+        } else {
+            Remove-AllWorkerServices -NssmExe $Nssm
+            Write-Host 'Worker skipped (RABBITMQ_URL empty or -NoWorker)'
+        }
         exit 0
     } catch {
         $errText = $_.Exception.Message
@@ -366,6 +537,10 @@ if ($Nssm) {
                 if ($ok) {
                     Write-Host ('OK sc.exe ' + $ServiceName + ' (nssm start failed; sc fallback)')
                     Write-Host $health
+                    if ($wantFirewall) { Ensure-FirewallRule -ListenPort $Port | Out-Null }
+                    if ($wantWorker -and $Nssm) {
+                        $null = Install-WorkerViaNssm -NssmExe $Nssm -ApiExePath $ApiExe -PythonPath $Python -RunPyPath $RunPy -WorkerPyPath $WorkerPy
+                    }
                     exit 0
                 }
             }
@@ -388,4 +563,20 @@ $okSc = Install-ViaScExe -ApiExePath $ApiExe -ListenPort $Port
 if (-not $okSc) { exit 1 }
 Write-Host ('OK sc.exe ' + $ServiceName + ' (prefer: bundled nssm.exe)')
 Write-Host $health
+
+if ($wantFirewall) {
+    Ensure-FirewallRule -ListenPort $Port | Out-Null
+} else {
+    Write-Host 'Firewall skipped (-NoFirewall)'
+}
+
+if ($wantWorker) {
+    if ($Nssm) {
+        $null = Install-WorkerViaNssm -NssmExe $Nssm -ApiExePath $ApiExe -PythonPath $Python -RunPyPath $RunPy -WorkerPyPath $WorkerPy
+    } else {
+        Write-Host 'WARN worker needs nssm.exe (sc.exe fallback does not install ExfinApiWorker)'
+    }
+} else {
+    Write-Host 'Worker skipped (RABBITMQ_URL empty or -NoWorker)'
+}
 exit 0

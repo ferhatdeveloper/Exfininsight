@@ -315,12 +315,104 @@ public static class ServiceHelper
         return RunPowerShell(script, "-Uninstall -NonInteractive");
     }
 
-    public static (bool Ok, string Message) InstallAndStart(int port)
+    public static (bool Ok, string Message) InstallAndStart(
+        int port,
+        bool openFirewall = true,
+        bool installWorker = false)
     {
         // Script itself stops/removes existing service quietly; avoid a separate
         // uninstall pass that could surface NativeCommandError noise.
         var script = Path.Combine(InstallDir, "install-service.ps1");
-        return RunPowerShell(script, $"-Port {port} -NonInteractive");
+        var args = $"-Port {port} -NonInteractive";
+        args += openFirewall ? " -OpenFirewall" : " -NoFirewall";
+        args += installWorker ? " -InstallWorker" : " -NoWorker";
+        return RunPowerShell(script, args);
+    }
+
+    /// <summary>
+    /// Inbound TCP firewall rule for ExfinApi (Setup checkbox default: on).
+    /// Prefer install-service.ps1; this is a direct fallback.
+    /// </summary>
+    public static (bool Ok, string Message) EnsureFirewallRule(int port)
+    {
+        if (port <= 0) port = 8000;
+        var ps = $@"
+$ErrorActionPreference = 'Stop'
+$name = 'ExfinApi'
+$port = {port}
+try {{
+  Get-NetFirewallRule -DisplayName $name -EA SilentlyContinue | Remove-NetFirewallRule -EA SilentlyContinue
+  Get-NetFirewallRule -Name $name -EA SilentlyContinue | Remove-NetFirewallRule -EA SilentlyContinue
+  New-NetFirewallRule -Name $name -DisplayName $name -Description ('EXFIN Insight API TCP ' + $port) `
+    -Direction Inbound -Action Allow -Protocol TCP -LocalPort $port -Profile Any | Out-Null
+  Write-Output ('OK firewall TCP ' + $port)
+  exit 0
+}} catch {{
+  cmd /c ('netsh advfirewall firewall delete rule name=""' + $name + '""') | Out-Null
+  $r = cmd /c ('netsh advfirewall firewall add rule name=""' + $name + '"" dir=in action=allow protocol=TCP localport=' + $port + ' profile=any')
+  if ($LASTEXITCODE -eq 0) {{ Write-Output ('OK firewall netsh TCP ' + $port); exit 0 }}
+  Write-Output ('WARN firewall failed: ' + $_)
+  exit 1
+}}
+";
+        var psi = new ProcessStartInfo
+        {
+            FileName = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.System),
+                "WindowsPowerShell", "v1.0", "powershell.exe"),
+            Arguments = "-NoProfile -ExecutionPolicy Bypass -Command " + QuotePs(ps),
+            WorkingDirectory = InstallDir,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+        };
+        using var p = Process.Start(psi);
+        if (p is null) return (false, "PowerShell baslatilamadi");
+        var stdout = p.StandardOutput.ReadToEnd();
+        var stderr = p.StandardError.ReadToEnd();
+        p.WaitForExit(60_000);
+        var ok = p.ExitCode == 0 || stdout.Contains("OK firewall", StringComparison.OrdinalIgnoreCase);
+        var msg = string.IsNullOrWhiteSpace(stdout) ? stderr : stdout;
+        return (ok, string.IsNullOrWhiteSpace(msg) ? $"exit={p.ExitCode}" : msg.Trim());
+    }
+
+    /// <summary>
+    /// POST Dokploy deploy webhook (query pool redeploy). No Hostinger SSH.
+    /// </summary>
+    public static (bool Ok, string Message) TriggerDokployWebhook(string webhookUrl)
+    {
+        var url = (webhookUrl ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(url))
+            return (false, "DOKPLOY_WEBHOOK_URL bos");
+        try
+        {
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            using var content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+            var resp = client.PostAsync(url, content).GetAwaiter().GetResult();
+            var body = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+            if (body.Length > 200) body = body[..200] + "...";
+            if (resp.IsSuccessStatusCode)
+                return (true, $"Dokploy webhook OK HTTP {(int)resp.StatusCode}");
+            return (false, $"Dokploy webhook HTTP {(int)resp.StatusCode}: {body}");
+        }
+        catch (Exception ex)
+        {
+            return (false, "Dokploy webhook hata: " + ex.Message);
+        }
+    }
+
+    private static string QuotePs(string script)
+    {
+        // Encode as single-quoted PowerShell literal with '' escapes
+        return "'" + script.Replace("'", "''") + "'";
+    }
+
+    /// <summary>LAN IPv4 for Redis/RabbitMQ URL hints (same network).</summary>
+    public static string GetLanHintHost()
+    {
+        var ip = GetLocalIPv4Fallback();
+        return string.IsNullOrWhiteSpace(ip) ? "127.0.0.1" : ip;
     }
 
     public static (bool Ok, string Message) TestMssql(

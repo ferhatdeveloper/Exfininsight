@@ -4,7 +4,7 @@ using System.Windows.Forms;
 namespace ExfinApi.Setup;
 
 /// <summary>
-/// Kurulum sonrası giriş (RetailEX benzeri):
+/// Kurulum sonrası giriş:
 /// 1) Logo kullanıcı + şifre
 /// 2) Erişilebilir firma/şube seçimi (multi-API)
 /// 3) Seçilen API'ye JWT oturumu
@@ -30,50 +30,51 @@ public sealed class LoginForm : Form
     public LoginForm()
     {
         Text = "EXFIN Insight — Giris";
-        Size = new Size(520, 480);
-        MinimumSize = new Size(480, 440);
+        Size = new Size(540, 500);
+        MinimumSize = new Size(500, 460);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         UiTheme.ApplyForm(this);
 
-        var header = new Panel { Dock = DockStyle.Top, Height = 72 };
-        UiTheme.StylePanel(header);
-        var title = new Label
-        {
-            Text = "Kullanici girisi",
-            Font = new Font("Segoe UI Semibold", 13F, FontStyle.Bold),
-            AutoSize = true,
-            Location = new Point(20, 12),
-        };
-        UiTheme.StyleLabel(title);
-        _hint.AutoSize = false;
-        _hint.Size = new Size(460, 28);
-        _hint.Location = new Point(20, 40);
-        UiTheme.StyleLabel(_hint, muted: true);
-        header.Controls.Add(title);
-        header.Controls.Add(_hint);
+        var header = UiTheme.CreateHeader(
+            "Kullanici girisi",
+            "Logo kimligi dogrulandiktan sonra firma / sube secilir.",
+            ClientSize.Width,
+            subtitleLabel: _hint);
 
-        var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(20) };
+        var body = new Panel
+        {
+            Dock = DockStyle.Fill,
+            Padding = new Padding(24, 16, 24, 8),
+            BackColor = UiTheme.Background,
+        };
+
+        var card = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = UiTheme.Surface,
+            Padding = new Padding(20),
+        };
 
         // --- Adım 1: kimlik ---
         _stepCredentials.Dock = DockStyle.Fill;
+        _stepCredentials.BackColor = UiTheme.Surface;
         var y = 8;
         y = AddField(_stepCredentials, "Logo kullanici", _username, y);
         y = AddField(_stepCredentials, "Sifre", _password, y, password: true);
         y = AddField(_stepCredentials, "Hub API port", _apiPort, y);
-        var credNote = new Label
-        {
-            Text = "Once kullanici bilgileri; sonra erisebildiginiz firma/sube listesi gelir.",
-            Location = new Point(0, y + 4),
-            Size = new Size(440, 36),
-        };
-        UiTheme.StyleLabel(credNote, muted: true);
+        var credNote = UiTheme.CreateSectionHint(
+            "Once kullanici bilgileri; sonra erisebildiginiz firma/sube listesi gelir.",
+            440);
+        credNote.Location = new Point(0, y + 8);
+        credNote.Size = new Size(440, 40);
         _stepCredentials.Controls.Add(credNote);
 
         // --- Adım 2: firma seç ---
         _stepFirms.Dock = DockStyle.Fill;
         _stepFirms.Visible = false;
+        _stepFirms.BackColor = UiTheme.Surface;
         var firmLbl = new Label
         {
             Text = "Firma / sube secin (her biri ayri API olabilir)",
@@ -93,27 +94,27 @@ public sealed class LoginForm : Form
         _status.Dock = DockStyle.Bottom;
         UiTheme.StyleLabel(_status, muted: true);
 
-        body.Controls.Add(_stepCredentials);
-        body.Controls.Add(_stepFirms);
+        card.Controls.Add(_stepCredentials);
+        card.Controls.Add(_stepFirms);
+        body.Controls.Add(card);
         body.Controls.Add(_status);
 
-        var footer = new Panel { Dock = DockStyle.Bottom, Height = 64 };
-        UiTheme.StylePanel(footer);
+        var footer = UiTheme.CreateFooter(68);
 
         _btnPrimary.Text = "Devam";
         _btnPrimary.Width = 120;
-        _btnPrimary.Location = new Point(360, 14);
+        _btnPrimary.Location = new Point(380, 16);
         UiTheme.StylePrimaryButton(_btnPrimary);
         _btnPrimary.Click += async (_, _) => await OnPrimaryAsync();
 
         _btnBack.Text = "Geri";
         _btnBack.Width = 90;
-        _btnBack.Location = new Point(260, 14);
+        _btnBack.Location = new Point(278, 16);
         _btnBack.Visible = false;
         UiTheme.StyleSecondaryButton(_btnBack);
         _btnBack.Click += (_, _) => ShowCredentialsStep();
 
-        var btnSetup = new Button { Text = "Kurulumu ac", Width = 110, Location = new Point(20, 14) };
+        var btnSetup = new Button { Text = "Kurulumu ac", Width = 118, Location = new Point(20, 16) };
         UiTheme.StyleSecondaryButton(btnSetup);
         btnSetup.Click += (_, _) =>
         {
@@ -353,14 +354,14 @@ public sealed class LoginForm : Form
 
     private static int AddField(Panel panel, string label, TextBox box, int y, bool password = false)
     {
-        var lbl = new Label { Text = label, Location = new Point(0, y + 4), Size = new Size(120, 22) };
+        var lbl = new Label { Text = label, Location = new Point(0, y + 5), Size = new Size(130, 22) };
         UiTheme.StyleLabel(lbl, muted: true);
-        box.Location = new Point(130, y);
+        box.Location = new Point(140, y);
         box.Width = 300;
         if (password) box.UseSystemPasswordChar = true;
         UiTheme.StyleTextBox(box);
         panel.Controls.Add(lbl);
         panel.Controls.Add(box);
-        return y + 40;
+        return y + 42;
     }
 }

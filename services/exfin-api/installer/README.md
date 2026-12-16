@@ -28,8 +28,9 @@ RetailEX DeskApp / Portable modeline benzer **hafif** Windows kurulum:
 
 1. **Firma** — Firma adı bir kez; kod otomatik (düzenlenebilir).
 2. **Merkez DB** — Katalog / Logo MSSQL host, DB, kullanıcı, şifre (+ test).
-3. **Object DLL** — Opsiyonel Logo Object yolu.
-4. **API & servis** — Port, Logo firma no / dönem, LocalSystem Windows Service, AUTH_REQUIRED.
+3. **Object DLL** — Okuma: MSSQL. Opsiyonel “Yazma: Object”, “Object ile okuma (önerilmez)”, idle policy / max concurrent (`WRITE_ENABLED`, `READ_VIA_OBJECT`; MSSQL DML açılmaz).
+4. **API & servis** — Port, Logo firma no / dönem, LocalSystem Windows Service, AUTH_REQUIRED, **Firewall TCP (varsayılan seçili)**.
+5. **Redis / RQ / Deploy** — Opsiyonel `REDIS_URL`, `RABBITMQ_URL` (+ `ExfinApiWorker`), Dokploy webhook (`DOKPLOY_WEBHOOK_URL`).
 
 ### Login (kurulum sonrası — RetailEX benzeri)
 
@@ -57,7 +58,7 @@ choco install nssm
 
 cd services\exfin-api\installer
 .\build.ps1
-.\build.ps1 -Version 1.0.8
+.\build.ps1 -Version 1.0.9
 ```
 
 Çıktı: `installer\output\EXFIN.InsightAPI-Setup-<version>.exe`
@@ -67,9 +68,18 @@ cd services\exfin-api\installer
 1. Setup EXE’yi **veri çekilecek Windows sunucuya** kopyala  
 2. Yönetici olarak çalıştır (NSIS)  
 3. WinForms: Firma adı → Merkez MSSQL → Kaydet ve kur (LocalSystem servis)  
+   - Firewall tik (varsayılan): inbound TCP API port (`ExfinApi`)  
+   - Redis / RabbitMQ opsiyonel; Rabbit doluysa `ExfinApiWorker` (`ExfinApi.exe --worker`)  
+   - Dokploy webhook opsiyonel: uzak query pool redeploy (SSH yok)  
 4. Login: Logo user/pass → firma/şube seç → JWT  
 5. Health: `http://127.0.0.1:8000/api/v1/health`  
 6. BI istemci `.env`: `VITE_EXFIN_API_URL=http://<sunucu-ip>:8000`
+
+### Uzak query pool (Dokploy)
+
+- Setup’ta webhook URL → kurulum bitince POST  
+- Elle: `DOKPLOY_WEBHOOK_URL=... ./scripts/trigger-dokploy-redeploy.sh`  
+- Yoksa: Dokploy UI → Application → **Redeploy**
 
 ## Klasörler
 

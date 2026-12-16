@@ -209,6 +209,28 @@ jobs:
           Write-Host "Release: $url"
           echo "RELEASE_URL=$url" >> $env:GITHUB_ENV
 
+      - name: Trigger Dokploy redeploy (optional webhook)
+        shell: bash
+        env:
+          DOKPLOY_WEBHOOK_URL: ${{ secrets.DOKPLOY_WEBHOOK_URL }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${DOKPLOY_WEBHOOK_URL:-}" ]]; then
+            echo "DOKPLOY_WEBHOOK_URL secret yok — atlandi. Elle: Dokploy UI Redeploy veya scripts/trigger-dokploy-redeploy.sh"
+            exit 0
+          fi
+          echo "POST Dokploy webhook (uzak query pool)..."
+          code=$(curl -sS -o /tmp/dokploy-body.txt -w '%{http_code}' \
+            -X POST -H 'Content-Type: application/json' -d '{}' \
+            --max-time 30 "$DOKPLOY_WEBHOOK_URL" || true)
+          echo "HTTP $code"
+          head -c 400 /tmp/dokploy-body.txt || true
+          if [[ "$code" =~ ^2 ]]; then
+            echo "OK Dokploy redeploy triggered"
+          else
+            echo "::warning::Dokploy webhook failed HTTP $code — Redeploy UI ile devam edin"
+          fi
+
       - name: Summary
         shell: pwsh
         run: |
@@ -220,6 +242,7 @@ jobs:
           - **Asset:** $($env:ASSET_NAME)
           - **Runtime:** ExfinApi.exe (PyInstaller, windows-latest)
           - **Release:** $($env:RELEASE_URL)
+          - **Dokploy:** secrets.DOKPLOY_WEBHOOK_URL varsa tag/release sonrasi webhook
 
           Download: https://github.com/${{ github.repository }}/releases/tag/$($env:RELEASE_TAG)
           "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8

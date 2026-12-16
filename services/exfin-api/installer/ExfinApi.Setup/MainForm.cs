@@ -5,11 +5,12 @@ using System.Windows.Forms;
 namespace ExfinApi.Setup;
 
 /// <summary>
-/// İlk kurulum sihirbazı (RetailEX benzeri):
+/// İlk kurulum sihirbazı:
 /// 1) Firma adı (bir kez) → kod
 /// 2) Merkez / katalog MSSQL
 /// 3) Object (opsiyonel)
 /// 4) API port + LocalSystem servis
+/// 5) Redis / RabbitMQ / Dokploy (opsiyonel)
 /// </summary>
 public sealed class MainForm : Form
 {
@@ -22,6 +23,10 @@ public sealed class MainForm : Form
     private readonly TextBox _mssqlPass = new();
     private readonly TextBox _driver = new();
     private readonly CheckBox _objEnabled = new();
+    private readonly CheckBox _objWriteEnabled = new();
+    private readonly CheckBox _objReadViaObject = new();
+    private readonly ComboBox _objIdlePolicy = new();
+    private readonly NumericUpDown _objMaxConcurrent = new();
     private readonly TextBox _dllPath = new();
     private readonly TextBox _exePath = new();
     private readonly TextBox _progId = new();
@@ -30,6 +35,13 @@ public sealed class MainForm : Form
     private readonly TextBox _period = new();
     private readonly CheckBox _installSvc = new();
     private readonly CheckBox _authRequired = new();
+    private readonly CheckBox _openFirewall = new();
+    private readonly CheckBox _useRedis = new();
+    private readonly TextBox _redisUrl = new();
+    private readonly CheckBox _useRabbit = new();
+    private readonly TextBox _rabbitUrl = new();
+    private readonly CheckBox _triggerDokploy = new();
+    private readonly TextBox _dokployWebhook = new();
     private readonly Label _status = new();
     private readonly bool _forceSetup;
 
@@ -37,52 +49,37 @@ public sealed class MainForm : Form
     {
         _forceSetup = forceSetup;
         Text = "EXFIN Insight API — Ilk kurulum";
-        Size = new Size(720, 680);
-        MinimumSize = new Size(640, 600);
+        Size = new Size(780, 820);
+        MinimumSize = new Size(700, 720);
         StartPosition = FormStartPosition.CenterScreen;
         UiTheme.ApplyForm(this);
 
-        var header = new Panel { Dock = DockStyle.Top, Height = 78 };
-        UiTheme.StylePanel(header);
-        var title = new Label
-        {
-            Text = "EXFIN Insight API Setup",
-            Font = new Font("Segoe UI Semibold", 14F, FontStyle.Bold),
-            AutoSize = true,
-            Location = new Point(20, 14),
-        };
-        UiTheme.StyleLabel(title);
-        var sub = new Label
-        {
-            Text = "Firma adi bir kez → merkez MSSQL → API servisi (LocalSystem). Sonra login: Logo kullanici → firma/sube secimi.",
-            AutoSize = false,
-            Size = new Size(660, 36),
-            Location = new Point(20, 42),
-        };
-        UiTheme.StyleLabel(sub, muted: true);
-        header.Controls.Add(title);
-        header.Controls.Add(sub);
+        var header = UiTheme.CreateHeader(
+            "API kurulum sihirbazi",
+            "Firma adi bir kez → merkez MSSQL → API servisi (LocalSystem). Sonra login: Logo kullanici → firma/sube.",
+            ClientSize.Width);
 
-        var tabs = new TabControl { Dock = DockStyle.Fill, Padding = new Point(12, 8) };
+        var tabs = new TabControl { Dock = DockStyle.Fill };
+        UiTheme.StyleTab(tabs);
         tabs.TabPages.Add(BuildFirmTab());
         tabs.TabPages.Add(BuildMssqlTab());
         tabs.TabPages.Add(BuildObjectTab());
         tabs.TabPages.Add(BuildApiTab());
+        tabs.TabPages.Add(BuildOptionalTab());
 
-        var footer = new Panel { Dock = DockStyle.Bottom, Height = 72 };
-        UiTheme.StylePanel(footer);
+        var footer = UiTheme.CreateFooter(80);
         _status.AutoSize = false;
-        _status.Location = new Point(16, 12);
-        _status.Size = new Size(440, 48);
+        _status.Location = new Point(20, 14);
+        _status.Size = new Size(460, 52);
         UiTheme.StyleLabel(_status, muted: true);
         var detectedIp = ServiceHelper.GetPreferredIPv4();
         _status.Text = $"Kurulum dizini: {ServiceHelper.InstallDir}\nAlgilanan IP: {detectedIp}";
 
-        var btnSave = new Button { Text = "Kaydet ve kur", Width = 140, Location = new Point(540, 18) };
+        var btnSave = new Button { Text = "Kaydet ve kur", Width = 148, Location = new Point(600, 22) };
         UiTheme.StylePrimaryButton(btnSave);
         btnSave.Click += (_, _) => SaveAndInstall();
 
-        var btnTest = new Button { Text = "MSSQL test", Width = 110, Location = new Point(420, 18) };
+        var btnTest = new Button { Text = "MSSQL test", Width = 112, Location = new Point(478, 22) };
         UiTheme.StyleSecondaryButton(btnTest);
         btnTest.Click += (_, _) => TestMssql();
 
@@ -105,6 +102,21 @@ public sealed class MainForm : Form
         _period.Text = "01";
         _installSvc.Checked = true;
         _authRequired.Checked = true;
+        _openFirewall.Checked = true; // varsayilan: Windows Firewall TCP 8000 (API port)
+        _useRedis.Checked = false;
+        _useRabbit.Checked = false;
+        _triggerDokploy.Checked = false;
+
+        var lanHint = ServiceHelper.GetLanHintHost();
+        _redisUrl.Text = $"redis://{lanHint}:6379/0";
+        _rabbitUrl.Text = $"amqp://guest:guest@{lanHint}:5672/";
+        _redisUrl.Enabled = false;
+        _rabbitUrl.Enabled = false;
+        _dokployWebhook.Enabled = false;
+
+        _useRedis.CheckedChanged += (_, _) => _redisUrl.Enabled = _useRedis.Checked;
+        _useRabbit.CheckedChanged += (_, _) => _rabbitUrl.Enabled = _useRabbit.Checked;
+        _triggerDokploy.CheckedChanged += (_, _) => _dokployWebhook.Enabled = _triggerDokploy.Checked;
 
         _firmName.TextChanged += (_, _) =>
         {
@@ -134,21 +146,26 @@ public sealed class MainForm : Form
     private TabPage BuildFirmTab()
     {
         var page = new TabPage("1. Firma");
-        page.BackColor = UiTheme.Background;
-        var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16) };
-        var y = 8;
-        y = AddField(panel, "Firma adi", _firmName, y);
-        y = AddField(panel, "Firma kodu", _firmCode, y);
+        UiTheme.StyleTabPage(page);
+        var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8), AutoScroll = true, BackColor = UiTheme.Background };
 
-        var hint = new Label
-        {
-            Text = "Firma adi bir kez kaydedilir. Kod login ekraninda kullanilir (ornek: ACME).\n" +
-                   "Realtime: SSE + Redis onbellek (SignalR / kuyruk yok).",
-            Location = new Point(8, y + 12),
-            Size = new Size(640, 56),
-        };
-        UiTheme.StyleLabel(hint, muted: true);
-        panel.Controls.Add(hint);
+        var group = UiTheme.CreateGroup("Firma kimligi");
+        group.Location = new Point(8, 8);
+        group.Size = new Size(700, 160);
+
+        var y = 28;
+        y = AddField(group, "Firma adi", _firmName, y, labelWidth: 120, fieldWidth: 520);
+        y = AddField(group, "Firma kodu", _firmCode, y, labelWidth: 120, fieldWidth: 520);
+
+        var hint = UiTheme.CreateSectionHint(
+            "Firma adi bir kez kaydedilir. Kod login ekraninda kullanilir (ornek: ACME).\n" +
+            "Realtime: SSE + Redis onbellek (opsiyonel). RabbitMQ yalniz agir rapor job.",
+            640);
+        hint.Location = new Point(16, y + 8);
+        hint.Size = new Size(660, 44);
+        group.Controls.Add(hint);
+
+        panel.Controls.Add(group);
         page.Controls.Add(panel);
         return page;
     }
@@ -156,116 +173,313 @@ public sealed class MainForm : Form
     private TabPage BuildMssqlTab()
     {
         var page = new TabPage("2. Merkez DB");
-        page.BackColor = UiTheme.Background;
-        var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16) };
-        var y = 8;
-        y = AddField(panel, "Host", _mssqlHost, y);
-        y = AddField(panel, "Port", _mssqlPort, y);
-        y = AddField(panel, "Database", _mssqlDb, y);
-        y = AddField(panel, "Kullanici", _mssqlUser, y);
-        y = AddField(panel, "Sifre", _mssqlPass, y, password: true);
-        y = AddField(panel, "ODBC Driver", _driver, y);
+        UiTheme.StyleTabPage(page);
+        var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8), AutoScroll = true, BackColor = UiTheme.Background };
 
-        var hint = new Label
-        {
-            Text = "Merkez / katalog MSSQL (Logo ERP veritabani). Servis bu baglantiyla sorgulari calistirir.",
-            Location = new Point(8, y + 12),
-            Size = new Size(640, 40),
-        };
-        UiTheme.StyleLabel(hint, muted: true);
-        panel.Controls.Add(hint);
+        var group = UiTheme.CreateGroup("Merkez / katalog MSSQL");
+        group.Location = new Point(8, 8);
+        group.Size = new Size(700, 320);
+
+        var y = 28;
+        y = AddField(group, "Host", _mssqlHost, y);
+        y = AddField(group, "Port", _mssqlPort, y);
+        y = AddField(group, "Database", _mssqlDb, y);
+        y = AddField(group, "Kullanici", _mssqlUser, y);
+        y = AddField(group, "Sifre", _mssqlPass, y, password: true);
+        y = AddField(group, "ODBC Driver", _driver, y);
+
+        var hint = UiTheme.CreateSectionHint(
+            "Logo ERP veritabani. Servis bu baglantiyla sorgulari calistirir. Alt cubuktan MSSQL test yapabilirsiniz.",
+            640);
+        hint.Location = new Point(16, y + 8);
+        hint.Size = new Size(660, 36);
+        group.Controls.Add(hint);
+
+        panel.Controls.Add(group);
         page.Controls.Add(panel);
         return page;
     }
 
     private TabPage BuildObjectTab()
     {
-        var page = new TabPage("3. Object DLL");
-        page.BackColor = UiTheme.Background;
-        var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16) };
+        var page = new TabPage("3. Object");
+        UiTheme.StyleTabPage(page);
+        var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8), AutoScroll = true, BackColor = UiTheme.Background };
 
-        _objEnabled.Text = "Logo Object etkin (opsiyonel)";
-        _objEnabled.Location = new Point(8, 8);
+        var policyBanner = new Panel
+        {
+            Location = new Point(8, 8),
+            Size = new Size(700, 44),
+            BackColor = UiTheme.AccentSoft,
+        };
+        var policy = new Label
+        {
+            Text = "Okuma: MSSQL (varsayilan)   ·   Yazma: Object (opsiyonel)   ·   Object ile okuma: onerilmez",
+            Location = new Point(14, 12),
+            AutoSize = false,
+            Size = new Size(670, 22),
+            Font = new Font("Segoe UI Semibold", 9F, FontStyle.Bold),
+            ForeColor = UiTheme.Accent,
+            BackColor = Color.Transparent,
+        };
+        policyBanner.Controls.Add(policy);
+        panel.Controls.Add(policyBanner);
+
+        var opts = UiTheme.CreateGroup("Object secenekleri");
+        opts.Location = new Point(8, 60);
+        opts.Size = new Size(700, 200);
+
+        _objEnabled.Text = "Logo Object etkin (opsiyonel — okuma havuzu yine MSSQL)";
+        _objEnabled.Location = new Point(16, 28);
         _objEnabled.AutoSize = true;
         UiTheme.StyleCheckBox(_objEnabled);
-        panel.Controls.Add(_objEnabled);
+        _objEnabled.CheckedChanged += (_, _) => SyncObjectWriteCheckbox();
+        opts.Controls.Add(_objEnabled);
 
-        var y = 40;
-        y = AddPathField(panel, "DLL yolu", _dllPath, y, "DLL|*.dll|Tum|*.*", "Logo Object DLL secin");
-        y = AddPathField(panel, "EXE yolu", _exePath, y, "EXE|*.exe|Tum|*.*", "Logo Object EXE secin");
-        y = AddField(panel, "ProgID", _progId, y);
+        _objWriteEnabled.Text = "WRITE_ENABLED — Yazma: Object (belge / write-from-query; MSSQL DML acilmaz)";
+        _objWriteEnabled.Location = new Point(36, 56);
+        _objWriteEnabled.AutoSize = true;
+        _objWriteEnabled.Enabled = false;
+        _objWriteEnabled.Checked = false;
+        UiTheme.StyleCheckBox(_objWriteEnabled);
+        opts.Controls.Add(_objWriteEnabled);
 
-        var hint = new Label
+        _objReadViaObject.Text = "READ_VIA_OBJECT — Object ile okuma (onerilmez; get_table / COM)";
+        _objReadViaObject.Location = new Point(36, 84);
+        _objReadViaObject.AutoSize = true;
+        _objReadViaObject.Enabled = false;
+        _objReadViaObject.Checked = false;
+        UiTheme.StyleCheckBox(_objReadViaObject);
+        opts.Controls.Add(_objReadViaObject);
+
+        var idleLbl = new Label
         {
-            Text = "Ornek: C:\\Logo\\Objects\\LogoObjects.dll  — API havuz sorgulari yine MSSQL kullanir.",
-            Location = new Point(8, y + 8),
-            Size = new Size(640, 40),
+            Text = "IDLE_POLICY",
+            Location = new Point(16, 122),
+            AutoSize = true,
         };
-        UiTheme.StyleLabel(hint, muted: true);
-        panel.Controls.Add(hint);
+        UiTheme.StyleLabel(idleLbl, muted: true);
+        opts.Controls.Add(idleLbl);
 
+        _objIdlePolicy.DropDownStyle = ComboBoxStyle.DropDownList;
+        _objIdlePolicy.Items.AddRange(new object[] { "serialize", "reject", "queue" });
+        _objIdlePolicy.SelectedIndex = 0;
+        _objIdlePolicy.Location = new Point(120, 118);
+        _objIdlePolicy.Width = 140;
+        _objIdlePolicy.Enabled = false;
+        UiTheme.StyleComboBox(_objIdlePolicy);
+        opts.Controls.Add(_objIdlePolicy);
+
+        var idleHint = new Label
+        {
+            Text = "serialize = tek yazma · queue = RabbitMQ (opsiyonel)",
+            Location = new Point(270, 122),
+            AutoSize = true,
+        };
+        UiTheme.StyleLabel(idleHint, muted: true);
+        opts.Controls.Add(idleHint);
+
+        var maxLbl = new Label
+        {
+            Text = "MAX_CONCURRENT",
+            Location = new Point(16, 158),
+            AutoSize = true,
+        };
+        UiTheme.StyleLabel(maxLbl, muted: true);
+        opts.Controls.Add(maxLbl);
+
+        _objMaxConcurrent.Minimum = 1;
+        _objMaxConcurrent.Maximum = 8;
+        _objMaxConcurrent.Value = 1;
+        _objMaxConcurrent.Location = new Point(150, 154);
+        _objMaxConcurrent.Width = 64;
+        _objMaxConcurrent.Enabled = false;
+        UiTheme.StyleNumeric(_objMaxConcurrent);
+        opts.Controls.Add(_objMaxConcurrent);
+
+        panel.Controls.Add(opts);
+
+        var paths = UiTheme.CreateGroup("DLL / EXE yolu");
+        paths.Location = new Point(8, 272);
+        paths.Size = new Size(700, 200);
+
+        var y = 28;
+        y = AddPathField(paths, "DLL yolu", _dllPath, y, "DLL|*.dll|Tum|*.*", "Logo Object DLL secin");
+        y = AddPathField(paths, "EXE yolu", _exePath, y, "EXE|*.exe|Tum|*.*", "Logo Object EXE secin");
+        y = AddField(paths, "ProgID", _progId, y);
+
+        var hint = UiTheme.CreateSectionHint(
+            "Ornek: C:\\Logo\\Objects\\LogoObjects.dll — Okuma her zaman MSSQL. " +
+            "Yazma tikliyse: POST /logo/object/documents veya write-from-query.",
+            660);
+        hint.Location = new Point(16, y + 6);
+        hint.Size = new Size(660, 36);
+        paths.Controls.Add(hint);
+
+        panel.Controls.Add(paths);
         page.Controls.Add(panel);
         return page;
+    }
+
+    private void SyncObjectWriteCheckbox()
+    {
+        var on = _objEnabled.Checked;
+        _objWriteEnabled.Enabled = on;
+        _objReadViaObject.Enabled = on;
+        _objIdlePolicy.Enabled = on;
+        _objMaxConcurrent.Enabled = on;
+        if (!on)
+        {
+            _objWriteEnabled.Checked = false;
+            _objReadViaObject.Checked = false;
+        }
     }
 
     private TabPage BuildApiTab()
     {
         var page = new TabPage("4. API & servis");
-        page.BackColor = UiTheme.Background;
-        var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16) };
-        var y = 8;
-        y = AddField(panel, "API port", _apiPort, y);
-        y = AddField(panel, "Logo firma no", _firm, y);
-        y = AddField(panel, "Donem", _period, y);
+        UiTheme.StyleTabPage(page);
+        var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8), AutoScroll = true, BackColor = UiTheme.Background };
+
+        var ports = UiTheme.CreateGroup("API port ve Logo varsayilanlari");
+        ports.Location = new Point(8, 8);
+        ports.Size = new Size(700, 160);
+
+        var y = 28;
+        y = AddField(ports, "API port", _apiPort, y);
+        y = AddField(ports, "Logo firma no", _firm, y);
+        y = AddField(ports, "Donem", _period, y);
+        panel.Controls.Add(ports);
+
+        var svc = UiTheme.CreateGroup("Servis ve erisim");
+        svc.Location = new Point(8, 180);
+        svc.Size = new Size(700, 200);
 
         _installSvc.Text = "Windows Service kur (ExfinApi / LocalSystem)";
-        _installSvc.Location = new Point(8, y + 12);
+        _installSvc.Location = new Point(16, 32);
         _installSvc.AutoSize = true;
         UiTheme.StyleCheckBox(_installSvc);
-        panel.Controls.Add(_installSvc);
+        svc.Controls.Add(_installSvc);
 
-        _authRequired.Text = "AUTH_REQUIRED (login zorunlu)";
-        _authRequired.Location = new Point(8, y + 40);
+        _authRequired.Text = "AUTH_REQUIRED — login zorunlu";
+        _authRequired.Location = new Point(16, 64);
         _authRequired.AutoSize = true;
         UiTheme.StyleCheckBox(_authRequired);
-        panel.Controls.Add(_authRequired);
+        svc.Controls.Add(_authRequired);
+
+        _openFirewall.Text = "Windows Firewall — API portunu ac (TCP 8000 varsayilan; onerilir)";
+        _openFirewall.Location = new Point(16, 96);
+        _openFirewall.AutoSize = true;
+        UiTheme.StyleCheckBox(_openFirewall);
+        svc.Controls.Add(_openFirewall);
 
         var tipUrl = ServiceHelper.FormatClientApiUrl(8000);
-        var tip = new Label
-        {
-            Text = $"Kurulum sonrasi BI istemci:\nVITE_EXFIN_API_URL={tipUrl}",
-            Location = new Point(8, y + 72),
-            Size = new Size(640, 48),
-        };
-        UiTheme.StyleLabel(tip, muted: true);
-        panel.Controls.Add(tip);
+        var tip = UiTheme.CreateSectionHint(
+            $"Kurulum sonrasi BI istemci: VITE_EXFIN_API_URL={tipUrl}\n" +
+            "Firewall tikliyse inbound TCP (ExfinApi) acilir — BI istemciler disaridan baglanabilir.",
+            660);
+        tip.Location = new Point(16, 132);
+        tip.Size = new Size(660, 44);
+        svc.Controls.Add(tip);
 
+        panel.Controls.Add(svc);
         page.Controls.Add(panel);
         return page;
     }
 
-    private static int AddField(Panel panel, string label, TextBox box, int y, bool password = false)
+    private TabPage BuildOptionalTab()
     {
-        var lbl = new Label { Text = label, Location = new Point(8, y + 4), Size = new Size(110, 22) };
-        UiTheme.StyleLabel(lbl, muted: true);
-        box.Location = new Point(120, y);
-        box.Width = 480;
-        if (password) box.UseSystemPasswordChar = true;
-        UiTheme.StyleTextBox(box);
-        panel.Controls.Add(lbl);
-        panel.Controls.Add(box);
-        return y + 36;
+        var page = new TabPage("5. Redis / RQ");
+        UiTheme.StyleTabPage(page);
+        var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8), AutoScroll = true, BackColor = UiTheme.Background };
+
+        var redis = UiTheme.CreateGroup("Redis (opsiyonel — sorgu onbellegi)");
+        redis.Location = new Point(8, 8);
+        redis.Size = new Size(700, 120);
+
+        _useRedis.Text = "Redis kullan (REDIS_URL — bos = bellek TTL)";
+        _useRedis.Location = new Point(16, 28);
+        _useRedis.AutoSize = true;
+        UiTheme.StyleCheckBox(_useRedis);
+        redis.Controls.Add(_useRedis);
+        AddField(redis, "REDIS_URL", _redisUrl, 56, labelWidth: 110, fieldWidth: 520);
+        panel.Controls.Add(redis);
+
+        var rabbit = UiTheme.CreateGroup("RabbitMQ (opsiyonel — agir rapor job)");
+        rabbit.Location = new Point(8, 140);
+        rabbit.Size = new Size(700, 120);
+
+        _useRabbit.Text = "RabbitMQ kullan (RABBITMQ_URL + ExfinApiWorker)";
+        _useRabbit.Location = new Point(16, 28);
+        _useRabbit.AutoSize = true;
+        UiTheme.StyleCheckBox(_useRabbit);
+        rabbit.Controls.Add(_useRabbit);
+        AddField(rabbit, "RABBITMQ_URL", _rabbitUrl, 56, labelWidth: 120, fieldWidth: 510);
+        panel.Controls.Add(rabbit);
+
+        var deploy = UiTheme.CreateGroup("Dokploy (uzak query pool)");
+        deploy.Location = new Point(8, 272);
+        deploy.Size = new Size(700, 150);
+
+        _triggerDokploy.Text = "Deploy sonrasi havuz guncelle (Dokploy webhook — Hostinger SSH yok)";
+        _triggerDokploy.Location = new Point(16, 28);
+        _triggerDokploy.AutoSize = true;
+        UiTheme.StyleCheckBox(_triggerDokploy);
+        deploy.Controls.Add(_triggerDokploy);
+        var y = AddField(deploy, "DOKPLOY_WEBHOOK", _dokployWebhook, 56, labelWidth: 140, fieldWidth: 490);
+
+        var hint = UiTheme.CreateSectionHint(
+            "Redis/Rabbit ayni agda ise LAN IP ile doldurulur; yoksa kutuyu kapatin (graceful).\n" +
+            "Dokploy: Deploy Webhook URL. Elle: scripts/trigger-dokploy-redeploy.sh veya Dokploy UI → Redeploy.",
+            660);
+        hint.Location = new Point(16, y + 4);
+        hint.Size = new Size(660, 44);
+        deploy.Controls.Add(hint);
+
+        panel.Controls.Add(deploy);
+        page.Controls.Add(panel);
+        return page;
     }
 
-    private static int AddPathField(Panel panel, string label, TextBox box, int y, string filter, string title)
+    private static int AddField(
+        Control parent,
+        string label,
+        TextBox box,
+        int y,
+        bool password = false,
+        int labelWidth = 110,
+        int fieldWidth = 520)
     {
-        var lbl = new Label { Text = label, Location = new Point(8, y + 4), Size = new Size(110, 22) };
+        var lbl = new Label
+        {
+            Text = label,
+            Location = new Point(16, y + 5),
+            Size = new Size(labelWidth, 22),
+        };
         UiTheme.StyleLabel(lbl, muted: true);
-        box.Location = new Point(120, y);
-        box.Width = 400;
+        box.Location = new Point(16 + labelWidth + 8, y);
+        box.Width = fieldWidth;
+        if (password) box.UseSystemPasswordChar = true;
+        UiTheme.StyleTextBox(box);
+        parent.Controls.Add(lbl);
+        parent.Controls.Add(box);
+        return y + 40;
+    }
+
+    private static int AddPathField(Control parent, string label, TextBox box, int y, string filter, string title)
+    {
+        var lbl = new Label
+        {
+            Text = label,
+            Location = new Point(16, y + 5),
+            Size = new Size(110, 22),
+        };
+        UiTheme.StyleLabel(lbl, muted: true);
+        box.Location = new Point(134, y);
+        box.Width = 430;
         UiTheme.StyleTextBox(box);
 
-        var browse = new Button { Text = "Gozat…", Location = new Point(530, y), Width = 70, Height = 28 };
+        var browse = new Button { Text = "Gozat…", Location = new Point(574, y), Width = 86, Height = 28 };
         UiTheme.StyleSecondaryButton(browse);
         browse.Height = 28;
         browse.Click += (_, _) =>
@@ -275,10 +489,10 @@ public sealed class MainForm : Form
                 box.Text = dlg.FileName;
         };
 
-        panel.Controls.Add(lbl);
-        panel.Controls.Add(box);
-        panel.Controls.Add(browse);
-        return y + 36;
+        parent.Controls.Add(lbl);
+        parent.Controls.Add(box);
+        parent.Controls.Add(browse);
+        return y + 40;
     }
 
     private void TestMssql()
@@ -353,6 +567,10 @@ public sealed class MainForm : Form
         var envPath = Path.Combine(installDir, ".env");
         var jwtSecret = NewJwtSecret();
 
+        var redisUrl = _useRedis.Checked ? _redisUrl.Text.Trim() : "";
+        var rabbitUrl = _useRabbit.Checked ? _rabbitUrl.Text.Trim() : "";
+        var dokployUrl = _triggerDokploy.Checked ? _dokployWebhook.Text.Trim() : "";
+
         var updates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["SETUP_COMPLETED"] = "true",
@@ -370,10 +588,16 @@ public sealed class MainForm : Form
             ["MSSQL_ENCRYPT"] = "false",
             ["MSSQL_TRUST_SERVER_CERTIFICATE"] = "true",
             ["LOGO_OBJECT_ENABLED"] = _objEnabled.Checked ? "true" : "false",
+            ["LOGO_OBJECT_WRITE_ENABLED"] = (_objEnabled.Checked && _objWriteEnabled.Checked) ? "true" : "false",
+            ["LOGO_OBJECT_READ_VIA_OBJECT"] = (_objEnabled.Checked && _objReadViaObject.Checked) ? "true" : "false",
+            ["LOGO_OBJECT_IDLE_POLICY"] = _objIdlePolicy.SelectedItem?.ToString() ?? "serialize",
+            ["LOGO_OBJECT_MAX_CONCURRENT"] = ((int)_objMaxConcurrent.Value).ToString(),
+            ["LOGO_OBJECT_WRITE_QUEUE"] = "exfin.object.writes",
             ["LOGO_OBJECT_DLL_PATH"] = _dllPath.Text.Trim(),
             ["LOGO_OBJECT_EXE_PATH"] = _exePath.Text.Trim(),
             ["LOGO_OBJECT_PROGID"] = string.IsNullOrWhiteSpace(_progId.Text) ? "Logo.Object" : _progId.Text.Trim(),
             ["LOGO_OBJECT_MODE"] = "auto",
+            ["LOGO_OBJECT_CUSTOM_METHODS"] = "",
             ["DEFAULT_FIRM_NO"] = firmNo,
             ["DEFAULT_PERIOD"] = period,
             ["FIRM_NO"] = firmNo,
@@ -382,10 +606,11 @@ public sealed class MainForm : Form
             ["AUTH_REQUIRED"] = _authRequired.Checked ? "true" : "false",
             ["JWT_SECRET"] = jwtSecret,
             ["CORS_ORIGINS"] = "*",
-            ["REDIS_URL"] = "",
+            ["REDIS_URL"] = redisUrl,
             // Opsiyonel ağır rapor job; realtime SSE+Redis kalır
-            ["RABBITMQ_URL"] = "",
+            ["RABBITMQ_URL"] = rabbitUrl,
             ["RABBITMQ_REPORT_QUEUE"] = "exfin.report.jobs",
+            ["DOKPLOY_WEBHOOK_URL"] = dokployUrl,
             ["REALTIME_POLLER_ENABLED"] = "false",
         };
 
@@ -428,32 +653,68 @@ public sealed class MainForm : Form
         var hostNote = ServiceHelper.LastHostWasPublic
             ? "Kamu IP kullanildi."
             : "Kamu IP alinamadi; yerel IPv4 kullanildi.";
-        var firewallNote =
-            $"Not: Dis erisim icin Windows Firewall / router'da {apiPort} portunun acik olmasi gerekebilir.";
+        var firewallNote = _openFirewall.Checked
+            ? $"Firewall: inbound TCP {apiPort} (ExfinApi) acilacak."
+            : $"Not: Dis erisim icin Windows Firewall / router'da {apiPort} portunun acik olmasi gerekebilir.";
+        var redisNote = _useRedis.Checked && !string.IsNullOrWhiteSpace(redisUrl)
+            ? $"Redis: {redisUrl}"
+            : "Redis: kapali (bellek TTL).";
+        var rabbitNote = _useRabbit.Checked && !string.IsNullOrWhiteSpace(rabbitUrl)
+            ? $"RabbitMQ: {rabbitUrl} + ExfinApiWorker"
+            : "RabbitMQ: kapali (graceful).";
+        var dokployNote = !string.IsNullOrWhiteSpace(dokployUrl)
+            ? "Dokploy: webhook cagrilacak (uzak query pool redeploy)."
+            : "Dokploy: webhook yok — UI'da Redeploy API (query pool) veya scripts/trigger-dokploy-redeploy.sh";
         var msg =
             $".env + firma kaydedildi:\n{envPath}\n\nFirma: {firmName} ({firmCode})\n\n" +
             $"BI istemci:\nVITE_EXFIN_API_URL={clientUrl}\n({hostNote})\n\n{firewallNote}\n" +
-            "Realtime: SSE + Redis (opsiyonel REDIS_URL).\n" +
-            "Ağır rapor job: opsiyonel RABBITMQ_URL (SSE kararını değiştirmez).\n";
+            $"{redisNote}\n{rabbitNote}\n{dokployNote}\n" +
+            "Realtime: SSE + Redis (opsiyonel). Agir rapor: opsiyonel RabbitMQ.\n";
+
+        var installWorker = _useRabbit.Checked && !string.IsNullOrWhiteSpace(rabbitUrl);
+        var svcOk = true;
 
         if (_installSvc.Checked)
         {
             _status.Text = "Windows Service kuruluyor...";
             Application.DoEvents();
-            var (ok, detail) = ServiceHelper.InstallAndStart(apiPort);
+            var (ok, detail) = ServiceHelper.InstallAndStart(
+                apiPort,
+                openFirewall: _openFirewall.Checked,
+                installWorker: installWorker);
+            svcOk = ok;
             msg += "\n" + detail;
             _status.Text = ok
                 ? $"Servis kuruldu. Firma={firmCode} URL={clientUrl}"
                 : $"Servis uyarisi - kayit tamam. URL={clientUrl}";
-            MessageBox.Show(msg, ok ? "Kurulum tamam" : "Kurulum (uyari)", MessageBoxButtons.OK,
-                ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         }
         else
         {
+            if (_openFirewall.Checked)
+            {
+                var (fwOk, fwMsg) = ServiceHelper.EnsureFirewallRule(apiPort);
+                msg += "\nFirewall: " + fwMsg;
+                if (!fwOk) svcOk = false;
+            }
+            msg += "\nServis atlandi. Elle: install-service.ps1 veya python run.py";
             _status.Text = $".env kaydedildi (servis atlandi). URL={clientUrl}";
-            MessageBox.Show(msg + "\nServis atlandi. Elle: install-service.ps1 veya python run.py",
-                "Kaydedildi", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
+
+        if (!string.IsNullOrWhiteSpace(dokployUrl))
+        {
+            _status.Text = "Dokploy webhook cagriliyor...";
+            Application.DoEvents();
+            var (dOk, dMsg) = ServiceHelper.TriggerDokployWebhook(dokployUrl);
+            msg += "\n" + dMsg;
+            if (!dOk) svcOk = false;
+        }
+        else
+        {
+            msg += "\nUzak havuz: Dokploy → Application → Redeploy (API / query pool).";
+        }
+
+        MessageBox.Show(msg, svcOk ? "Kurulum tamam" : "Kurulum (uyari)", MessageBoxButtons.OK,
+            svcOk ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
 
         if (!_forceSetup)
         {
