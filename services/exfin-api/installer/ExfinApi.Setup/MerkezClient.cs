@@ -98,14 +98,13 @@ public static class MerkezClient
         string? period,
         string? mssqlDatabase,
         string? defaultLogoUsername,
-        int? maxUsers = null,
-        string? licenseExpiry = null,
         CancellationToken ct = default)
     {
         var code = FirmRegistry.NormalizeFirmCode(firmCode).ToLowerInvariant();
         if (code.Length < 2)
             return new UpsertResult { Ok = false, Error = "Firma kodu gecersiz." };
 
+        // max_users / license_expiry Setup'tan yazılmaz — yalnızca merkez paneli.
         var payload = new Dictionary<string, object?>
         {
             ["code"] = code,
@@ -114,7 +113,7 @@ public static class MerkezClient
             ["default_logo_username"] = string.IsNullOrWhiteSpace(defaultLogoUsername)
                 ? DefaultLoginCredentials.LogoUsername
                 : defaultLogoUsername.Trim(),
-            ["notes"] = "EXFIN Insight",
+            ["notes"] = "EXFIN API Setup",
         };
 
         if (int.TryParse((logoFirmNo ?? "").Trim(), out var firmNr) && firmNr > 0)
@@ -123,10 +122,6 @@ public static class MerkezClient
             payload["logo_period_nr"] = periodNr;
         if (!string.IsNullOrWhiteSpace(mssqlDatabase))
             payload["logo_db"] = mssqlDatabase.Trim();
-        if (maxUsers is > 0)
-            payload["max_users"] = maxUsers.Value;
-        if (!string.IsNullOrWhiteSpace(licenseExpiry))
-            payload["license_expiry"] = licenseExpiry.Trim();
 
         var bridge = BridgeBaseUrl();
         try

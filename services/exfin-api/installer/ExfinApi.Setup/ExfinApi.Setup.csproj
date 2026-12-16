@@ -8,9 +8,9 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>ExfinApi.Setup</AssemblyName>
     <RootNamespace>ExfinApi.Setup</RootNamespace>
-    <Product>EXFIN Insight API Setup</Product>
+    <Product>EXFIN API Setup</Product>
     <Company>EXFIN</Company>
-    <Version>1.0.19</Version>
+    <Version>1.0.21</Version>
     <ApplicationIcon>..\icon.ico</ApplicationIcon>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
@@ -18,6 +18,10 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Data.Odbc" Version="8.0.1" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- Header PictureBox + Form.Icon fallback (ApplicationIcon already embeds into EXE) -->

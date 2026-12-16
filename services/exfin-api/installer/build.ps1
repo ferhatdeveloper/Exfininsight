@@ -13,7 +13,7 @@
 #   .\build.ps1 -Version 1.0.1
 
 param(
-    [string]$Version = "1.0.19"
+    [string]$Version = "1.0.21"
 )
 
 $ErrorActionPreference = "Stop"
@@ -24,7 +24,7 @@ $NsiTemplate = Join-Path $InstallerRoot "setup.nsi"
 $OutName = "EXFIN.InsightAPI-Setup-$Version.exe"
 $OutFile = Join-Path $OutputDir $OutName
 
-Write-Host "== EXFIN Insight API installer ==" -ForegroundColor Cyan
+Write-Host "== EXFIN API installer ==" -ForegroundColor Cyan
 Write-Host "Version: $Version"
 
 # 1) Payload (WinForms + API)

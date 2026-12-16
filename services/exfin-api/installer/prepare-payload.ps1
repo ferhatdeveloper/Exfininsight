@@ -158,7 +158,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $Stage "logs") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $Stage "data") | Out-Null
 
 $marker = Join-Path $Stage "PAYLOAD_VERSION.txt"
-Set-Content -Path $marker -Value "EXFIN Insight API payload $Version" -Encoding ASCII
+Set-Content -Path $marker -Value "EXFIN API payload $Version" -Encoding ASCII
 
 $stagedExe = Get-Item (Join-Path $Stage "ExfinApi.exe")
 $stagedNssm = Get-Item (Join-Path $Stage "nssm.exe")

@@ -12,7 +12,7 @@ ShowInstDetails show
 !include "x64.nsh"
 !include "LogicLib.nsh"
 
-!define PRODUCT_NAME "EXFIN Insight API"
+!define PRODUCT_NAME "EXFIN API"
 !define PRODUCT_VERSION "__VERSION__"
 !define PRODUCT_PUBLISHER "EXFIN"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ExfinInsightApi"
@@ -169,19 +169,19 @@ Function .onInit
   ClearErrors
   FileOpen $R9 "$TEMP\exfin_api_setup.log" w
   IfErrors skip_log
-    FileWrite $R9 "EXFIN Insight API setup onInit OK$\r$\n"
+    FileWrite $R9 "EXFIN API setup onInit OK$\r$\n"
     FileWrite $R9 "Version=${PRODUCT_VERSION}$\r$\n"
     FileClose $R9
   skip_log:
 
   ${IfNot} ${RunningX64}
-    MessageBox MB_OK|MB_ICONSTOP "EXFIN Insight API requires 64-bit Windows."
+    MessageBox MB_OK|MB_ICONSTOP "EXFIN API requires 64-bit Windows."
     Abort
   ${EndIf}
   SetRegView 64
 FunctionEnd
 
-Section "EXFIN Insight API" SecMain
+Section "EXFIN API" SecMain
   SectionIn RO
   SetOutPath "$INSTDIR"
 
@@ -246,7 +246,7 @@ Section "EXFIN Insight API" SecMain
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
-  WriteRegStr HKLM "${UNINSTKEY}" "DisplayName" "EXFIN Insight API ${PRODUCT_VERSION}"
+  WriteRegStr HKLM "${UNINSTKEY}" "DisplayName" "EXFIN API ${PRODUCT_VERSION}"
   WriteRegStr HKLM "${UNINSTKEY}" "DisplayVersion" "${PRODUCT_VERSION}"
   WriteRegStr HKLM "${UNINSTKEY}" "Publisher" "${PRODUCT_PUBLISHER}"
   WriteRegStr HKLM "${UNINSTKEY}" "InstallLocation" "$INSTDIR"
@@ -261,7 +261,7 @@ Section "EXFIN Insight API" SecMain
   CreateShortCut "$SMPROGRAMS\EXFIN Insight\API Setup.lnk" "$INSTDIR\ExfinApi.Setup.exe" "" "$INSTDIR\icon.ico" 0
   CreateShortCut "$SMPROGRAMS\EXFIN Insight\Install Service.lnk" "$INSTDIR\install-service.cmd" "" "$INSTDIR\icon.ico" 0
   CreateShortCut "$SMPROGRAMS\EXFIN Insight\Uninstall.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\icon.ico" 0
-  CreateShortCut "$DESKTOP\EXFIN Insight API.lnk" "$INSTDIR\ExfinApi.Setup.exe" "" "$INSTDIR\icon.ico" 0
+  CreateShortCut "$DESKTOP\EXFIN API.lnk" "$INSTDIR\ExfinApi.Setup.exe" "" "$INSTDIR\icon.ico" 0
   ; Legacy name cleanup (1.0.9 and earlier)
   Delete "$DESKTOP\EXFIN API Setup.lnk"
 
@@ -312,6 +312,7 @@ Section "Uninstall"
   Pop $0
   un_svc_done:
 
+  Delete "$DESKTOP\EXFIN API.lnk"
   Delete "$DESKTOP\EXFIN Insight API.lnk"
   Delete "$DESKTOP\EXFIN API Setup.lnk"
   RMDir /r "$SMPROGRAMS\EXFIN Insight"

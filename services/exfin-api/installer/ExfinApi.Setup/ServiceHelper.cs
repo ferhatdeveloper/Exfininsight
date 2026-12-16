@@ -397,7 +397,7 @@ $port = {port}
 try {{
   Get-NetFirewallRule -DisplayName $name -EA SilentlyContinue | Remove-NetFirewallRule -EA SilentlyContinue
   Get-NetFirewallRule -Name $name -EA SilentlyContinue | Remove-NetFirewallRule -EA SilentlyContinue
-  New-NetFirewallRule -Name $name -DisplayName $name -Description ('EXFIN Insight API TCP ' + $port) `
+  New-NetFirewallRule -Name $name -DisplayName $name -Description ('EXFIN API TCP ' + $port) `
     -Direction Inbound -Action Allow -Protocol TCP -LocalPort $port -Profile Any | Out-Null
   Write-Output ('OK firewall TCP ' + $port)
   exit 0
@@ -472,11 +472,17 @@ try {{
     public static (bool Ok, string Message) TestMssql(
         string host, int port, string database, string user, string password, string driver)
     {
-        // Lightweight TCP probe + optional SqlClient if available; avoid hard dependency
+        if (string.IsNullOrWhiteSpace(host))
+            return (false, "MSSQL host bos.");
+        if (string.IsNullOrWhiteSpace(database))
+            return (false, "MSSQL database bos.");
+        if (string.IsNullOrWhiteSpace(user))
+            return (false, "MSSQL kullanici bos.");
+
         try
         {
-            using var tcp = new System.Net.Sockets.TcpClient();
-            var task = tcp.ConnectAsync(host, port);
+            using var tcp = new TcpClient();
+            var task = tcp.ConnectAsync(host.Trim(), port);
             if (!task.Wait(TimeSpan.FromSeconds(4)) || !tcp.Connected)
                 return (false, $"TCP {host}:{port} ulasilamadi");
         }
@@ -485,8 +491,30 @@ try {{
             return (false, $"TCP hata: {ex.Message}");
         }
 
-        // Optional: Microsoft.Data.SqlClient not referenced - keep package light.
-        // Full query test happens when API starts with pyodbc/ODBC.
-        return (true, $"TCP OK ({host}:{port}). API basladiginda ODBC ile dogrulanir. DB={database} User={user} Driver={driver}");
+        var drv = string.IsNullOrWhiteSpace(driver)
+            ? "ODBC Driver 17 for SQL Server"
+            : driver.Trim();
+        // Escape } in driver name for ODBC brace syntax
+        var drvEsc = drv.Replace("}", "}}");
+        var cs =
+            $"Driver={{{drvEsc}}};Server={host.Trim()},{port};Database={database.Trim()};" +
+            $"Uid={user.Trim()};Pwd={password};Encrypt=no;TrustServerCertificate=yes;";
+
+        try
+        {
+            using var conn = new System.Data.Odbc.OdbcConnection(cs);
+            conn.ConnectionTimeout = 8;
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT 1";
+            cmd.CommandTimeout = 8;
+            var v = cmd.ExecuteScalar();
+            return (true,
+                $"MSSQL OK ({host.Trim()}:{port}/{database.Trim()}) — SELECT 1 = {v}");
+        }
+        catch (Exception ex)
+        {
+            return (false, $"MSSQL baglanti hatasi: {ex.Message}");
+        }
     }
 }

@@ -16,7 +16,7 @@ static class Program
                 return;
 
             MessageBox.Show(
-                "EXFIN Insight API Setup yonetici yetkisi gerektirir.\n\n" +
+                "EXFIN API Setup yonetici yetkisi gerektirir.\n\n" +
                 "Lutfen Setup EXE ye sag tiklayip \"Yonetici olarak calistir\" secin.",
                 "Yonetici olarak calistirin",
                 MessageBoxButtons.OK,

@@ -37,8 +37,8 @@ except ImportError as e:
 
 class ExfinApiService(win32serviceutil.ServiceFramework):
     _svc_name_ = "ExfinApi"
-    _svc_display_name_ = "EXFIN Insight API"
-    _svc_description_ = "EXFIN Insight FastAPI — LOGO MSSQL / opsiyonel Logo Object"
+    _svc_display_name_ = "EXFIN API"
+    _svc_description_ = "EXFIN API — LOGO MSSQL / opsiyonel Logo Object"
 
     def __init__(self, args):
         win32serviceutil.ServiceFramework.__init__(self, args)

@@ -57,7 +57,7 @@ public sealed class MainForm : Form
     public MainForm(bool forceSetup = false)
     {
         _forceSetup = forceSetup;
-        Text = "EXFIN Insight API — Ilk kurulum";
+        Text = "EXFIN API — Ilk kurulum";
         Size = new Size(780, 820);
         MinimumSize = new Size(700, 720);
         StartPosition = FormStartPosition.CenterScreen;
@@ -100,11 +100,10 @@ public sealed class MainForm : Form
         Controls.Add(footer);
         Controls.Add(header);
 
-        // Logo kimlik alanlari bos acilir; Kaydet'te bossa varsayilan auth .env/connection'a yazilir
+        // Logo kimlik alanlari bos acilir; Object aciksa zorunlu, degilse varsayilan auth
         _logoUser.Text = "";
         _logoPass.Text = "";
-        _logoUser.PlaceholderText = "Logo kullanici (bos = varsayilan auth)";
-        _logoPass.PlaceholderText = "Logo sifre (bos = varsayilan auth)";
+        SyncLogoCredentialsHint();
         _mssqlHost.Text = "127.0.0.1";
         _mssqlPort.Text = "1433";
         _mssqlUser.Text = "sa";
@@ -392,14 +391,26 @@ public sealed class MainForm : Form
         _firmCode.ReadOnly = true;
         _firmName.BackColor = UiTheme.Background;
         _firmCode.BackColor = UiTheme.Background;
-        _licenseExpiry.ReadOnly = true;
-        _maxUsers.ReadOnly = true;
+        LockLicenseFields();
         _publicApiUrl.ReadOnly = true;
         _publicApiUrl.BackColor = UiTheme.Background;
         _firmLockHint.Text = fromMerkez
-            ? "Firma adi/kodu kilitli (merkez). Lisans, max kullanici ve API URL merkezden."
+            ? "Firma adi/kodu kilitli (merkez). Lisans / max kullanici merkezden (degistirilemez)."
             : "Firma adi/kodu kilitli (yerel kayit). Ikinci kurulumda degistirilemez.";
         _firmLockHint.ForeColor = UiTheme.Accent;
+    }
+
+    /// <summary>Lisans bitiş + max_users yalnızca merkezden; Setup asla yazmaz.</summary>
+    private void LockLicenseFields()
+    {
+        _licenseExpiry.ReadOnly = true;
+        _maxUsers.ReadOnly = true;
+        _licenseExpiry.TabStop = false;
+        _maxUsers.TabStop = false;
+        _licenseExpiry.BackColor = UiTheme.Background;
+        _maxUsers.BackColor = UiTheme.Background;
+        _licenseExpiry.Cursor = Cursors.Default;
+        _maxUsers.Cursor = Cursors.Default;
     }
 
     private static string? TryReadEnvValue(string key)
@@ -431,16 +442,11 @@ public sealed class MainForm : Form
 
         var group = UiTheme.CreateGroup("Firma kimligi");
         group.Location = new Point(8, 8);
-        group.Size = new Size(700, 460);
+        group.Size = new Size(700, 540);
 
         var y = 28;
         y = AddField(group, "Firma adi", _firmName, y, labelWidth: 120, fieldWidth: 520);
-        y = AddField(group, "Firma kodu", _firmCode, y, labelWidth: 120, fieldWidth: 400);
-        _btnRefreshMerkez.Text = "Merkezden yenile";
-        _btnRefreshMerkez.Location = new Point(540, y - 34);
-        _btnRefreshMerkez.Size = new Size(130, 28);
-        UiTheme.StyleSecondaryButton(_btnRefreshMerkez);
-        group.Controls.Add(_btnRefreshMerkez);
+        y = AddField(group, "Firma kodu", _firmCode, y, labelWidth: 120, fieldWidth: 520);
 
         y = AddField(group, "Logo kullanici", _logoUser, y, labelWidth: 120, fieldWidth: 520);
         y = AddField(group, "Logo sifre", _logoPass, y, password: true, labelWidth: 120, fieldWidth: 520);
@@ -448,11 +454,10 @@ public sealed class MainForm : Form
         y = AddField(group, "Max kullanici", _maxUsers, y, labelWidth: 120, fieldWidth: 120);
         y = AddField(group, "Public API URL", _publicApiUrl, y, labelWidth: 120, fieldWidth: 520);
 
-        _licenseExpiry.PlaceholderText = "merkezden (YYYY-MM-DD)";
-        _maxUsers.PlaceholderText = "merkezden";
+        _licenseExpiry.PlaceholderText = "merkezden (degistirilemez)";
+        _maxUsers.PlaceholderText = "merkezden (degistirilemez)";
         _publicApiUrl.PlaceholderText = "https://{firma}.lanly.app (Kaydet ile olusur)";
-        _licenseExpiry.ReadOnly = true;
-        _maxUsers.ReadOnly = true;
+        LockLicenseFields();
 
         _firmLockHint.Location = new Point(16, y + 4);
         _firmLockHint.Size = new Size(660, 22);
@@ -466,13 +471,21 @@ public sealed class MainForm : Form
         _lanlyHint.Text = "Server Code = firma kodu · BI: insight.lanly.app";
         group.Controls.Add(_lanlyHint);
 
+        // Merkezden yenile — alanlarin altinda (ustte firma kodu yaninda degil)
+        _btnRefreshMerkez.Text = "Merkezden yenile";
+        _btnRefreshMerkez.Location = new Point(16, y + 56);
+        _btnRefreshMerkez.Size = new Size(160, 32);
+        UiTheme.StyleSecondaryButton(_btnRefreshMerkez);
+        group.Controls.Add(_btnRefreshMerkez);
+
         var hint = UiTheme.CreateSectionHint(
             "Firma adi bir kez → RetailEX merkez tenant_registry (Server Code).\n" +
-            "Public API: https://{kod}.lanly.app (Cloudflare). Lisans/max kullanici merkezden.\n" +
-            "Logo alanlari bos = varsayilan auth. «Merkezden yenile» ile satiri cekin.",
+            "Public API: https://{kod}.lanly.app (Cloudflare).\n" +
+            "Lisans bitis / max kullanici yalnizca merkezden (Setup'ta degistirilemez).\n" +
+            "Logo Object aciksa kullanici+sifre zorunlu. Alttaki «Merkezden yenile» ile satiri cekin.",
             640);
-        hint.Location = new Point(16, y + 52);
-        hint.Size = new Size(660, 56);
+        hint.Location = new Point(16, y + 96);
+        hint.Size = new Size(660, 72);
         group.Controls.Add(hint);
 
         panel.Controls.Add(group);
@@ -499,7 +512,7 @@ public sealed class MainForm : Form
         y = AddField(group, "ODBC Driver", _driver, y);
 
         var hint = UiTheme.CreateSectionHint(
-            "Logo ERP veritabani. Servis bu baglantiyla sorgulari calistirir. Alt cubuktan MSSQL test yapabilirsiniz.",
+            "Logo ERP veritabani. Kaydet oncesi ODBC ile SELECT 1 dogrulanir — hataliysa kayit yok.",
             640);
         hint.Location = new Point(16, y + 8);
         hint.Size = new Size(660, 36);
@@ -543,7 +556,11 @@ public sealed class MainForm : Form
         _objEnabled.Location = new Point(16, 28);
         _objEnabled.AutoSize = true;
         UiTheme.StyleCheckBox(_objEnabled);
-        _objEnabled.CheckedChanged += (_, _) => SyncObjectWriteCheckbox();
+        _objEnabled.CheckedChanged += (_, _) =>
+        {
+            SyncObjectWriteCheckbox();
+            SyncLogoCredentialsHint();
+        };
         opts.Controls.Add(_objEnabled);
 
         _objWriteEnabled.Text = "WRITE_ENABLED — Yazma: Object (belge / write-from-query; MSSQL DML acilmaz)";
@@ -645,6 +662,20 @@ public sealed class MainForm : Form
         }
     }
 
+    private void SyncLogoCredentialsHint()
+    {
+        if (_objEnabled.Checked)
+        {
+            _logoUser.PlaceholderText = "Zorunlu (Logo Object)";
+            _logoPass.PlaceholderText = "Zorunlu (Logo Object)";
+        }
+        else
+        {
+            _logoUser.PlaceholderText = $"bos = {DefaultLoginCredentials.LogoUsername}";
+            _logoPass.PlaceholderText = "bos = varsayilan auth";
+        }
+    }
+
     private TabPage BuildApiTab()
     {
         var page = new TabPage("4. API & servis");
@@ -665,7 +696,7 @@ public sealed class MainForm : Form
         svc.Location = new Point(8, 180);
         svc.Size = new Size(700, 200);
 
-        _installSvc.Text = "Windows Service kur (ExfinApi / LocalSystem)";
+        _installSvc.Text = "Windows Service kur (EXFIN API / LocalSystem)";
         _installSvc.Location = new Point(16, 32);
         _installSvc.AutoSize = true;
         UiTheme.StyleCheckBox(_installSvc);
@@ -869,9 +900,24 @@ public sealed class MainForm : Form
             MessageBox.Show("MSSQL host ve database zorunlu.", "Eksik", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
+        if (string.IsNullOrWhiteSpace(_mssqlUser.Text))
+        {
+            MessageBox.Show("MSSQL kullanici zorunlu.", "Eksik", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
 
         if (_objEnabled.Checked)
         {
+            if (string.IsNullOrWhiteSpace(_logoUser.Text) || string.IsNullOrEmpty(_logoPass.Text))
+            {
+                MessageBox.Show(
+                    "Logo Object etkin: Logo kullanici ve sifre zorunlu (1. Firma sekmesi).",
+                    "Logo Object",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
             var dll = _dllPath.Text.Trim();
             if (string.IsNullOrEmpty(dll) && string.IsNullOrEmpty(_exePath.Text.Trim()))
             {
@@ -893,14 +939,45 @@ public sealed class MainForm : Form
         if (!int.TryParse(_apiPort.Text.Trim(), out var apiPort)) apiPort = 8000;
         if (!int.TryParse(_mssqlPort.Text.Trim(), out var mssqlPort)) mssqlPort = 1433;
 
+        // SQL dogru degilse kayit yok
+        _status.Text = "MSSQL dogrulaniyor...";
+        Application.DoEvents();
+        var (sqlOk, sqlMsg) = ServiceHelper.TestMssql(
+            _mssqlHost.Text.Trim(),
+            mssqlPort,
+            _mssqlDb.Text.Trim(),
+            _mssqlUser.Text.Trim(),
+            _mssqlPass.Text,
+            _driver.Text.Trim());
+        if (!sqlOk)
+        {
+            _status.Text = sqlMsg;
+            MessageBox.Show(
+                "SQL bilgileri dogru degil — kayit yapilmaz.\n\n" + sqlMsg,
+                "MSSQL",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+            return;
+        }
+
         var firmNo = string.IsNullOrWhiteSpace(_firm.Text) ? "001" : _firm.Text.Trim();
         var period = string.IsNullOrWhiteSpace(_period.Text) ? "01" : _period.Text.Trim();
-        var logoUsername = string.IsNullOrWhiteSpace(_logoUser.Text)
-            ? DefaultLoginCredentials.LogoUsername
-            : _logoUser.Text.Trim();
-        var logoPassword = string.IsNullOrEmpty(_logoPass.Text)
-            ? DefaultLoginCredentials.LogoPassword
-            : _logoPass.Text;
+        string logoUsername;
+        string logoPassword;
+        if (_objEnabled.Checked)
+        {
+            logoUsername = _logoUser.Text.Trim();
+            logoPassword = _logoPass.Text;
+        }
+        else
+        {
+            logoUsername = string.IsNullOrWhiteSpace(_logoUser.Text)
+                ? DefaultLoginCredentials.LogoUsername
+                : _logoUser.Text.Trim();
+            logoPassword = string.IsNullOrEmpty(_logoPass.Text)
+                ? DefaultLoginCredentials.LogoPassword
+                : _logoPass.Text;
+        }
 
         var installDir = ServiceHelper.InstallDir;
         var envPath = Path.Combine(installDir, ".env");
@@ -1035,7 +1112,7 @@ public sealed class MainForm : Form
                 firmCode,
                 firmName,
                 clientUrl,
-                notes: "EXFIN Insight Setup");
+                notes: "EXFIN API Setup");
 
             if (rpc.Ok)
             {
@@ -1231,7 +1308,20 @@ public sealed class MainForm : Form
                 openFirewall: _openFirewall.Checked,
                 installWorker: installWorker);
             svcOk = ok;
-            msg += "\n" + detail;
+            // MessageBox ~1KB keser; uzun nssm logunu dosyaya yaz, diyalogda ozet
+            var logPath = Path.Combine(installDir, "logs", "install-service.log");
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+                File.WriteAllText(logPath, detail ?? "");
+            }
+            catch { /* ignore */ }
+            var detailShort = TruncUi(detail, 280);
+            if (ok)
+                msg += "\nServis: OK (EXFIN API)\n" + detailShort;
+            else
+                msg += "\nServis HATA:\n" + detailShort +
+                       $"\n\nTam log: {logPath}";
             _status.Text = ok
                 ? $"Servis kuruldu. Firma={firmCode} URL={clientUrl}"
                 : $"Servis uyarisi - kayit tamam. URL={clientUrl}";

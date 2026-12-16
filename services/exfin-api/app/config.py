@@ -235,9 +235,9 @@ class Settings(BaseSettings):
 
     # Windows service metadata
     service_name: str = "ExfinApi"
-    service_display_name: str = "EXFIN Insight API"
+    service_display_name: str = "EXFIN API"
     service_description: str = (
-        "EXFIN Insight FastAPI — LOGO MSSQL / opsiyonel Logo Object"
+        "EXFIN API — LOGO MSSQL / opsiyonel Logo Object"
     )
 
     @field_validator(

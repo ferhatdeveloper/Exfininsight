@@ -402,6 +402,11 @@ async def setup_apply(body: SetupPayload, settings: Settings = Depends(get_setti
         body.tenant_code = tenant_code
 
     if body.logo_object_enabled:
+        if not (body.logo_object_username or "").strip() or not (body.logo_object_password or ""):
+            raise HTTPException(
+                status_code=400,
+                detail="Logo Object açık: LOGO_OBJECT_USERNAME ve LOGO_OBJECT_PASSWORD zorunlu",
+            )
         dll = (body.logo_object_dll_path or "").strip()
         exe = (body.logo_object_exe_path or "").strip()
         mode = (body.logo_object_mode or "auto").lower()
@@ -426,6 +431,28 @@ async def setup_apply(body: SetupPayload, settings: Settings = Depends(get_setti
                 status_code=400,
                 detail=f"Object EXE bulunamadı: {exe}",
             )
+
+    # MSSQL bilgileri yanlışsa kayıt yok
+    try:
+        from app.clients.mssql import get_mssql_client
+
+        await get_mssql_client().test_connection(
+            host=body.mssql_host,
+            port=int(body.mssql_port or 1433),
+            database=body.mssql_database,
+            user=body.mssql_user or "",
+            password=body.mssql_password or "",
+            driver=body.mssql_driver or None,
+            encrypt=bool(body.mssql_encrypt),
+            trust_server_certificate=bool(body.mssql_trust_server_certificate),
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=400,
+            detail=f"SQL bilgileri doğru değil — kayıt yapılmaz: {e}",
+        ) from e
 
     updates = _payload_to_env(body, settings)
     path = _write_env_merged(updates)

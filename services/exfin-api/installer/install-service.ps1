@@ -68,7 +68,7 @@ function Read-EnvValue([string]$EnvPath, [string]$Key) {
 
 function Ensure-FirewallRule([int]$ListenPort) {
     if ($ListenPort -le 0) { $ListenPort = 8000 }
-    $display = 'EXFIN Insight API (TCP ' + $ListenPort + ')'
+    $display = 'EXFIN API (TCP ' + $ListenPort + ')'
     Write-Host ('Firewall: ensuring inbound TCP ' + $ListenPort + ' rule=' + $FirewallRuleName)
 
     # Prefer New-NetFirewallRule; fall back to netsh (older Windows / restricted modules)
@@ -141,8 +141,9 @@ function Resolve-Nssm {
     return $null
 }
 
-# Call nssm via Start-Process. Quote each arg so paths with spaces stay one argument
-# (Start-Process -ArgumentList string[] re-parses and breaks "Program Files" otherwise).
+# Call nssm with the call operator + arg array.
+# NEVER Start-Process -ArgumentList (string): it re-parses and turns
+# C:\Program Files\...\ExfinApi.exe into Application=C (first token).
 function Invoke-Nssm {
     param(
         [Parameter(Mandatory = $true)][string]$NssmExe,
@@ -153,50 +154,39 @@ function Invoke-Nssm {
         throw ('nssm.exe missing: ' + $NssmExe)
     }
 
-    $quotedParts = foreach ($a in $NssmArgs) {
-        $s = [string]$a
-        if ($s -match '[ \t"]') {
-            '"' + ($s.Replace('"', '\"')) + '"'
-        } else {
-            $s
-        }
-    }
-    $argLine = [string]::Join(' ', @($quotedParts))
-
-    $outFile = [System.IO.Path]::GetTempFileName()
-    $errFile = [System.IO.Path]::GetTempFileName()
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $combined = ''
+    $exitCode = -1
     try {
-        $p = Start-Process -FilePath $NssmExe `
-            -ArgumentList $argLine `
-            -Wait -PassThru -NoNewWindow `
-            -RedirectStandardOutput $outFile `
-            -RedirectStandardError $errFile
-        $exitCode = $p.ExitCode
-        $stdout = ''
-        $stderr = ''
-        if (Test-Path -LiteralPath $outFile) {
-            $stdout = [System.IO.File]::ReadAllText($outFile).Trim()
+        # 2>&1 keeps stderr with stdout; Out-String preserves multi-line get values
+        $raw = & $NssmExe @NssmArgs 2>&1
+        $exitCode = $LASTEXITCODE
+        if ($null -eq $exitCode) { $exitCode = 0 }
+        if ($null -ne $raw) {
+            if ($raw -is [System.Array]) {
+                $combined = (($raw | ForEach-Object { "$_" }) -join [Environment]::NewLine).Trim()
+            } else {
+                $combined = ("$raw").Trim()
+            }
         }
-        if (Test-Path -LiteralPath $errFile) {
-            $stderr = [System.IO.File]::ReadAllText($errFile).Trim()
-        }
-        $chunks = @()
-        if ($stdout) { $chunks += $stdout }
-        if ($stderr) { $chunks += $stderr }
-        $combined = ($chunks -join [Environment]::NewLine).Trim()
-
-        # Always record last exit for callers that use -IgnoreExitCode (e.g. nssm start race).
-        $script:LastNssmExitCode = $exitCode
-
-        if (-not $IgnoreExitCode -and $exitCode -ne 0) {
-            $joined = ($NssmArgs -join ' ')
-            $detail = if ($combined) { $combined } else { '(no output)' }
-            throw ("nssm failed exit=" + $exitCode + " args=[" + $joined + "] detail=" + $detail)
-        }
-        return $combined
+    } catch {
+        $exitCode = 1
+        $combined = $_.Exception.Message
+        if (-not $combined) { $combined = "$_" }
     } finally {
-        Remove-Item -LiteralPath $outFile, $errFile -Force -ErrorAction SilentlyContinue
+        $ErrorActionPreference = $prevEap
     }
+
+    # Always record last exit for callers that use -IgnoreExitCode (e.g. nssm start race).
+    $script:LastNssmExitCode = $exitCode
+
+    if (-not $IgnoreExitCode -and $exitCode -ne 0) {
+        $joined = ($NssmArgs -join ' ')
+        $detail = if ($combined) { $combined } else { '(no output)' }
+        throw ("nssm failed exit=" + $exitCode + " args=[" + $joined + "] detail=" + $detail)
+    }
+    return $combined
 }
 
 function Get-WindowsServiceState([string]$Name, [string]$NssmExe) {
@@ -478,7 +468,7 @@ function Install-WorkerViaNssm([string]$NssmExe, [string]$ApiExePath, [string]$P
     }
 
     Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'AppDirectory', $Root) | Out-Null
-    Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'DisplayName', 'EXFIN Insight API Worker') | Out-Null
+    Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'DisplayName', 'EXFIN API Worker') | Out-Null
     Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'Description', 'EXFIN RabbitMQ report job worker') | Out-Null
     Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'Start', 'SERVICE_AUTO_START') | Out-Null
     Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'AppStdout', $outLog) | Out-Null
@@ -556,7 +546,7 @@ function Install-ViaScExe([string]$ApiExePath, [int]$ListenPort, [string]$NssmEx
     # sc.exe binPath= requires quoted exe when path has spaces; keep args after the quoted exe.
     $binPathValue = '"' + $ApiExePath + '" --host 0.0.0.0 --port ' + $ListenPort
     # Pass binPath= value as a single argument (including embedded quotes around exe).
-    & sc.exe create $ServiceName ("binPath= " + $binPathValue) start= auto DisplayName= 'EXFIN Insight API'
+    & sc.exe create $ServiceName ("binPath= " + $binPathValue) start= auto DisplayName= 'EXFIN API'
     $createExit = $LASTEXITCODE
     if ($createExit -ne 0) {
         # 1073 / 1639 / already exists: treat as start-only path
@@ -665,8 +655,8 @@ if ($Nssm) {
             Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'AppParameters', $appParams) | Out-Null
         }
         Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'AppDirectory', $Root) | Out-Null
-        Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'DisplayName', 'EXFIN Insight API') | Out-Null
-        Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'Description', 'EXFIN Insight API MSSQL pool') | Out-Null
+        Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'DisplayName', 'EXFIN API') | Out-Null
+        Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'Description', 'EXFIN API - MSSQL pool / Logo Object') | Out-Null
         Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'Start', 'SERVICE_AUTO_START') | Out-Null
         Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'AppStdout', $outLog) | Out-Null
         Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'AppStderr', $errLog) | Out-Null
@@ -685,10 +675,31 @@ if ($Nssm) {
             throw ('service not registered after nssm install: ' + $ServiceName)
         }
         $configuredApp = Invoke-Nssm -NssmExe $Nssm -NssmArgs @('get', $ServiceName, 'Application') -IgnoreExitCode
-        Write-Host ('nssm get Application => ' + $configuredApp)
+        # nssm may append CR/NUL; normalize for compare + log (avoid "=> C" MessageBox cut)
+        $configuredAppNorm = (($configuredApp -replace '\0', '') -replace '[\r\n]+', ' ').Trim()
+        Write-Host ('nssm get Application => ' + $configuredAppNorm)
         if (Test-Path -LiteralPath $ApiExe) {
-            if (-not $configuredApp -or ($configuredApp -notlike ('*' + [IO.Path]::GetFileName($ApiExe) + '*'))) {
-                throw ('nssm Application path unexpected after install: ' + $configuredApp)
+            $exeName = [IO.Path]::GetFileName($ApiExe)
+            $pathOk = $configuredAppNorm -and (
+                ($configuredAppNorm -ieq $ApiExe) -or
+                ($configuredAppNorm -like ('*' + $exeName))
+            )
+            if (-not $pathOk) {
+                # Re-set Application with call-operator (space-safe) then re-read
+                Write-Host ('WARN Application unexpected (' + $configuredAppNorm + ') - resetting...')
+                Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'Application', $ApiExe) | Out-Null
+                $configuredAppNorm = (
+                    (Invoke-Nssm -NssmExe $Nssm -NssmArgs @('get', $ServiceName, 'Application') -IgnoreExitCode)
+                    -replace '\0', '' -replace '[\r\n]+', ' '
+                ).Trim()
+                Write-Host ('nssm get Application (retry) => ' + $configuredAppNorm)
+                $pathOk = $configuredAppNorm -and (
+                    ($configuredAppNorm -ieq $ApiExe) -or
+                    ($configuredAppNorm -like ('*' + $exeName))
+                )
+            }
+            if (-not $pathOk) {
+                throw ('nssm Application path unexpected after install: [' + $configuredAppNorm + '] expected=[' + $ApiExe + ']')
             }
             if (-not (Test-Path -LiteralPath $ApiExe)) {
                 throw ('ExfinApi.exe missing before start: ' + $ApiExe)
