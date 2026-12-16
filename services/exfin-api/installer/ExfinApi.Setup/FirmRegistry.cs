@@ -125,16 +125,16 @@ public static class FirmRegistry
 
     public static void LockFirmIdentity(FirmProfile profile, MerkezRegisterResult? merkez = null)
     {
-        profile.FirmIdentityLocked = true;
+        profile.FirmLocked = true;
         if (merkez is { Ok: true })
         {
-            profile.MerkezRegistered = true;
+            profile.MerkezSynced = true;
             if (!string.IsNullOrWhiteSpace(merkez.Code))
                 profile.FirmCode = NormalizeFirmCode(merkez.Code);
             if (!string.IsNullOrWhiteSpace(merkez.DisplayName))
                 profile.FirmName = merkez.DisplayName.Trim();
             profile.MaxUsers = merkez.MaxUsers;
-            profile.LicenseExpiry = merkez.LicenseExpiry;
+            profile.LicenseExpiry = merkez.LicenseExpiry?.ToString("yyyy-MM-dd");
             profile.ExfinApiUrl = merkez.ExfinApiUrl;
         }
         SaveProfile(profile);

@@ -9,7 +9,9 @@ ALTER TABLE public.tenant_registry
   ADD COLUMN IF NOT EXISTS license_expiry TIMESTAMPTZ,
   ADD COLUMN IF NOT EXISTS max_users INTEGER DEFAULT 5,
   ADD COLUMN IF NOT EXISTS exfin_api_url TEXT,
-  ADD COLUMN IF NOT EXISTS insight_api_url TEXT;
+  ADD COLUMN IF NOT EXISTS insight_api_url TEXT,
+  ADD COLUMN IF NOT EXISTS firm_locked BOOLEAN NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS default_logo_username TEXT;
 
 COMMENT ON COLUMN public.tenant_registry.license_expiry IS
   'EXFIN / RetailEX lisans bitiş (UTC). NULL = süresiz.';
@@ -19,6 +21,10 @@ COMMENT ON COLUMN public.tenant_registry.exfin_api_url IS
   'EXFIN Insight Hub API tabanı (örn. http://x.x.x.x:8000).';
 COMMENT ON COLUMN public.tenant_registry.insight_api_url IS
   'Alias — exfin_api_url ile aynı amaç.';
+COMMENT ON COLUMN public.tenant_registry.firm_locked IS
+  'true ise code/display_name WinForms/Setup ile değiştirilemez.';
+COMMENT ON COLUMN public.tenant_registry.default_logo_username IS
+  'Varsayılan Logo kullanıcı (şifre yazılmaz).';
 
 -- Tek satırlık kurulum anahtarı (WinForms MERKEZ_REGISTER_TOKEN)
 CREATE TABLE IF NOT EXISTS public.exfin_provision_config (
@@ -110,7 +116,9 @@ BEGIN
     max_users,
     license_expiry,
     exfin_api_url,
-    insight_api_url
+    insight_api_url,
+    firm_locked,
+    default_logo_username
   ) VALUES (
     v_code,
     v_name,
@@ -122,7 +130,9 @@ BEGIN
     v_cfg.default_max_users,
     now() + make_interval(days => v_cfg.default_license_days),
     NULLIF(trim(p_exfin_api_url), ''),
-    NULLIF(trim(p_exfin_api_url), '')
+    NULLIF(trim(p_exfin_api_url), ''),
+    true,
+    'ADMIN'
   )
   RETURNING * INTO v_row;
 

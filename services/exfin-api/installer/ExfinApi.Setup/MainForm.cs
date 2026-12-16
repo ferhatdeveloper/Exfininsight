@@ -765,6 +765,8 @@ public sealed class MainForm : Form
             ["RABBITMQ_REPORT_QUEUE"] = "exfin.report.jobs",
             ["DOKPLOY_WEBHOOK_URL"] = dokployUrl,
             ["REALTIME_POLLER_ENABLED"] = "false",
+            ["MERKEZ_REST_URL"] = MerkezTenantClient.DefaultRestBase,
+            ["MERKEZ_LICENSE_ENFORCED"] = "true",
         };
 
         _status.Text = "BI istemci adresi (kamu IP) cozuluyor...";
@@ -848,7 +850,7 @@ public sealed class MainForm : Form
                         if (!string.IsNullOrWhiteSpace(bridge.Row.DisplayName))
                             _firmName.Text = bridge.Row.DisplayName;
                         if (!string.IsNullOrWhiteSpace(bridge.Row.Code))
-                            _firmCode.Text = bridge.Row.Code.ToUpperInvariant();
+                            _firmCode.Text = FirmRegistry.NormalizeFirmCode(bridge.Row.Code);
                         maxUsers = bridge.Row.MaxUsers;
                         licenseExpiry = bridge.Row.LicenseExpiry;
                     }

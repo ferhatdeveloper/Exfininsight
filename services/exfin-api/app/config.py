@@ -156,11 +156,44 @@ class Settings(BaseSettings):
         default="",
         validation_alias=AliasChoices("TENANT_NAME", "FIRM_NAME"),
     )
+    # RetailEX merkez PostgREST (lisans / max_users / Server Code)
+    merkez_rest_url: str = Field(
+        default="https://api.retailex.app/merkez",
+        validation_alias=AliasChoices("MERKEZ_REST_URL", "VITE_MERKEZ_REST_URL"),
+    )
+    merkez_license_enforced: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("MERKEZ_LICENSE_ENFORCED"),
+    )
 
     # Logo Object — varsayılan KAPALI (eski ENABLE_OBJECT_DESIGNER alias)
     logo_object_enabled: bool = Field(
         default=False,
         validation_alias=AliasChoices("LOGO_OBJECT_ENABLED", "ENABLE_OBJECT_DESIGNER"),
+    )
+    # Object ile ERP yazma (belge oluştur vb.) — varsayılan KAPALI; MSSQL DML açılmaz
+    logo_object_write_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("LOGO_OBJECT_WRITE_ENABLED"),
+    )
+    # Object COM ile okuma (get_table vb.) — varsayılan KAPALI; okuma MSSQL
+    logo_object_read_via_object: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("LOGO_OBJECT_READ_VIA_OBJECT"),
+    )
+    # Yazma eşzamanlılık: serialize | reject | queue (Rabbit opsiyonel)
+    logo_object_idle_policy: str = Field(
+        default="serialize",
+        validation_alias=AliasChoices("LOGO_OBJECT_IDLE_POLICY"),
+    )
+    # Object tek seferde kaç yazma (varsayılan 1 — Object’i meşgul etmemek)
+    logo_object_max_concurrent: int = Field(
+        default=1,
+        validation_alias=AliasChoices("LOGO_OBJECT_MAX_CONCURRENT"),
+    )
+    logo_object_write_queue: str = Field(
+        default="exfin.object.writes",
+        validation_alias=AliasChoices("LOGO_OBJECT_WRITE_QUEUE"),
     )
     logo_object_dll_path: str = Field(
         default="",
@@ -186,6 +219,11 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices(
             "LOGO_OBJECT_HTTP_TOKEN", "OBJECT_DESIGNER_HTTP_TOKEN"
         ),
+    )
+    # Virgülle ayrılmış custom COM metod allowlist (boş = custom kapalı)
+    logo_object_custom_methods: str = Field(
+        default="",
+        validation_alias=AliasChoices("LOGO_OBJECT_CUSTOM_METHODS"),
     )
 
     # Optional NL→SQL proxy

@@ -27,10 +27,12 @@ RetailEX DeskApp / Portable modeline benzer **hafif** Windows kurulum:
 ### İlk kurulum (sihirbaz)
 
 1. **Firma** — Firma adı bir kez → RetailEX `tenant_registry` (Server Code); sonra ad/kod kilitli. Lisans / max kullanıcı merkezden okunur.
-2. **Merkez DB** — Katalog / Logo MSSQL host, DB, kullanıcı, şifre (+ test).
+2. **Merkez DB** — Logo / katalog MSSQL (ERP). RetailEX yazımı: PostgREST RPC veya `retailex.app/api/merkez/*` bridge.
 3. **Object DLL** — Okuma: MSSQL. Opsiyonel “Yazma: Object”, “Object ile okuma (önerilmez)”, idle policy / max concurrent (`WRITE_ENABLED`, `READ_VIA_OBJECT`; MSSQL DML açılmaz).
 4. **API & servis** — Port, Logo firma no / dönem, LocalSystem Windows Service, AUTH_REQUIRED, **Firewall TCP (varsayılan seçili)**.
 5. **Redis / RQ / Deploy** — Opsiyonel `REDIS_URL`, `RABBITMQ_URL` (+ `ExfinApiWorker`), Dokploy webhook (`DOKPLOY_WEBHOOK_URL`).
+
+Web **Server Code** = firma kodu (küçük harf). SQL: `db/seed/merkez/011_exfin_tenant_registry_license.sql`.
 
 ### Login (kurulum sonrası — RetailEX benzeri)
 

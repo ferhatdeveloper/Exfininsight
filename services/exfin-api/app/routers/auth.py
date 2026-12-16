@@ -351,6 +351,27 @@ async def logo_identify(
     if not username or not password:
         raise HTTPException(status_code=400, detail="username ve password gerekli")
 
+    # Kurulum tenant'ı için merkez lisans (pasif / süresi dolmuş)
+    license_info: dict[str, Any] | None = None
+    env_tenant = _norm_code(getattr(settings, "tenant_code", "") or "")
+    if getattr(settings, "merkez_license_enforced", True) and env_tenant:
+        from app.merkez_license import fetch_merkez_license, license_block_reason
+
+        lic = await fetch_merkez_license(
+            env_tenant,
+            merkez_rest_url=getattr(settings, "merkez_rest_url", "") or "",
+        )
+        if lic is not None:
+            block = license_block_reason(lic)
+            if block:
+                raise HTTPException(status_code=403, detail=block)
+            license_info = {
+                "code": lic.code,
+                "max_users": lic.max_users,
+                "license_expiry": lic.license_expiry.isoformat() if lic.license_expiry else None,
+                "active_seats": None,
+            }
+
     firms: list[dict[str, Any]] = []
     seen: set[str] = set()
     display_name = username
@@ -431,12 +452,15 @@ async def logo_identify(
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
     firms.sort(key=lambda f: (not f.get("is_default"), str(f.get("name") or "")))
-    return {
+    out: dict[str, Any] = {
         "ok": True,
         "user": {"username": username, "name": display_name},
         "firms": firms,
         "count": len(firms),
     }
+    if license_info:
+        out["license"] = license_info
+    return out
 
 
 @router.post("/logo-login")
@@ -510,6 +534,34 @@ async def logo_login(
     if auth_method != "connection_logo":
         display_name = await _enrich_display_name(mssql, conn, username, display_name)
 
+    license_payload: dict[str, Any] | None = None
+    if getattr(settings, "merkez_license_enforced", True):
+        from app.merkez_license import (
+            active_seat_count,
+            fetch_merkez_license,
+            license_block_reason,
+            try_acquire_seat,
+        )
+
+        lic = await fetch_merkez_license(
+            firm_code,
+            merkez_rest_url=getattr(settings, "merkez_rest_url", "") or "",
+        )
+        if lic is not None:
+            block = license_block_reason(lic)
+            if block:
+                raise HTTPException(status_code=403, detail=block)
+            ok_seat, seat_msg = try_acquire_seat(
+                firm_code, username, max_users=lic.max_users, ttl_sec=86400
+            )
+            if not ok_seat:
+                raise HTTPException(status_code=403, detail=seat_msg)
+            license_payload = {
+                "max_users": lic.max_users,
+                "license_expiry": lic.license_expiry.isoformat() if lic.license_expiry else None,
+                "active_seats": active_seat_count(firm_code),
+            }
+
     secret = settings.jwt_secret or settings.api_key
     token = _issue_hs256(
         {
@@ -528,7 +580,7 @@ async def logo_login(
         secret,
     )
 
-    return {
+    out: dict[str, Any] = {
         "access_token": token,
         "token_type": "bearer",
         "auth_method": auth_method,
@@ -549,6 +601,9 @@ async def logo_login(
             "api_base_url": getattr(conn, "api_base_url", "") or "",
         },
     }
+    if license_payload:
+        out["license"] = license_payload
+    return out
 
 
 @router.get("/me")
