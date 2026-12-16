@@ -131,7 +131,7 @@ public static class MerkezClient
         var bridge = BridgeBaseUrl();
         try
         {
-            _ = await EnsureExfinSchemaAsync(ct).ConfigureAwait(false);
+            var (schemaOk, schemaDetail) = await EnsureExfinSchemaAsync(ct).ConfigureAwait(false);
 
             var (status, body) = await PostJsonAsync(
                     $"{bridge}/api/merkez/tenant-upsert",
@@ -139,8 +139,31 @@ public static class MerkezClient
                     ct)
                 .ConfigureAwait(false);
 
-            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
-            var root = doc.RootElement;
+            // nginx "404 Not Found" düz metin → System.Text.Json '404' sayısını okuyup 'N' hatası verir
+            if (status == 404
+                || LooksLikePlainHttpError(body)
+                || (!schemaOk && schemaDetail.Contains("404", StringComparison.Ordinal)))
+            {
+                return new UpsertResult
+                {
+                    Ok = false,
+                    Error =
+                        "RetailEX bridge henuz deploy edilmemis (ensure-exfin-columns / tenant-upsert 404). " +
+                        "Dokploy → RetailEX (retailex.app) → Redeploy; sonra Setup'i tekrar acin.",
+                    Via = "bridge",
+                };
+            }
+
+            if (!TryParseJsonObject(body, out var root))
+            {
+                return new UpsertResult
+                {
+                    Ok = false,
+                    Error = $"Merkez bridge yaniti JSON degil (HTTP {status}): {Trunc(body, 180)}",
+                    Via = "bridge",
+                };
+            }
+
             var ok = root.TryGetProperty("ok", out var okEl) && okEl.ValueKind == JsonValueKind.True;
             var err = root.TryGetProperty("error", out var errEl) ? errEl.GetString() : null;
             var created = root.TryGetProperty("created", out var cEl) && cEl.ValueKind == JsonValueKind.True;
@@ -177,7 +200,7 @@ public static class MerkezClient
             {
                 Ok = true,
                 Created = created,
-                Locked = locked || true,
+                Locked = true,
                 Row = row,
                 Via = "bridge",
             };
@@ -191,6 +214,43 @@ public static class MerkezClient
                 Via = "bridge",
             };
         }
+    }
+
+    private static bool LooksLikePlainHttpError(string? body)
+    {
+        var t = (body ?? "").Trim();
+        if (t.Length == 0) return false;
+        if (t.StartsWith('{') || t.StartsWith('[')) return false;
+        return t.StartsWith("404", StringComparison.Ordinal)
+               || t.StartsWith("502", StringComparison.Ordinal)
+               || t.StartsWith("503", StringComparison.Ordinal)
+               || t.Contains("Not Found", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool TryParseJsonObject(string? body, out JsonElement root)
+    {
+        root = default;
+        var t = (body ?? "").Trim();
+        if (t.Length == 0 || (!t.StartsWith('{') && !t.StartsWith('[')))
+            return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(t);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                return false;
+            root = doc.RootElement.Clone();
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string Trunc(string? s, int max)
+    {
+        var t = (s ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim();
+        return t.Length <= max ? t : t[..max] + "...";
     }
 
     public static async Task<TenantRow?> GetTenantAsync(string firmCode, CancellationToken ct = default)
