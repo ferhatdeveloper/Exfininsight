@@ -148,9 +148,12 @@ public sealed class LoginForm : Form
         var profile = FirmRegistry.LoadProfile();
         if (profile is not null)
         {
+            var apiNote = !string.IsNullOrWhiteSpace(profile.ExfinApiUrl)
+                ? $" · {profile.ExfinApiUrl}"
+                : "";
             _hint.Text = string.IsNullOrWhiteSpace(profile.FirmName)
-                ? $"Yerel kayit: {profile.FirmCode} — giris sonrasi firma secilir"
-                : $"{profile.FirmName} — giris sonrasi firma/sube secilir";
+                ? $"Yerel kayit: {profile.FirmCode} — giris sonrasi firma secilir{apiNote}"
+                : $"{profile.FirmName} ({profile.FirmCode}) — Logo ile giris{apiNote}";
         }
         else
         {
@@ -218,25 +221,37 @@ public sealed class LoginForm : Form
             return;
         }
         if (!int.TryParse(_apiPort.Text.Trim(), out var port)) port = 8000;
-        _hubBaseUrl = ApiClient.LocalBaseUrl(port);
+        // Yerel servis once; dusmezse PUBLIC_API_URL / lanly.app
+        var candidates = HubBaseCandidates(port);
 
         _status.Text = "API kontrol ediliyor...";
         UseWaitCursor = true;
         try
         {
-            var (ok, healthMsg) = await ApiClient.HealthAtAsync(_hubBaseUrl).ConfigureAwait(true);
+            string healthMsg = "";
+            var ok = false;
+            foreach (var candidate in candidates)
+            {
+                (ok, healthMsg) = await ApiClient.HealthAtAsync(candidate).ConfigureAwait(true);
+                if (ok)
+                {
+                    _hubBaseUrl = candidate;
+                    break;
+                }
+            }
             if (!ok)
             {
                 _status.Text = healthMsg;
                 MessageBox.Show(
-                    healthMsg + "\n\nServisin calistigindan emin olun (LocalSystem ExfinApi).",
+                    healthMsg + "\n\nServisin calistigindan emin olun (LocalSystem ExfinApi).\n" +
+                    "Denenen: " + string.Join(", ", candidates),
                     "API yok",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Warning);
                 return;
             }
 
-            _status.Text = "Kimlik dogrulaniyor...";
+            _status.Text = "Kimlik dogrulaniyor (" + _hubBaseUrl + ")...";
             var result = await ApiClient.LogoIdentifyAsync(_hubBaseUrl, user, pass).ConfigureAwait(true);
             if (!result.Success || result.Firms.Count == 0)
             {
@@ -338,6 +353,45 @@ public sealed class LoginForm : Form
         {
             UseWaitCursor = false;
         }
+    }
+
+    /// <summary>Yerel :port once; sonra profil / .env PUBLIC_API_URL (lanly.app).</summary>
+    private static List<string> HubBaseCandidates(int port)
+    {
+        var list = new List<string>();
+        void Add(string? u)
+        {
+            var s = (u ?? "").Trim().TrimEnd('/');
+            if (string.IsNullOrWhiteSpace(s)) return;
+            if (!s.StartsWith("http", StringComparison.OrdinalIgnoreCase)) return;
+            if (list.Any(x => string.Equals(x, s, StringComparison.OrdinalIgnoreCase))) return;
+            list.Add(s);
+        }
+
+        Add(ApiClient.LocalBaseUrl(port));
+        try
+        {
+            var profile = FirmRegistry.LoadProfile();
+            Add(profile?.ExfinApiUrl);
+            var envPath = Path.Combine(ServiceHelper.InstallDir, ".env");
+            if (File.Exists(envPath))
+            {
+                foreach (var line in File.ReadAllLines(envPath))
+                {
+                    var t = line.Trim();
+                    foreach (var key in new[] { "PUBLIC_API_URL=", "EXFIN_PUBLIC_API_URL=" })
+                    {
+                        if (!t.StartsWith(key, StringComparison.OrdinalIgnoreCase)) continue;
+                        Add(t[key.Length..].Trim().Trim('"'));
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // ignore
+        }
+        return list;
     }
 
     private static string? TryReadApiPortFromEnv()

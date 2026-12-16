@@ -381,6 +381,12 @@ async def logo_identify(
 
     # 2) Yerel / PG bağlantıları üzerinde kimlik dene
     connections = await store.list_connections(include_inactive=False)
+    # Setup tek-tenant: firm_connections boşsa .env MSSQL + LOGO_* (env-fallback)
+    if not connections and getattr(settings, "allow_env_connection_fallback", True):
+        fb = store.env_fallback(tenant_code=env_tenant or None)
+        if fb and (fb.mssql_ready or fb.logo_username):
+            connections = [fb]
+
     matched_any = False
     for conn in connections:
         if not conn.mssql_ready and not conn.logo_username:
@@ -396,22 +402,52 @@ async def logo_identify(
             continue
         matched_any = True
         display_name = await _enrich_display_name(mssql, conn, username, display_name)
-        code = _norm_code(conn.tenant_code)
+        code = _norm_code(conn.tenant_code) or _norm_code(env_tenant) or "DEFAULT"
         key = f"{code}|{(conn.api_base_url or '').lower()}"
         if code and key not in seen:
             seen.add(key)
             firms.append(
                 {
                     "firm_code": code,
-                    "name": conn.name or code,
+                    "name": conn.name or getattr(settings, "tenant_name", "") or code,
                     "api_base_url": conn.api_base_url or "",
                     "firm_no": conn.firm_no or settings.default_firm_no,
                     "period": conn.period or settings.default_period,
                     "connection_id": conn.id if conn.id != "env-fallback" else None,
                     "is_default": bool(conn.is_default),
-                    "source": "connection",
+                    "source": "connection" if conn.id != "env-fallback" else "env_fallback",
                 }
             )
+
+    # 2b) Connection listesi boş / eşleşmedi ama .env Logo kimliği tuttu → tek firma
+    if not firms:
+        env_user = (
+            (settings.logo_object_username or settings.logo_rest_username or "")
+            .strip()
+        )
+        env_pass = settings.logo_object_password or settings.logo_rest_password or ""
+        if (
+            env_user
+            and username.lower() == env_user.lower()
+            and password == env_pass
+        ):
+            fb = store.env_fallback(tenant_code=env_tenant or None)
+            code = _norm_code(env_tenant) or (
+                _norm_code(fb.tenant_code) if fb else ""
+            ) or "DEFAULT"
+            firms.append(
+                {
+                    "firm_code": code,
+                    "name": getattr(settings, "tenant_name", "") or code,
+                    "api_base_url": "",
+                    "firm_no": (fb.firm_no if fb else None) or settings.default_firm_no,
+                    "period": (fb.period if fb else None) or settings.default_period,
+                    "connection_id": None,
+                    "is_default": True,
+                    "source": "env_logo",
+                }
+            )
+            matched_any = True
 
     # ACL satırlarını birleştir (uzak şube API URL'leri)
     if acl_rows:

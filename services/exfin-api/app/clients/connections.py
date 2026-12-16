@@ -18,12 +18,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from app.config import Settings, get_settings
+from app.config import Settings, get_settings, resolve_base_dir
 from app.security.crypto import decrypt_secret, encrypt_secret, redact_secrets
 
 logger = logging.getLogger(__name__)
 
-_BASE = Path(__file__).resolve().parent.parent.parent
+# Frozen EXE: kurulum kökü (Program Files\\...\\InsightAPI), _MEIPASS değil
+_BASE = resolve_base_dir()
 _LOCAL_STORE = _BASE / "data" / "firm_connections.json"
 
 

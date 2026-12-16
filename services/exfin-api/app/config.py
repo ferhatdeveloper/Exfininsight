@@ -14,7 +14,7 @@ from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-def _resolve_base_dir() -> Path:
+def resolve_base_dir() -> Path:
     """Install / service root: EXFIN_API_HOME, else frozen EXE dir, else source tree."""
     env_home = (os.environ.get("EXFIN_API_HOME") or "").strip()
     if env_home:
@@ -24,7 +24,10 @@ def _resolve_base_dir() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
-_BASE_DIR = _resolve_base_dir()
+# Geriye dönük alias
+_resolve_base_dir = resolve_base_dir
+
+_BASE_DIR = resolve_base_dir()
 _CONFIG_YAML = _BASE_DIR / "config" / "config.yaml"
 _ROOT_CONFIG_YAML = _BASE_DIR / "config.yaml"
 

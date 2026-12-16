@@ -8,13 +8,14 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from app.config import Settings, get_settings
+from app.config import Settings, get_settings, resolve_base_dir
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/setup", tags=["setup"])
 
-_BASE_DIR = Path(__file__).resolve().parent.parent.parent
+# Frozen: EXE kurulum dizini (.env + data), PyInstaller temp değil
+_BASE_DIR = resolve_base_dir()
 _ENV_PATH = _BASE_DIR / ".env"
 _SETUP_MARKER = _BASE_DIR / "data" / "setup.completed"
 
@@ -39,6 +40,11 @@ _ENV_KEYS = (
     "LOGO_REST_PASSWORD",
     "LOGO_REST_API_KEY",
     "LOGO_OBJECT_ENABLED",
+    "LOGO_OBJECT_WRITE_ENABLED",
+    "LOGO_OBJECT_READ_VIA_OBJECT",
+    "LOGO_OBJECT_IDLE_POLICY",
+    "LOGO_OBJECT_MAX_CONCURRENT",
+    "LOGO_OBJECT_WRITE_QUEUE",
     "LOGO_OBJECT_PROGID",
     "LOGO_OBJECT_DLL_PATH",
     "LOGO_OBJECT_EXE_PATH",
@@ -50,6 +56,7 @@ _ENV_KEYS = (
     "LOGO_OBJECT_USERNAME",
     "LOGO_OBJECT_PASSWORD",
     "LOGO_OBJECT_TIMEOUT_SEC",
+    "LOGO_OBJECT_CUSTOM_METHODS",
     "DEFAULT_FIRM_NO",
     "DEFAULT_PERIOD",
     "FIRM_NO",
@@ -102,6 +109,11 @@ class SetupPayload(BaseModel):
 
     # Logo Object
     logo_object_enabled: bool = False
+    logo_object_write_enabled: bool = False
+    logo_object_read_via_object: bool = False
+    logo_object_idle_policy: str = "serialize"
+    logo_object_max_concurrent: int = 1
+    logo_object_write_queue: str = "exfin.object.writes"
     logo_object_progid: str = "Logo.Object"
     logo_object_dll_path: str = ""
     logo_object_exe_path: str = ""
@@ -113,6 +125,7 @@ class SetupPayload(BaseModel):
     logo_object_username: str = ""
     logo_object_password: str = ""
     logo_object_timeout_sec: float = 120.0
+    logo_object_custom_methods: str = ""
 
     # Defaults
     default_firm_no: str = "001"
@@ -228,6 +241,25 @@ def _payload_to_env(p: SetupPayload, settings: Settings) -> dict[str, str]:
         "LOGO_REST_PASSWORD": p.logo_rest_password,
         "LOGO_REST_API_KEY": p.logo_rest_api_key,
         "LOGO_OBJECT_ENABLED": _bool_env(p.logo_object_enabled),
+        "LOGO_OBJECT_WRITE_ENABLED": _bool_env(
+            p.logo_object_write_enabled if p.logo_object_enabled else False
+        ),
+        "LOGO_OBJECT_READ_VIA_OBJECT": _bool_env(
+            p.logo_object_read_via_object if p.logo_object_enabled else False
+        ),
+        "LOGO_OBJECT_IDLE_POLICY": (
+            (p.logo_object_idle_policy or "serialize").strip().lower()
+            if (p.logo_object_idle_policy or "").strip().lower()
+            in ("serialize", "reject", "queue")
+            else "serialize"
+        ),
+        "LOGO_OBJECT_MAX_CONCURRENT": str(
+            max(1, int(p.logo_object_max_concurrent or 1))
+        ),
+        "LOGO_OBJECT_WRITE_QUEUE": (
+            (p.logo_object_write_queue or "exfin.object.writes").strip()
+            or "exfin.object.writes"
+        ),
         "LOGO_OBJECT_PROGID": p.logo_object_progid or "Logo.Object",
         "LOGO_OBJECT_DLL_PATH": p.logo_object_dll_path,
         "LOGO_OBJECT_EXE_PATH": p.logo_object_exe_path,
@@ -239,6 +271,7 @@ def _payload_to_env(p: SetupPayload, settings: Settings) -> dict[str, str]:
         "LOGO_OBJECT_USERNAME": p.logo_object_username,
         "LOGO_OBJECT_PASSWORD": p.logo_object_password,
         "LOGO_OBJECT_TIMEOUT_SEC": str(p.logo_object_timeout_sec),
+        "LOGO_OBJECT_CUSTOM_METHODS": (p.logo_object_custom_methods or "").strip(),
         "DEFAULT_FIRM_NO": p.default_firm_no or "001",
         "DEFAULT_PERIOD": p.default_period or "01",
         "FIRM_NO": p.default_firm_no or "001",
@@ -277,11 +310,27 @@ async def setup_status(settings: Settings = Depends(get_settings)):
         "env_exists": _ENV_PATH.is_file(),
         "mssql_configured": settings.mssql_configured,
         "logo_object_enabled": settings.logo_object_enabled,
+        "logo_object_write_enabled": bool(
+            settings.logo_object_enabled and settings.logo_object_write_enabled
+        ),
+        "logo_object_read_via_object": bool(
+            settings.logo_object_enabled
+            and getattr(settings, "logo_object_read_via_object", False)
+        ),
+        "logo_object_idle_policy": getattr(
+            settings, "logo_object_idle_policy", "serialize"
+        )
+        or "serialize",
+        "logo_object_max_concurrent": int(
+            getattr(settings, "logo_object_max_concurrent", 1) or 1
+        ),
         "logo_object_dll_path": dll,
         "logo_object_exe_path": exe,
         "logo_object_progid": settings.logo_object_progid,
         "logo_object_dll_exists": bool(dll) and Path(dll).is_file(),
         "logo_object_exe_exists": bool(exe) and Path(exe).is_file(),
+        "primary_read": "mssql",
+        "mssql_dml": False,
         "current": {
             "api_host": settings.host,
             "api_port": settings.port,
@@ -292,12 +341,35 @@ async def setup_status(settings: Settings = Depends(get_settings)):
             "mssql_driver": settings.mssql_driver,
             "logo_rest_base_url": settings.logo_rest_base_url,
             "logo_object_enabled": settings.logo_object_enabled,
+            "logo_object_write_enabled": bool(
+                settings.logo_object_enabled and settings.logo_object_write_enabled
+            ),
+            "logo_object_read_via_object": bool(
+                settings.logo_object_enabled
+                and getattr(settings, "logo_object_read_via_object", False)
+            ),
+            "logo_object_idle_policy": getattr(
+                settings, "logo_object_idle_policy", "serialize"
+            )
+            or "serialize",
+            "logo_object_max_concurrent": int(
+                getattr(settings, "logo_object_max_concurrent", 1) or 1
+            ),
+            "logo_object_write_queue": getattr(
+                settings, "logo_object_write_queue", "exfin.object.writes"
+            )
+            or "exfin.object.writes",
             "logo_object_progid": settings.logo_object_progid,
             "logo_object_dll_path": dll,
             "logo_object_exe_path": exe,
             "logo_object_mode": settings.logo_object_mode,
+            "logo_object_custom_methods": getattr(
+                settings, "logo_object_custom_methods", ""
+            )
+            or "",
             "logo_object_firm_no": settings.logo_object_firm_no,
             "logo_object_period": settings.logo_object_period,
+            "primary_read": "mssql",
             "default_firm_no": settings.default_firm_no,
             "default_period": settings.default_period,
             "tenant_code": getattr(settings, "tenant_code", "") or "",
@@ -307,6 +379,7 @@ async def setup_status(settings: Settings = Depends(get_settings)):
             "realtime_mode": "sse_cache",
             "redis_configured": bool(getattr(settings, "redis_url", "") or ""),
             "rabbitmq_configured": bool(getattr(settings, "rabbitmq_url", "") or ""),
+            "mssql_dml": False,
         },
     }
 
@@ -392,11 +465,12 @@ async def setup_apply(body: SetupPayload, settings: Settings = Depends(get_setti
     get_settings.cache_clear()
     new_settings = get_settings()
     logger.info(
-        "Setup applied → %s | tenant=%s | mssql=%s | object=%s dll=%s",
+        "Setup applied → %s | tenant=%s | mssql=%s | object=%s write=%s dll=%s",
         path,
         tenant_code or "-",
         new_settings.mssql_configured,
         new_settings.logo_object_enabled,
+        new_settings.logo_object_write_enabled,
         updates.get("LOGO_OBJECT_DLL_PATH") or "-",
     )
 
