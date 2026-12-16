@@ -45,8 +45,33 @@ public static class ServiceHelper
     /// <summary>True when GetPreferredIPv4 used a public endpoint (not local NIC).</summary>
     public static bool LastHostWasPublic { get; private set; }
 
-    public static string FormatClientApiUrl(int port)
+    /// <summary>True when URL is https://{firma}.lanly.app (Cloudflare Tunnel / wildcard).</summary>
+    public static bool LastHostWasLanly { get; private set; }
+
+    public const string LanlyApiDomain = "lanly.app";
+
+    /// <summary>
+    /// BI istemci adresi: varsayılan https://{firmaKodu}.lanly.app (IP değişmez, HTTPS).
+    /// Firma kodu yoksa kamu IP / LAN fallback.
+    /// </summary>
+    public static string FormatClientApiUrl(int port, string? firmCode = null)
     {
+        LastHostWasLanly = false;
+        var code = (firmCode ?? string.Empty).Trim().ToLowerInvariant();
+        var sb = new System.Text.StringBuilder(code.Length);
+        foreach (var ch in code)
+        {
+            if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch is '_' or '.' or '-')
+                sb.Append(ch);
+        }
+        code = sb.ToString();
+        if (code.Length >= 2)
+        {
+            LastHostWasLanly = true;
+            LastHostWasPublic = true;
+            return $"https://{code}.{LanlyApiDomain}";
+        }
+
         var host = GetPreferredIPv4();
         return $"http://{host}:{port}";
     }

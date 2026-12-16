@@ -99,19 +99,41 @@ export default defineConfig({
   server: {
     // Cloudflare Tunnel / trycloudflare.com Host header
     allowedHosts: ['.trycloudflare.com', '.lanly.app'],
-    proxy: {
-      '/api': {
-        target: process.env.EXFIN_API_PROXY_TARGET || 'http://185.87.120.228:8000',
+    proxy: (() => {
+      const fallback =
+        process.env.EXFIN_API_PROXY_TARGET || 'https://marjan.lanly.app';
+      const upstreamFromCookie = (cookieHeader?: string) => {
+        const raw = String(cookieHeader || '');
+        const m = raw.match(/(?:^|;\s*)exfin_upstream=([^;]+)/);
+        if (!m?.[1]) return fallback;
+        try {
+          const u = decodeURIComponent(m[1]).replace(/\/$/, '');
+          if (/^https?:\/\//i.test(u)) return u;
+        } catch {
+          /* ignore */
+        }
+        return fallback;
+      };
+      const exfinProxy = {
+        target: fallback,
         changeOrigin: true,
-      },
-      '/docs': {
-        target: process.env.EXFIN_API_PROXY_TARGET || 'http://185.87.120.228:8000',
-        changeOrigin: true,
-      },
-      '/metrics': {
-        target: process.env.EXFIN_API_PROXY_TARGET || 'http://185.87.120.228:8000',
-        changeOrigin: true,
-      },
-    },
+        secure: true,
+        router: (req: { headers: { cookie?: string } }) =>
+          upstreamFromCookie(req.headers.cookie),
+      };
+      return {
+        '/api': exfinProxy,
+        '/docs': exfinProxy,
+        '/metrics': exfinProxy,
+        '/health': exfinProxy,
+        // RetailEX merkez (tenant_registry) — CORS bypass for login server code
+        '/__retailex-api': {
+          target: 'https://api.retailex.app',
+          changeOrigin: true,
+          secure: true,
+          rewrite: (p: string) => p.replace(/^\/__retailex-api/, ''),
+        },
+      };
+    })(),
   },
 })

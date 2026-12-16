@@ -25,19 +25,43 @@ function pageIsRemote(): boolean {
 
 /** Hub API base — same resolution as exfin-api client (env / localStorage / same-origin). */
 export function resolveHubApiBase(override?: string): string {
+  const rewrite = (url: string): string => {
+    // Lazy import avoided: inline BI same-origin rewrite
+    if (!url || typeof window === 'undefined') return url;
+    const page = window.location.hostname;
+    const isBi =
+      page === 'insight.lanly.app' ||
+      page === 'exfin.lanly.app' ||
+      page === 'localhost' ||
+      page === '127.0.0.1' ||
+      Boolean(import.meta.env.DEV);
+    if (!isBi) return url;
+    try {
+      if (new URL(url).hostname === page) return url;
+    } catch {
+      return url;
+    }
+    try {
+      document.cookie = `exfin_upstream=${encodeURIComponent(url)}; Path=/; Max-Age=604800; SameSite=Lax`;
+    } catch {
+      /* ignore */
+    }
+    return '';
+  };
+
   const fromOverride = (override || '').replace(/\/$/, '');
   if (fromOverride && !(pageIsRemote() && isLoopbackApiUrl(fromOverride))) {
-    return fromOverride;
+    return rewrite(fromOverride);
   }
   if (typeof window !== 'undefined') {
     const fromClient = (localStorage.getItem('exfin_client_api_url') || '').replace(/\/$/, '');
     if (fromClient && !(pageIsRemote() && isLoopbackApiUrl(fromClient))) {
-      return fromClient;
+      return rewrite(fromClient);
     }
   }
   const fromEnv = (import.meta.env.VITE_EXFIN_API_URL || '').replace(/\/$/, '');
   if (fromEnv && !(pageIsRemote() && isLoopbackApiUrl(fromEnv))) {
-    return fromEnv;
+    return rewrite(fromEnv);
   }
   if (typeof window !== 'undefined') return '';
   return 'http://127.0.0.1:8000';
@@ -264,6 +288,7 @@ export const authClient = {
     return localStorage.getItem(STORAGE_REMEMBER_USER);
   },
 
+  /** Beni hatırla: kullanıcı adı (+ server kodu ayrı merkez storage’da kalır). Şifre saklanmaz. */
   setRememberMe(enabled: boolean, username?: string) {
     if (typeof window === 'undefined') return;
     if (enabled && username) {
@@ -642,6 +667,11 @@ export const authClient = {
     if (AUTH_BYPASS) return this.getUser() || bypassUser();
     const token = this.getToken();
     if (!token) return null;
+    // Bypass kapatıldıktan sonra localStorage’da kalan sahte oturumu at
+    if (token === 'bypass_token') {
+      this.clearSession();
+      return null;
+    }
 
     const existing = this.getUser();
     const source =

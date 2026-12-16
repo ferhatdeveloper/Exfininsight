@@ -27,17 +27,40 @@ function pageIsRemote(): boolean {
   return h !== 'localhost' && h !== '127.0.0.1' && h !== '::1';
 }
 
+function rewriteBiSameOrigin(url: string): string {
+  if (!url || typeof window === 'undefined') return url;
+  const page = window.location.hostname;
+  const isBi =
+    page === 'insight.lanly.app' ||
+    page === 'exfin.lanly.app' ||
+    page === 'localhost' ||
+    page === '127.0.0.1' ||
+    Boolean(import.meta.env.DEV);
+  if (!isBi) return url;
+  try {
+    if (new URL(url).hostname === page) return url;
+  } catch {
+    return url;
+  }
+  try {
+    document.cookie = `exfin_upstream=${encodeURIComponent(url)}; Path=/; Max-Age=604800; SameSite=Lax`;
+  } catch {
+    /* ignore */
+  }
+  return '';
+}
+
 function resolveExfinApiBase(): string {
   if (typeof window !== 'undefined') {
     const fromClient = (localStorage.getItem('exfin_client_api_url') || '').replace(/\/$/, '');
     // Remote HTTPS (e.g. insight.lanly.app) must not call the visitor's localhost
     if (fromClient && !(pageIsRemote() && isLoopbackApiUrl(fromClient))) {
-      return fromClient;
+      return rewriteBiSameOrigin(fromClient);
     }
   }
   const fromEnv = (import.meta.env.VITE_EXFIN_API_URL || '').replace(/\/$/, '');
   if (fromEnv && !(pageIsRemote() && isLoopbackApiUrl(fromEnv))) {
-    return fromEnv;
+    return rewriteBiSameOrigin(fromEnv);
   }
   // Same-origin: Vite / tunnel proxies /api → EXFIN API (CORS-safe)
   if (typeof window !== 'undefined') return '';

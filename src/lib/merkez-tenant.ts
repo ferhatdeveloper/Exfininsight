@@ -201,15 +201,52 @@ export function getStoredServerDisplayName(): string | null {
   return (localStorage.getItem(STORAGE_SERVER_NAME) || '').trim() || null;
 }
 
+/** BI (insight/exfin.lanly.app) → same-origin /api proxy; upstream cookie Vite router için. */
+export function setExfinUpstreamCookie(hubApiBase: string): void {
+  if (typeof document === 'undefined') return;
+  const base = normalizeBaseUrl(hubApiBase);
+  if (!base) {
+    document.cookie = 'exfin_upstream=; Path=/; Max-Age=0; SameSite=Lax';
+    return;
+  }
+  document.cookie = `exfin_upstream=${encodeURIComponent(base)}; Path=/; Max-Age=604800; SameSite=Lax`;
+}
+
+/**
+ * insight.lanly.app / localhost üzerinde doğrudan firma API (CORS) yerine
+ * same-origin proxy kullan. Gerçek URL localStorage + cookie’de kalır.
+ */
+export function browserFacingHubApiBase(hubApiBase: string): string {
+  const base = normalizeBaseUrl(hubApiBase);
+  if (!base || typeof window === 'undefined') return base;
+  const page = window.location.hostname;
+  const isBiHost =
+    page === 'insight.lanly.app' ||
+    page === 'exfin.lanly.app' ||
+    page === 'localhost' ||
+    page === '127.0.0.1' ||
+    Boolean(import.meta.env.DEV);
+  if (!isBiHost) return base;
+  try {
+    if (new URL(base).hostname === page) return base;
+  } catch {
+    return base;
+  }
+  setExfinUpstreamCookie(base);
+  return '';
+}
+
 export function persistResolvedServer(resolved: ResolvedServer): void {
   if (typeof window === 'undefined') return;
   localStorage.setItem(STORAGE_SERVER_CODE, resolved.code);
   localStorage.setItem(STORAGE_SERVER_NAME, resolved.displayName);
   if (resolved.hubApiBase) {
     localStorage.setItem('exfin_client_api_url', resolved.hubApiBase);
+    setExfinUpstreamCookie(resolved.hubApiBase);
   } else {
     // Same-origin: açık URL yazma (proxy)
     localStorage.removeItem('exfin_client_api_url');
+    setExfinUpstreamCookie('');
   }
 }
 
@@ -219,4 +256,5 @@ export function clearStoredServer(): void {
   localStorage.removeItem(STORAGE_SERVER_NAME);
   // Hub override’ı server ile birlikte temizle (env/same-origin kalır)
   localStorage.removeItem('exfin_client_api_url');
+  setExfinUpstreamCookie('');
 }

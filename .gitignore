@@ -17,4 +17,7 @@ services/exfin-api/data/
 services/exfin-api/logs/
 docker-compose.override.yml
 
+# Local DB dumps (may contain registry secrets)
+/backups/
+
 .cursor/

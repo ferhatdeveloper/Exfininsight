@@ -80,13 +80,27 @@ def create_app() -> FastAPI:
     )
 
     origins = settings.cors_origin_list
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=origins if origins != ["*"] else ["*"],
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+    # credentials=True iken allow_origins=["*"] tarayıcıda reddedilir.
+    # lanly.app BI + localhost için regex; aksi halde açık liste.
+    if not origins or origins == ["*"]:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origin_regex=(
+                r"https://([a-zA-Z0-9-]+\.)*lanly\.app"
+                r"|http://(localhost|127\.0\.0\.1)(:\d+)?"
+            ),
+            allow_credentials=True,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
+    else:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_credentials=True,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
 
     app.include_router(health.router)
     app.include_router(setup.router)
@@ -129,9 +143,26 @@ def create_app() -> FastAPI:
             "logo_login": "/api/v1/auth/logo-login",
             "multi_api_firms": True,
             "logo_rest": "/api/v1/logo/rest",
+            "logo_rest_schema": "/api/v1/logo/rest/schema",
             "logo_object": "/api/v1/logo/object",
+            "logo_object_schema": "/api/v1/logo/object/schema",
+            "logo_object_documents": "/api/v1/logo/object/documents",
+            "logo_object_write_from_query": "/api/v1/logo/object/write-from-query",
             "logo_object_enabled": settings.logo_object_enabled,
+            "logo_object_write_enabled": bool(
+                settings.logo_object_enabled and settings.logo_object_write_enabled
+            ),
+            "logo_object_read_via_object": bool(
+                settings.logo_object_enabled
+                and getattr(settings, "logo_object_read_via_object", False)
+            ),
+            "logo_object_idle_policy": getattr(
+                settings, "logo_object_idle_policy", "serialize"
+            )
+            or "serialize",
             "logo_object_on_pool_run": False,
+            "primary_read": "mssql",
+            "mssql_dml": False,
             "mssql_env_fallback": settings.mssql_configured,
             "allow_env_connection_fallback": settings.allow_env_connection_fallback,
             "port": settings.api_port,

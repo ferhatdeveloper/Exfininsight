@@ -493,7 +493,7 @@ public sealed class MainForm : Form
         UiTheme.StyleCheckBox(_openFirewall);
         svc.Controls.Add(_openFirewall);
 
-        var tipUrl = ServiceHelper.FormatClientApiUrl(8000);
+        var tipUrl = ServiceHelper.FormatClientApiUrl(8000, _firmCode?.Text);
         var tip = UiTheme.CreateSectionHint(
             $"Kurulum sonrasi BI istemci: VITE_EXFIN_API_URL={tipUrl}\n" +
             "Firewall tikliyse inbound TCP (ExfinApi) acilir — BI istemciler disaridan baglanabilir.",
@@ -769,9 +769,40 @@ public sealed class MainForm : Form
             ["MERKEZ_LICENSE_ENFORCED"] = "true",
         };
 
-        _status.Text = "BI istemci adresi (kamu IP) cozuluyor...";
+        _status.Text = "BI istemci adresi (lanly.app / kamu IP) cozuluyor...";
         Application.DoEvents();
-        var clientUrl = ServiceHelper.FormatClientApiUrl(apiPort);
+        var clientUrl = ServiceHelper.FormatClientApiUrl(apiPort, firmCode);
+
+        // Cloudflare: https://{firma}.lanly.app → http://{kamuIP}:{port}
+        var lanlyMsg = "";
+        try
+        {
+            _status.Text = "lanly.app hostname (Cloudflare DNS + tunnel)...";
+            Application.DoEvents();
+            var originIp = ServiceHelper.GetPreferredIPv4();
+            var originHttp = $"http://{originIp}:{apiPort}";
+            var lanly = LanlyHostnameClient.ProvisionAsync(firmCode, originHttp, firmName)
+                .GetAwaiter()
+                .GetResult();
+            if (lanly.Ok && !string.IsNullOrWhiteSpace(lanly.Url))
+            {
+                clientUrl = lanly.Url.TrimEnd('/');
+                lanlyMsg =
+                    $"lanly.app: {clientUrl} → {lanly.Origin ?? originHttp}";
+            }
+            else
+            {
+                // Hostname URL yine de merkezde https://{code}.lanly.app kalsın;
+                // DNS/ingress sonra api.lanly.app / script ile tamamlanabilir.
+                lanlyMsg =
+                    $"lanly.app uyarisi: {lanly.Error ?? "basarisiz"} — {lanly.Message ?? ""}\n" +
+                    $"Hedef URL yine: {clientUrl} (Dokploy lanly-api Redeploy veya scripts/provision-exfin-lanly-hostname.sh)";
+            }
+        }
+        catch (Exception ex)
+        {
+            lanlyMsg = "lanly.app atlandi: " + ex.Message;
+        }
 
         // Merkez tenant_registry: bridge DDL/RPC → PostgREST RPC → bridge upsert
         _status.Text = "Merkez DB kaydi (tenant_registry)...";
@@ -945,7 +976,9 @@ public sealed class MainForm : Form
             return;
         }
 
-        var hostNote = ServiceHelper.LastHostWasPublic
+        var hostNote = ServiceHelper.LastHostWasLanly
+            ? $"Cloudflare HTTPS: https://{firmCode.ToLowerInvariant()}.lanly.app (IP bagimsiz; tunnel/DNS gerekir)."
+            : ServiceHelper.LastHostWasPublic
             ? "Kamu IP kullanildi."
             : "Kamu IP alinamadi; yerel IPv4 kullanildi.";
         var firewallNote = _openFirewall.Checked
@@ -966,8 +999,10 @@ public sealed class MainForm : Form
         var licenseNote = !string.IsNullOrWhiteSpace(licenseExpiry) || maxUsers is > 0
             ? $"Lisans: bitis={licenseExpiry ?? "-"} / max_users={maxUsers?.ToString() ?? "-"}"
             : "Lisans: merkezden sonra okunur.";
+        var lanlyNote = string.IsNullOrWhiteSpace(lanlyMsg) ? "" : lanlyMsg.Trim() + "\n\n";
         var msg =
             $".env + firma kaydedildi:\n{envPath}\n\nFirma: {firmName} ({firmCode})\n{merkezNote}\n{licenseNote}\n\n" +
+            $"{lanlyNote}" +
             $"BI istemci:\nVITE_EXFIN_API_URL={clientUrl}\n({hostNote})\n\n{firewallNote}\n" +
             $"{redisNote}\n{rabbitNote}\n{dokployNote}\n" +
             "Realtime: SSE + Redis (opsiyonel). Agir rapor: opsiyonel RabbitMQ.\n" +

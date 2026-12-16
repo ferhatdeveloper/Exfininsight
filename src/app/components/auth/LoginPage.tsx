@@ -7,6 +7,7 @@ import {
   clearStoredServer,
   getStoredServerCode,
   getStoredServerDisplayName,
+  browserFacingHubApiBase,
   persistResolvedServer,
   resolveServerFromMerkez,
 } from '@/lib/merkez-tenant';
@@ -81,7 +82,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
       persistResolvedServer(resolved);
       setServerCode(resolved.code);
       setServerDisplay(resolved.displayName);
-      setHubBase(resolved.hubApiBase);
+      setHubBase(browserFacingHubApiBase(resolved.hubApiBase));
       setUsername('');
       setPassword('');
       setStep('credentials');
