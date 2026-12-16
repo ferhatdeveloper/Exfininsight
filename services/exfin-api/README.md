@@ -54,11 +54,18 @@ Saklama: Postgres `logo_connections` (`POSTGRES_URL` + migration `003_logo_conne
 | Yol | Ne yapar | Logo Object? |
 |-----|----------|-------------|
 | **Havuz list / run** | `GET/POST /api/v1/queries…` | **Hayır** — yalnızca MSSQL + cache |
-| **Ham SQL** | `POST /api/v1/database/execute` | **Hayır** |
-| **Object execute** | `/api/v1/logo/object/*` | Evet (flag; varsayılan kapalı) |
+| **Ham SQL** | `POST /api/v1/database/execute` | **Hayır** (yalnız SELECT; DML yok) |
+| **Object okuma** | `/logo/object/get-table` vb. | Opt-in (`READ_VIA_OBJECT`; varsayılan **kapalı**) |
+| **Object yazma** | `/logo/object/documents` | Evet (`WRITE_ENABLED`; varsayılan kapalı) |
+| **Hibrit yazma** | `/logo/object/write-from-query` | MSSQL oku → Object yaz (`WRITE_ENABLED`) |
 
 **Source of truth:** `config/queries/*.yaml` (+ isteğe bağlı Postgres `logo_query_catalog`).  
-Her kullanıcı isteğinde Object açılmaz / script çalıştırılmaz. Object yalnızca nadir admin (`LOGO_OBJECT_ENABLED=true`) içindir.
+Okuma her zaman MSSQL. Object yazma ayrı flag + idle (`IDLE_POLICY` / `MAX_CONCURRENT=1`).
+
+**Şema hafızası:** ugurozpinar/Logo tam import → `db/seed/logo_schema/010_*.sql` (NL→SQL).  
+**Object DLL:** `config/object/object_dll_catalog.json` → `GET /api/v1/logo/object/schema` (yazma; NL→SQL değil).  
+**Logo REST:** `config/logo-rest/logo_rest_catalog.json` → `GET /api/v1/logo/rest/schema` (ayrı kanal; NL→SQL değil).  
+**Cursor global:** `~/.cursor/skills/logo-erp` + `docs/logo-erp-knowledge.md`.
 
 ## Realtime (SSE + cache — yerel mirror yok)
 
@@ -111,7 +118,8 @@ Realtime kararı **değişmez**: canlı olaylar SSE; önbellek Redis/TTL. Rabbit
 1. Broker’ı API’nin erişebildiği host’ta açın (ör. `docker-compose.yml` içindeki yorumlu `rabbitmq` servisini açın, veya LAN’da RabbitMQ).
 2. `services/exfin-api/.env` → `RABBITMQ_URL=amqp://user:pass@<broker-host>:5672/`
 3. API’yi yeniden başlatın; `GET /api/v1/health` → `rabbitmq.enabled`.
-4. Worker (ayrı süreç): `python scripts/rabbit_worker.py`
+4. Worker (ayrı süreç): `ExfinApi.exe --worker` veya `python scripts/rabbit_worker.py`  
+   Windows Setup’ta “RabbitMQ kullan” → NSSM servisi `ExfinApiWorker` otomatik.
 5. Enqueue: `POST /api/v1/jobs/reports` `{ "query_id": "logo-001", "tenant_code": "ACME" }`
 
 Yoksa: sync `/queries/.../run` aynen çalışır; job endpoint `queued: false` döner.
@@ -209,10 +217,35 @@ havuz `/run` ve `database/execute` **çözülen firma MSSQL** bağlantısını k
 ## Logo Object (opsiyonel, nadir)
 
 ```env
-LOGO_OBJECT_ENABLED=false   # önerilen
+LOGO_OBJECT_ENABLED=false          # önerilen
+LOGO_OBJECT_WRITE_ENABLED=false    # Yazma: Object (opsiyonel)
+LOGO_OBJECT_READ_VIA_OBJECT=false  # Object ile okuma (önerilmez)
+LOGO_OBJECT_IDLE_POLICY=serialize  # serialize | reject | queue
+LOGO_OBJECT_MAX_CONCURRENT=1       # tek yazma varsayılan
+# LOGO_OBJECT_WRITE_QUEUE=exfin.object.writes
+# LOGO_OBJECT_DLL_PATH=C:\Logo\Objects\LogoObjects.dll
+# LOGO_OBJECT_PROGID=Logo.Object
+# LOGO_OBJECT_CUSTOM_METHODS=NewDocument,Post,Apply
 ```
 
-Açıkken bile **havuz `/run` Object çağırmaz**. Object endpoint’leri kapalıyken `501` döner.
+### Nasıl açılır
+
+1. WinForms Setup → **3. Object DLL** → `Logo Object etkin` + DLL/EXE/ProgID  
+2. **Yazma: Object (opsiyonel)** tik → `LOGO_OBJECT_WRITE_ENABLED=true`  
+3. (Önerilmez) **Object ile okuma** → `LOGO_OBJECT_READ_VIA_OBJECT=true`  
+4. Idle: `serialize` + max 1 (veya `queue` + RabbitMQ)  
+5. Servisi yeniden başlat; `GET /api/v1/logo/object/status`
+
+**Okuma: MSSQL.** Açıkken bile havuz `/run` Object çağırmaz. Yazma kapalıyken `403`. **MSSQL DML açılmaz.**
+
+| Method | Path | Flag |
+|--------|------|------|
+| GET | `/api/v1/logo/object/status` | auth |
+| GET | `/api/v1/logo/object/schema` | Object DLL catalog (COM yok; NL→SQL birincil değil) |
+| POST | `/api/v1/logo/object/documents` | ENABLED + WRITE |
+| POST | `/api/v1/logo/object/write-from-query` | ENABLED + WRITE (MSSQL→Object) |
+| POST | `/api/v1/logo/object/execute` | ENABLED; okuma opt-in; yazma allowlist |
+| POST | `/api/v1/logo/object/generate-query` | şablon (Object yok) |
 
 ## Windows Service
 
@@ -236,6 +269,7 @@ cd C:\path\to\Exfininsight-main\services\exfin-api
 | GET | `/api/v1/realtime/events` | **SSE** (tenant/firm; mirror yok) |
 | POST | `/api/v1/realtime/invalidate` | Cache invalidate + SSE |
 | GET/POST | `/api/v1/logo/object/*` | Opsiyonel Object (kapalıysa 501) |
+| POST | `/api/v1/logo/object/documents` | Belge yazma (WRITE_ENABLED; MSSQL DML yok) |
 | GET | `/metrics` | Prometheus |
 
 ## Docker (opsiyonel)

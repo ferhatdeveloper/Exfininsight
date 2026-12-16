@@ -283,7 +283,12 @@ def run_cli() -> int:
         if cont not in ("y", "yes", "e", "evet"):
             return 1
 
+    print("Politika: Okuma=MSSQL | Yazma=Object (opsiyonel) | Object okuma onerilmez")
     obj_en = input("Logo Object etkin mi? [y/N]: ").strip().lower() in ("y", "yes", "e", "evet")
+    obj_write = False
+    obj_read = False
+    idle_pol = "serialize"
+    max_c = "1"
     dll = ""
     exe = ""
     progid = "Logo.Object"
@@ -293,6 +298,18 @@ def run_cli() -> int:
             print(f"UYARI: DLL bulunamadı: {dll}")
         exe = input("Object EXE yolu (opsiyonel): ").strip()
         progid = input("ProgID [Logo.Object]: ").strip() or "Logo.Object"
+        obj_write = input(
+            "Yazma: Object (opsiyonel)? (MSSQL DML acilmaz) [y/N]: "
+        ).strip().lower() in ("y", "yes", "e", "evet")
+        obj_read = input(
+            "Object ile okuma (onerilmez)? [y/N]: "
+        ).strip().lower() in ("y", "yes", "e", "evet")
+        idle_pol = input(
+            "Object yazma idle [serialize|reject|queue] (serialize): "
+        ).strip().lower() or "serialize"
+        if idle_pol not in ("serialize", "reject", "queue"):
+            idle_pol = "serialize"
+        max_c = input("Max eszamanli Object yazma [1]: ").strip() or "1"
 
     firm = input("Varsayılan firma no [001]: ").strip() or "001"
     period = input("Varsayılan dönem [01]: ").strip() or "01"
@@ -313,10 +330,16 @@ def run_cli() -> int:
         "MSSQL_ENCRYPT": "false",
         "MSSQL_TRUST_SERVER_CERTIFICATE": "true",
         "LOGO_OBJECT_ENABLED": bool_s(obj_en),
+        "LOGO_OBJECT_WRITE_ENABLED": bool_s(obj_en and obj_write),
+        "LOGO_OBJECT_READ_VIA_OBJECT": bool_s(obj_en and obj_read),
+        "LOGO_OBJECT_IDLE_POLICY": idle_pol,
+        "LOGO_OBJECT_MAX_CONCURRENT": str(max(1, int(max_c or "1"))),
+        "LOGO_OBJECT_WRITE_QUEUE": "exfin.object.writes",
         "LOGO_OBJECT_DLL_PATH": dll,
         "LOGO_OBJECT_EXE_PATH": exe,
         "LOGO_OBJECT_PROGID": progid,
         "LOGO_OBJECT_MODE": "auto",
+        "LOGO_OBJECT_CUSTOM_METHODS": "",
         "DEFAULT_FIRM_NO": firm,
         "DEFAULT_PERIOD": period,
         "FIRM_NO": firm,
@@ -368,6 +391,10 @@ def run_gui() -> int:
     v_mssql_pass = tk.StringVar(value="")
     v_driver = tk.StringVar(value="ODBC Driver 17 for SQL Server")
     v_obj = tk.BooleanVar(value=False)
+    v_obj_write = tk.BooleanVar(value=False)
+    v_obj_read = tk.BooleanVar(value=False)
+    v_idle = tk.StringVar(value="serialize")
+    v_max_c = tk.StringVar(value="1")
     v_dll = tk.StringVar(value="")
     v_exe = tk.StringVar(value="")
     v_progid = tk.StringVar(value="Logo.Object")
@@ -430,11 +457,63 @@ def run_gui() -> int:
     # --- Tab Object ---
     t2 = ttk.Frame(nb)
     nb.add(t2, text="2. Object DLL")
+    ttk.Label(
+        t2,
+        text="Okuma: MSSQL  |  Yazma: Object (opsiyonel)  |  Object ile okuma (onerilmez)",
+        foreground="#555",
+    ).pack(anchor="w", **pad)
     ttk.Checkbutton(
         t2,
         text="Logo Object etkin (opsiyonel; havuz sorguları yine MSSQL kullanır)",
         variable=v_obj,
     ).pack(anchor="w", **pad)
+
+    chk_write = ttk.Checkbutton(
+        t2,
+        text="Yazma: Object (opsiyonel) — belge / write-from-query; MSSQL DML acilmaz",
+        variable=v_obj_write,
+        state="disabled",
+    )
+    chk_write.pack(anchor="w", padx=24, pady=2)
+
+    chk_read = ttk.Checkbutton(
+        t2,
+        text="Object ile okuma (onerilmez) — get_table / COM; varsayilan kapali",
+        variable=v_obj_read,
+        state="disabled",
+    )
+    chk_read.pack(anchor="w", padx=24, pady=2)
+
+    idle_row = ttk.Frame(t2)
+    idle_row.pack(fill="x", **pad)
+    ttk.Label(idle_row, text="Idle policy", width=14).pack(side="left")
+    idle_cb = ttk.Combobox(
+        idle_row,
+        textvariable=v_idle,
+        values=("serialize", "reject", "queue"),
+        state="disabled",
+        width=12,
+    )
+    idle_cb.pack(side="left")
+    ttk.Label(idle_row, text="Max eszamanli").pack(side="left", padx=(12, 4))
+    max_ent = ttk.Entry(idle_row, textvariable=v_max_c, width=4, state="disabled")
+    max_ent.pack(side="left")
+
+    def sync_write(*_args):
+        if v_obj.get():
+            chk_write.configure(state="normal")
+            chk_read.configure(state="normal")
+            idle_cb.configure(state="readonly")
+            max_ent.configure(state="normal")
+        else:
+            v_obj_write.set(False)
+            v_obj_read.set(False)
+            chk_write.configure(state="disabled")
+            chk_read.configure(state="disabled")
+            idle_cb.configure(state="disabled")
+            max_ent.configure(state="disabled")
+
+    v_obj.trace_add("write", sync_write)
 
     def browse_dll():
         p = filedialog.askopenfilename(
@@ -539,10 +618,20 @@ def run_gui() -> int:
             "MSSQL_ENCRYPT": "false",
             "MSSQL_TRUST_SERVER_CERTIFICATE": "true",
             "LOGO_OBJECT_ENABLED": bool_s(v_obj.get()),
+            "LOGO_OBJECT_WRITE_ENABLED": bool_s(v_obj.get() and v_obj_write.get()),
+            "LOGO_OBJECT_READ_VIA_OBJECT": bool_s(v_obj.get() and v_obj_read.get()),
+            "LOGO_OBJECT_IDLE_POLICY": (
+                v_idle.get().strip().lower()
+                if v_idle.get().strip().lower() in ("serialize", "reject", "queue")
+                else "serialize"
+            ),
+            "LOGO_OBJECT_MAX_CONCURRENT": str(max(1, int(v_max_c.get() or "1"))),
+            "LOGO_OBJECT_WRITE_QUEUE": "exfin.object.writes",
             "LOGO_OBJECT_DLL_PATH": dll,
             "LOGO_OBJECT_EXE_PATH": v_exe.get().strip(),
             "LOGO_OBJECT_PROGID": v_progid.get().strip() or "Logo.Object",
             "LOGO_OBJECT_MODE": "auto",
+            "LOGO_OBJECT_CUSTOM_METHODS": "",
             "DEFAULT_FIRM_NO": v_firm.get().strip() or "001",
             "DEFAULT_PERIOD": v_period.get().strip() or "01",
             "FIRM_NO": v_firm.get().strip() or "001",

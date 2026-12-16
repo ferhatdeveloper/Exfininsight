@@ -132,7 +132,7 @@ queries:
 
   - id: logo-087
     code: L_MIND_AGING
-    name: Borç Yaşlandırma (Mind AGING)
+    name: Borç Yaşlandırma (Mind Aging)
     category: Cari Hesap
     subcategory: Mind Insight
     table_name: LG_CLFLINE

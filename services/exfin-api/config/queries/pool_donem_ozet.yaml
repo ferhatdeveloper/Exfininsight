@@ -5,7 +5,7 @@
 queries:
   - id: logo-102
     code: L_DO_KDV_OZET
-    name: KDV özeti (satış / alış / iade)
+    name: KDV Özeti (Satış / Alış / İade)
     category: Muhasebe
     subcategory: Vergi
     table_name: LG_STLINE
@@ -61,7 +61,7 @@ queries:
 
   - id: logo-103
     code: L_DO_KDV_HESAP
-    name: KDV hesap bakiyeleri (191 / 391)
+    name: KDV Hesap Bakiyeleri (191 / 391)
     category: Muhasebe
     subcategory: Vergi
     table_name: LG_EMFLINE
@@ -100,7 +100,7 @@ queries:
 
   - id: logo-104
     code: L_DO_CARI_RISK_ASIM
-    name: Cari risk aşımı
+    name: Cari Risk Aşımı
     category: Cari Hesap
     subcategory: Risk
     table_name: LG_CLCARD
@@ -141,7 +141,7 @@ queries:
 
   - id: logo-105
     code: L_DO_NAKIT_POZISYON
-    name: Nakit pozisyon (kasa + banka)
+    name: Nakit Pozisyon (Kasa + Banka)
     category: Kasa/Banka
     subcategory: Nakit
     table_name: LG_KSLINES
@@ -182,7 +182,7 @@ queries:
 
   - id: logo-106
     code: L_DO_STOK_MALIYET
-    name: Stok maliyet özeti (grup)
+    name: Stok Maliyet Özeti (Grup)
     category: Stok Yönetimi
     subcategory: Maliyet
     table_name: LV_STINVTOT
@@ -204,7 +204,7 @@ queries:
 
   - id: logo-107
     code: L_DO_MUAVIN_OZET
-    name: Muavin özet (yoğun hesaplar)
+    name: Muavin Özet (Yoğun Hesaplar)
     category: Muhasebe
     subcategory: Mizan
     table_name: LG_EMFLINE
@@ -231,7 +231,7 @@ queries:
 
   - id: logo-108
     code: L_DO_KARLILIK_KPI
-    name: Dönem kârlılık KPI
+    name: Dönem Kârlılık KPI
     category: Yönetici
     subcategory: Özet
     table_name: LG_STLINE
@@ -301,7 +301,7 @@ queries:
   # ---------- KDV ek paket (logo-127…129) — sona bırakıldı ----------
   - id: logo-127
     code: L_KDV_SATIR_DETAY
-    name: KDV satır detay
+    name: KDV Satır Detay
     category: Muhasebe
     subcategory: Vergi
     table_name: LG_STLINE
@@ -348,7 +348,7 @@ queries:
 
   - id: logo-128
     code: L_KDV_AYLIK_TREND
-    name: KDV aylık trend
+    name: KDV Aylık Trend
     category: Muhasebe
     subcategory: Vergi
     table_name: LG_STLINE
@@ -410,7 +410,7 @@ queries:
 
   - id: logo-129
     code: L_KDV_BEYAN_KONTROL
-    name: KDV beyanname kontrol
+    name: KDV Beyanname Kontrol
     category: Muhasebe
     subcategory: Vergi
     table_name: LG_EMFLINE

@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Dev / console / frozen entry: python run.py | ExfinApi.exe --host 0.0.0.0 --port 8000"""
+"""Dev / console / frozen entry: python run.py | ExfinApi.exe --host 0.0.0.0 --port 8000
+
+Worker mode (RabbitMQ report consumer):
+  ExfinApi.exe --worker
+  python run.py --worker
+"""
 
 from __future__ import annotations
 
@@ -9,6 +14,11 @@ import sys
 
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="EXFIN Insight API")
+    parser.add_argument(
+        "--worker",
+        action="store_true",
+        help="RabbitMQ report job consumer (ExfinApiWorker); not the HTTP API",
+    )
     parser.add_argument(
         "--host",
         default=None,
@@ -30,6 +40,16 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> None:
     args = _parse_args(argv)
+
+    if args.worker:
+        # Frozen exe + NSSM: same binary, separate service ExfinApiWorker.
+        # Prefer scripts/rabbit_worker when source tree present; else app entry.
+        try:
+            from scripts.rabbit_worker import main as worker_main  # type: ignore
+        except ImportError:
+            from app.worker_main import main as worker_main  # type: ignore
+
+        raise SystemExit(worker_main())
 
     # Import after argv parse so --help works without loading the full app
     import uvicorn

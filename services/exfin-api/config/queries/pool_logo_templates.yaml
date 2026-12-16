@@ -5,7 +5,7 @@
 queries:
   - id: logo-040
     code: L_TPL_CLIENT
-    name: Cari Kart (şablon)
+    name: Cari Kart (Şablon)
     category: Cari Hesap
     subcategory: Logo şablonları
     table_name: LG_CLCARD
@@ -35,7 +35,7 @@ queries:
 
   - id: logo-041
     code: L_TPL_PRODUCT
-    name: Ürün Kart (şablon)
+    name: Ürün Kart (Şablon)
     category: Stok Yönetimi
     subcategory: Logo şablonları
     table_name: LG_ITEMS

@@ -1,0 +1,2323 @@
+{
+  "title": "Logo REST / Tiger REST service catalog",
+  "purpose": "AI / admin metadata for Logo Objects REST Service — NOT primary for NL→SQL (MSSQL logo_* is). Separate channel like Object DLL.",
+  "policy": {
+    "nl_to_sql": "Do not inject this catalog into report SQL prompts by default",
+    "primary_read": "mssql",
+    "logo_rest": "optional upstream / passthrough; MSSQL preferred for reports",
+    "mssql_dml": false,
+    "invented_endpoints": false
+  },
+  "attribution": [
+    {
+      "layer": "exfin_proxy",
+      "source": "services/exfin-api/app/clients/logo_rest.py + routers/logo_rest.py",
+      "evidence": "repo_code"
+    },
+    {
+      "layer": "auth_sample",
+      "source": "Logo Polaris WMS HttpSample (Tiger Rest)",
+      "url": "https://polaris.logo.com.tr/product/wms-platform/28eccaa0-b0cc-47af-a556-8fb274e06b7a",
+      "evidence": "logo_polaris_sample"
+    },
+    {
+      "layer": "resource_names",
+      "source": "YK Yazılım — LOGO Rest Resource map",
+      "url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource",
+      "evidence": "community_resource_map",
+      "note": "Haritada ~143 kaynak id; bu catalog'da 62 yüksek değerli / sık kullanılan gömüldü. Tam liste için kaynak URL."
+    },
+    {
+      "layer": "client_pattern",
+      "source": "Community Logo Objects REST clients (CRUD: GET/POST/PUT/PATCH/DELETE /{resource})",
+      "evidence": "community_client",
+      "note": "Pattern inferred from public Tiger REST docs; no single OpenAPI in-repo"
+    },
+    {
+      "layer": "schema_helper_external",
+      "source": "canberkdoger Logo Tiger SQL helper (SQL schema API — REST resource değil)",
+      "url": "https://logo.canberkdoger.com/llms.txt",
+      "evidence": "community_schema_helper",
+      "note": "SQL tablo şeması yardımcısı; Logo REST OpenAPI değil"
+    }
+  ],
+  "upstream_service": {
+    "product_names": [
+      "Logo Objects REST Service",
+      "Tiger REST",
+      "GO / Wings REST (aynı aile — sürüm farkı olabilir)"
+    ],
+    "typical_base": "http://{host}:32001/api/v1",
+    "base_url_env": "LOGO_REST_BASE_URL",
+    "auth": {
+      "pattern": "OAuth2 password grant + Bearer",
+      "token_path": "POST /api/v1/token",
+      "token_content_type": "application/x-www-form-urlencoded",
+      "token_body_fields": [
+        "grant_type=password",
+        "username",
+        "password",
+        "firmno"
+      ],
+      "token_header": "Authorization: Basic {base64(clientId:clientSecret)}",
+      "api_calls_header": "Authorization: Bearer {access_token}",
+      "exfin_client_also_supports": [
+        "X-API-Key / Bearer LOGO_REST_API_KEY",
+        "HTTP Basic (LOGO_REST_USERNAME/PASSWORD)",
+        "X-Logo-Username header"
+      ],
+      "evidence": "logo_polaris_sample + repo_code"
+    },
+    "sql_query_sample": {
+      "path": "GET /api/v1/queries/unsafe?tsql=...",
+      "evidence": "logo_polaris_sample",
+      "note": "Güvenlik riski; Exfin rapor yolu MSSQL SELECT tercih eder"
+    },
+    "verified_resource_examples": [
+      {
+        "method": "GET",
+        "path": "/api/v1/items/{id}",
+        "evidence": "logo_polaris_sample"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/Arps/{id}?ExpandLevel=full",
+        "evidence": "logo_polaris_sample"
+      }
+    ],
+    "openapi_swagger_in_repo": false,
+    "openapi_note": "Resmi OpenAPI bu repoda yok; canlı serviste /swagger olabilir (bilinmiyor)"
+  },
+  "exfin_proxy": {
+    "prefix": "/api/v1/logo/rest",
+    "evidence": "repo_code",
+    "endpoints": [
+      {
+        "method": "GET",
+        "path": "/api/v1/logo/rest/status",
+        "description": "configured, base_url, limiter, cache"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/logo/rest/queries",
+        "upstream_probes": [
+          "/queries",
+          "/api/queries",
+          "/v1/queries"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/logo/rest/execute",
+        "body": {
+          "sql": "string",
+          "firm_no?": "",
+          "period?": ""
+        },
+        "upstream_probes": [
+          "/execute",
+          "/api/execute",
+          "/v1/execute",
+          "/query/execute"
+        ],
+        "note": "Probe; 404 olabilir. Birincil rapor yolu MSSQL."
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/logo/rest/metadata/tables",
+        "upstream_probes": [
+          "/metadata/tables",
+          "/api/metadata/tables",
+          "/tables"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/logo/rest/metadata/columns",
+        "upstream_probes": [
+          "/metadata/columns",
+          "/api/metadata/columns",
+          "/columns"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/logo/rest/companies",
+        "upstream_probes": [
+          "/companies",
+          "/api/companies",
+          "/firms",
+          "/metadata/firms"
+        ]
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/logo/rest/periods",
+        "upstream_probes": [
+          "/periods",
+          "/api/periods",
+          "/metadata/periods"
+        ]
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/logo/rest/proxy",
+        "body": {
+          "method": "GET|POST|...",
+          "path": "/relative",
+          "body?": {},
+          "query?": {},
+          "headers?": {}
+        }
+      },
+      {
+        "method": "*",
+        "path": "/api/v1/logo/rest/passthrough/{full_path}",
+        "description": "Catch-all forward to LOGO_REST_BASE_URL"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/logo/rest/cache/clear"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/logo/rest/schema",
+        "description": "This catalog (metadata; no upstream call)"
+      }
+    ],
+    "aliases": [
+      "GET /api/v1/logo/queries",
+      "POST /api/v1/logo/execute"
+    ],
+    "frontend_direct": {
+      "file": "src/lib/logo-rest-client.ts",
+      "env": "VITE_LOGO_REST_URL",
+      "paths": [
+        "/queries",
+        "/execute",
+        "/metadata/tables"
+      ]
+    }
+  },
+  "crud_pattern": {
+    "evidence": "community_client",
+    "evidence_urls": [
+      "https://www.ykyazilim.com.tr/blog/logo-rest-resource",
+      "https://logo.canberkdoger.com/rest-api"
+    ],
+    "operations": [
+      {
+        "op": "list",
+        "http": "GET /{resource}"
+      },
+      {
+        "op": "get",
+        "http": "GET /{resource}/{id}"
+      },
+      {
+        "op": "create",
+        "http": "POST /{resource}"
+      },
+      {
+        "op": "update",
+        "http": "PUT /{resource}/{id}"
+      },
+      {
+        "op": "patch",
+        "http": "PATCH /{resource}/{id}"
+      },
+      {
+        "op": "delete",
+        "http": "DELETE /{resource}/{id}"
+      }
+    ],
+    "note": "Sürüm/tenant'a göre yetki ve alanlar değişir; canlı doğrula"
+  },
+  "resources": [
+    {
+      "id": 0,
+      "rest_path": "items",
+      "xml_root": "ITEMS",
+      "description_tr": "Malzeme",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/items",
+      "path_by_id": "/api/v1/items/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 1,
+      "rest_path": "itemSlips",
+      "xml_root": "MATERIAL_SLIPS",
+      "description_tr": "Malzeme Fişi",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/itemSlips",
+      "path_by_id": "/api/v1/itemSlips/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 2,
+      "rest_path": "purchasedServices",
+      "xml_root": "PURCHASE_SERVICES",
+      "description_tr": "Alınan Hizmet Kartı",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/purchasedServices",
+      "path_by_id": "/api/v1/purchasedServices/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 3,
+      "rest_path": "salesOrders",
+      "xml_root": "SALES_ORDERS",
+      "description_tr": "Satış Sipariş",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/salesOrders",
+      "path_by_id": "/api/v1/salesOrders/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 4,
+      "rest_path": "purchaseOrders",
+      "xml_root": "PURCHASE_ORDERS",
+      "description_tr": "Alım Sipariş",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/purchaseOrders",
+      "path_by_id": "/api/v1/purchaseOrders/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 5,
+      "rest_path": "purchaseDiscounts",
+      "xml_root": "PURCHASE_DISCOUNTS",
+      "description_tr": "Alım İndirim Kartı",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/purchaseDiscounts",
+      "path_by_id": "/api/v1/purchaseDiscounts/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 6,
+      "rest_path": "purchaseExpenses",
+      "xml_root": "PURCHASE_EXPENSES",
+      "description_tr": "Alım masraf kartı",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/purchaseExpenses",
+      "path_by_id": "/api/v1/purchaseExpenses/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 7,
+      "rest_path": "salesDiscounts",
+      "xml_root": "SALES_DISCOUNTS",
+      "description_tr": "Satış İndirim Kartı",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/salesDiscounts",
+      "path_by_id": "/api/v1/salesDiscounts/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 8,
+      "rest_path": "salesExpenses",
+      "xml_root": "SALES_EXPENSES",
+      "description_tr": "Satış Masraf Kartı",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/salesExpenses",
+      "path_by_id": "/api/v1/salesExpenses/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 9,
+      "rest_path": "purchasePromotions",
+      "xml_root": "PURCHASE_PROMOTIONS",
+      "description_tr": "Alım Promosyon",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/purchasePromotions",
+      "path_by_id": "/api/v1/purchasePromotions/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 10,
+      "rest_path": "salesPromotions",
+      "xml_root": "SALES_PROMOTIONS",
+      "description_tr": "Satış Promosyon",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/salesPromotions",
+      "path_by_id": "/api/v1/salesPromotions/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 11,
+      "rest_path": "purchasedItemPrices",
+      "xml_root": "ITEM_PURCHASE_PRICE",
+      "description_tr": "Mal Alım Fiyat Kartı",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/purchasedItemPrices",
+      "path_by_id": "/api/v1/purchasedItemPrices/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 12,
+      "rest_path": "purchasedServicePrices",
+      "xml_root": "SERVICE_PURCHASE_PRICE",
+      "description_tr": "Hizmet Alım Fiyat Kartı",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/purchasedServicePrices",
+      "path_by_id": "/api/v1/purchasedServicePrices/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 13,
+      "rest_path": "salesItemPrices",
+      "xml_root": "ITEM_SALES_PRICE",
+      "description_tr": "Malzeme Satış Fiyatı",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/salesItemPrices",
+      "path_by_id": "/api/v1/salesItemPrices/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 14,
+      "rest_path": "salesServicePrices",
+      "xml_root": "SERVICE_SALES_PRICE",
+      "description_tr": "Hizmet Satış Fiyatı",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/salesServicePrices",
+      "path_by_id": "/api/v1/salesServicePrices/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 15,
+      "rest_path": "salesmen",
+      "xml_root": "CLSALESMANS",
+      "description_tr": "Satıcı-Cari Bağlantısı",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/salesmen",
+      "path_by_id": "/api/v1/salesmen/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 16,
+      "rest_path": "purchaseDispatches",
+      "xml_root": "PURCHASE_DISPATCHES",
+      "description_tr": "Alım İrsaliye",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/purchaseDispatches",
+      "path_by_id": "/api/v1/purchaseDispatches/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 17,
+      "rest_path": "salesDispatches",
+      "xml_root": "SALES_DISPATCHES",
+      "description_tr": "Satış İrsaliye",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/salesDispatches",
+      "path_by_id": "/api/v1/salesDispatches/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 18,
+      "rest_path": "purchaseInvoices",
+      "xml_root": "PURCHASE_INVOICES",
+      "description_tr": "Alım Fatura",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/purchaseInvoices",
+      "path_by_id": "/api/v1/purchaseInvoices/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 19,
+      "rest_path": "salesInvoices",
+      "xml_root": "SALES_INVOICES",
+      "description_tr": "Satış Fatura",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/salesInvoices",
+      "path_by_id": "/api/v1/salesInvoices/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 20,
+      "rest_path": "chequeAndPnotes",
+      "xml_root": "CQPN_TRANSFERS",
+      "description_tr": "Çek/Senet Devir",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/chequeAndPnotes",
+      "path_by_id": "/api/v1/chequeAndPnotes/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 21,
+      "rest_path": "chequeAndPnoteRolls",
+      "xml_root": "CQPN_ROLLS",
+      "description_tr": "Çek/Senet Bordrosu",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/chequeAndPnoteRolls",
+      "path_by_id": "/api/v1/chequeAndPnoteRolls/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 22,
+      "rest_path": "banks",
+      "xml_root": "BANKS",
+      "description_tr": "Banka Kartı",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/banks",
+      "path_by_id": "/api/v1/banks/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 23,
+      "rest_path": "bankAccounts",
+      "xml_root": "BANK_ACCOUNTS",
+      "description_tr": "Banka Hesap Kartı",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/bankAccounts",
+      "path_by_id": "/api/v1/bankAccounts/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 24,
+      "rest_path": "bankSlips",
+      "xml_root": "BANK_VOUCHERS",
+      "description_tr": "Banka Fişi",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/bankSlips",
+      "path_by_id": "/api/v1/bankSlips/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 25,
+      "rest_path": "GLAccounts",
+      "xml_root": "GL_ACCOUNTS",
+      "description_tr": "Muhasebe Hesap Kartı",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/GLAccounts",
+      "path_by_id": "/api/v1/GLAccounts/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 26,
+      "rest_path": "GLSlips",
+      "xml_root": "GL_VOUCHERS",
+      "description_tr": "Muhasebe Fişi",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/GLSlips",
+      "path_by_id": "/api/v1/GLSlips/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 27,
+      "rest_path": "overheadAccounts",
+      "xml_root": "OHP_ACCOUNTS",
+      "description_tr": "Masraf Merkezi",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/overheadAccounts",
+      "path_by_id": "/api/v1/overheadAccounts/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 28,
+      "rest_path": "safeDeposits",
+      "xml_root": "SAFE_DEPOSITS",
+      "description_tr": "Kasa Kartları",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/safeDeposits",
+      "path_by_id": "/api/v1/safeDeposits/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 29,
+      "rest_path": "safeDepositSlips",
+      "xml_root": "SD_TRANSACTIONS",
+      "description_tr": "Kasa İşlemleri",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/safeDepositSlips",
+      "path_by_id": "/api/v1/safeDepositSlips/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 30,
+      "rest_path": "Arps",
+      "xml_root": "AR_APS",
+      "description_tr": "Cari Kart",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/Arps",
+      "path_by_id": "/api/v1/Arps/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 31,
+      "rest_path": "ArpSlips",
+      "xml_root": "ARP_VOUCHERS",
+      "description_tr": "Cari Fiş",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/ArpSlips",
+      "path_by_id": "/api/v1/ArpSlips/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 32,
+      "rest_path": "paymentPlans",
+      "xml_root": "PAYMENT_PLANS",
+      "description_tr": "Ödeme Planı",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/paymentPlans",
+      "path_by_id": "/api/v1/paymentPlans/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 33,
+      "rest_path": "unitSets",
+      "xml_root": "UNIT_SETS",
+      "description_tr": "Birim Seti",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/unitSets",
+      "path_by_id": "/api/v1/unitSets/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 34,
+      "rest_path": "ArpShipmentLocations",
+      "xml_root": "ARP_SHIPMENT_LOCATIONS",
+      "description_tr": "Cari Sevkiyat Adresleri",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/ArpShipmentLocations",
+      "path_by_id": "/api/v1/ArpShipmentLocations/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 35,
+      "rest_path": "FARegistries",
+      "xml_root": "FIXED_ASSET_REGISTRY",
+      "description_tr": "Sabit Kıymet Kaydı",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/FARegistries",
+      "path_by_id": "/api/v1/FARegistries/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 36,
+      "rest_path": "itemMLDescriptions",
+      "xml_root": "ITEM_EXC",
+      "description_tr": "Malzeme Farklı Dil Açıklama",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/itemMLDescriptions",
+      "path_by_id": "/api/v1/itemMLDescriptions/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 37,
+      "rest_path": "ArpMLDescriptons",
+      "xml_root": "ARAP_EXC",
+      "description_tr": "Cari Farklı Dil Açıklama",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/ArpMLDescriptons",
+      "path_by_id": "/api/v1/ArpMLDescriptons/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 38,
+      "rest_path": "bankMLDescriptions",
+      "xml_root": "BANK_EXC",
+      "description_tr": "Banka Farklı Dil Açıklama",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/bankMLDescriptions",
+      "path_by_id": "/api/v1/bankMLDescriptions/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 39,
+      "rest_path": "GLAccountMLDescriptions",
+      "xml_root": "GLAC_EXC",
+      "description_tr": "Hesap Farklı Dil Açıklama",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/GLAccountMLDescriptions",
+      "path_by_id": "/api/v1/GLAccountMLDescriptions/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 41,
+      "rest_path": "itemAlternatives",
+      "xml_root": "ITEM_ALTERNATES",
+      "description_tr": "Alternatifler",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/itemAlternatives",
+      "path_by_id": "/api/v1/itemAlternatives/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 42,
+      "rest_path": "itemBoms",
+      "xml_root": "ITEM_BOM_ASGN",
+      "description_tr": "Malzeme Reçetesi",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/itemBoms",
+      "path_by_id": "/api/v1/itemBoms/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 43,
+      "rest_path": "serialAndLotNumbers",
+      "xml_root": "SERIAL_LOT_RECORDS",
+      "description_tr": "Seri Lot",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/serialAndLotNumbers",
+      "path_by_id": "/api/v1/serialAndLotNumbers/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 44,
+      "rest_path": "itemCharacteristics",
+      "xml_root": "ITEM_CHARACTERISTICS",
+      "description_tr": "Malzeme Özellikleri",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/itemCharacteristics",
+      "path_by_id": "/api/v1/itemCharacteristics/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 45,
+      "rest_path": "characteristics",
+      "xml_root": "WSTCHARS",
+      "description_tr": "İş İstasyonu Özellikleri",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/characteristics",
+      "path_by_id": "/api/v1/characteristics/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 46,
+      "rest_path": "workstations",
+      "xml_root": "WORKSTATS",
+      "description_tr": "İş İstasyonu",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/workstations",
+      "path_by_id": "/api/v1/workstations/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 47,
+      "rest_path": "workstationGroups",
+      "xml_root": "WSTGROUPS",
+      "description_tr": "İş İstasyonu Grubu",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/workstationGroups",
+      "path_by_id": "/api/v1/workstationGroups/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 48,
+      "rest_path": "employees",
+      "xml_root": "EMPLOYEES",
+      "description_tr": "Çalışan",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/employees",
+      "path_by_id": "/api/v1/employees/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 49,
+      "rest_path": "employeeGroups",
+      "xml_root": "EMPGROUPS",
+      "description_tr": "Çalışan Grupları",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/employeeGroups",
+      "path_by_id": "/api/v1/employeeGroups/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 54,
+      "rest_path": "Boms",
+      "xml_root": "BOMS",
+      "description_tr": "Ürün Reçetesi",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/Boms",
+      "path_by_id": "/api/v1/Boms/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 55,
+      "rest_path": "operations",
+      "xml_root": "OPERATIONS",
+      "description_tr": "Operasyonlar",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/operations",
+      "path_by_id": "/api/v1/operations/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 56,
+      "rest_path": "productionRoutes",
+      "xml_root": "ROUTINGS",
+      "description_tr": "Rota Tanımı",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/productionRoutes",
+      "path_by_id": "/api/v1/productionRoutes/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 63,
+      "rest_path": "specialCodes",
+      "xml_root": "SPE_CODES",
+      "description_tr": "Özel Kodlar",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/specialCodes",
+      "path_by_id": "/api/v1/specialCodes/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 73,
+      "rest_path": "countries",
+      "xml_root": "COUNTRIES",
+      "description_tr": "Ülke",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/countries",
+      "path_by_id": "/api/v1/countries/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 74,
+      "rest_path": "cities",
+      "xml_root": "CITIES",
+      "description_tr": "Şehir",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/cities",
+      "path_by_id": "/api/v1/cities/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 85,
+      "rest_path": "soldServices",
+      "xml_root": "SALES_SERVICES",
+      "description_tr": "Verilen Hizmet Kartı",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/soldServices",
+      "path_by_id": "/api/v1/soldServices/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 90,
+      "rest_path": "projects",
+      "xml_root": "Projects",
+      "description_tr": "Proje Kartı",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/projects",
+      "path_by_id": "/api/v1/projects/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 93,
+      "rest_path": "locationCodes",
+      "xml_root": "LOC_CODES",
+      "description_tr": "Stok Yeri Kodları",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/locationCodes",
+      "path_by_id": "/api/v1/locationCodes/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 98,
+      "rest_path": "demandSlips",
+      "xml_root": "DEMAND_FICHES",
+      "description_tr": "Talep",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/demandSlips",
+      "path_by_id": "/api/v1/demandSlips/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 110,
+      "rest_path": "itemBrands",
+      "xml_root": "MARKS",
+      "description_tr": "Marka Tanımları",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/itemBrands",
+      "path_by_id": "/api/v1/itemBrands/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 129,
+      "rest_path": "characteristicSets",
+      "xml_root": "ITEMCHARSETS",
+      "description_tr": "Malzeme Özellik Seti",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/characteristicSets",
+      "path_by_id": "/api/v1/characteristicSets/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    },
+    {
+      "id": 130,
+      "rest_path": "variants",
+      "xml_root": "VARIANTS",
+      "description_tr": "Malzeme Varyantları",
+      "typical_methods": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
+      "path_pattern": "/api/v1/variants",
+      "path_by_id": "/api/v1/variants/{id}",
+      "query_params_known": [
+        "limit",
+        "offset",
+        "fields",
+        "sort",
+        "q",
+        "expand",
+        "ExpandLevel",
+        "withCount",
+        "count"
+      ],
+      "request_dto_fields": "unknown — runtime ExpandLevel=full / OpenAPI yok",
+      "response_shape_hint": {
+        "list": "often { items: [], count?: number }",
+        "one": "resource object fields unknown without live call"
+      },
+      "evidence": "community_resource_map",
+      "evidence_url": "https://www.ykyazilim.com.tr/blog/logo-rest-resource"
+    }
+  ],
+  "resources_stats": {
+    "embedded": 62,
+    "community_map_claimed_total": 143,
+    "dto_fields": "not invented — unknown without live OpenAPI"
+  },
+  "netopenx_managers_hint": {
+    "file": "db/seed/logo_schema/schema_map_netopenx.json",
+    "managers": [
+      "ARPsManager",
+      "ItemsManager",
+      "ItemSlipsManager",
+      "GLAccountsManager",
+      "SafeDepositsManager",
+      "QueryManager",
+      "CompaniesManager"
+    ],
+    "note": "Object/NetOpenX manager isimleri; REST path ile birebir değil"
+  },
+  "unknowns": [
+    {
+      "item": "Official OpenAPI/Swagger URL for customer REST install",
+      "status": "unknown",
+      "hint": "Check live host :32001/swagger or vendor docs"
+    },
+    {
+      "item": "Per-resource DTO field lists",
+      "status": "stub",
+      "hint": "GET with ExpandLevel=full on authorized tenant"
+    },
+    {
+      "item": "Exact /S/ legacy path family",
+      "status": "unknown",
+      "hint": "Not evidenced in Exfin repo; do not invent"
+    }
+  ],
+  "endpoints_meta": {
+    "exfin_schema": "GET /api/v1/logo/rest/schema",
+    "auth_gateway": "GET /logo/rest-schema"
+  }
+}

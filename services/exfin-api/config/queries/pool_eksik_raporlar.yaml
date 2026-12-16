@@ -4,7 +4,7 @@
 queries:
   - id: logo-122
     code: L_MUAVIN_DETAY
-    name: Muavin detay (hesap hareketleri)
+    name: Muavin Detay (Hesap Hareketleri)
     category: Muhasebe
     subcategory: Mizan
     table_name: LG_EMFLINE
@@ -33,7 +33,7 @@ queries:
 
   - id: logo-123
     code: L_MASRAF_MERKEZI_KAR
-    name: Masraf merkezi / proje özet
+    name: Masraf Merkezi / Proje Özet
     category: Muhasebe
     subcategory: Masraf Merkezi
     table_name: LG_STLINE
@@ -69,7 +69,7 @@ queries:
 
   - id: logo-124
     code: L_DONEM_KAPANIS_KONTROL
-    name: Dönem kapanış kontrol
+    name: Dönem Kapanış Kontrol
     category: Muhasebe
     subcategory: Dönem Sonu
     table_name: LG_EMFLINE
@@ -176,7 +176,7 @@ queries:
 
   - id: logo-125
     code: L_URETIM_FIRE_WIP
-    name: Üretim fire / WIP
+    name: Üretim Fire / WIP
     category: Üretim
     subcategory: Emir Raporları
     table_name: LG_WORKORD
@@ -213,7 +213,7 @@ queries:
 
   - id: logo-126
     code: L_SABIT_KIYMET
-    name: Sabit kıymet / 25x hesap özeti
+    name: Sabit Kıymet / 25x Hesap Özeti
     category: Muhasebe
     subcategory: Sabit Kıymet
     table_name: LG_EMUHACC
@@ -246,7 +246,7 @@ queries:
   # ----- BLOK B (logo-114…117) -----
   - id: logo-114
     code: L_VADE_PLANI
-    name: Vade planı (alacak dilimleri)
+    name: Vade Planı (Alacak Dilimleri)
     category: Finans
     subcategory: Eksik Rapor
     table_name: LG_PAYTRANS
@@ -288,7 +288,7 @@ queries:
 
   - id: logo-115
     code: L_BANKA_MUTABAKAT
-    name: Banka mutabakat özeti
+    name: Banka Mutabakat Özeti
     category: Kasa/Banka
     subcategory: Eksik Rapor
     table_name: LG_BNFLINE
@@ -322,7 +322,7 @@ queries:
 
   - id: logo-116
     code: L_IADE_ANALIZ
-    name: Satış iade analizi
+    name: Satış İade Analizi
     category: Satış
     subcategory: Eksik Rapor
     table_name: LG_STLINE
@@ -362,7 +362,7 @@ queries:
 
   - id: logo-117
     code: L_ODEME_LISTESI
-    name: Ödeme listesi
+    name: Ödeme Listesi
     category: Finans
     subcategory: Eksik Rapor
     table_name: LG_CLFLINE
@@ -404,7 +404,7 @@ queries:
   # ---------- BLOK C: logo-118…121 ----------
   - id: logo-118
     code: L_SERI_LOT_STOK
-    name: Seri / lot stok takibi
+    name: Seri / Lot Stok Takibi
     category: Stok Yönetimi
     subcategory: Eksik raporlar
     table_name: LG_STLINE
@@ -454,7 +454,7 @@ queries:
 
   - id: logo-119
     code: L_KONSINYE_STOK
-    name: Konsinye / emanet stok
+    name: Konsinye / Emanet Stok
     category: Stok Yönetimi
     subcategory: Eksik raporlar
     table_name: LG_STLINE
@@ -502,7 +502,7 @@ queries:
 
   - id: logo-120
     code: L_ISKONTO_SAPMA
-    name: Satış iskonto sapması
+    name: Satış İskonto Sapması
     category: Satış
     subcategory: Eksik raporlar
     table_name: LG_STLINE
@@ -562,7 +562,7 @@ queries:
 
   - id: logo-121
     code: L_SAYIM_TRANSFER_FARK
-    name: Sayım ve ambar transfer farkı
+    name: Sayım Ve Ambar Transfer Farkı
     category: Stok Yönetimi
     subcategory: Eksik raporlar
     table_name: LG_STLINE

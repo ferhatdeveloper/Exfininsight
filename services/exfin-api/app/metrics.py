@@ -13,6 +13,8 @@ def render_prometheus(
     limiter: Optional[ConcurrentLimiter] = None,
     cache: Optional[TtlCache] = None,
     logo_object_enabled: bool = False,
+    logo_object_write_enabled: bool = False,
+    logo_object_read_via_object: bool = False,
     mssql_configured: bool = False,
     extra: Optional[dict[str, Any]] = None,
 ) -> str:
@@ -20,8 +22,10 @@ def render_prometheus(
         "# HELP exfin_api_up Service up",
         "# TYPE exfin_api_up gauge",
         "exfin_api_up 1",
-        f'exfin_logo_object_enabled {1 if logo_object_enabled else 0}',
-        f'exfin_mssql_configured {1 if mssql_configured else 0}',
+        f"exfin_logo_object_enabled {1 if logo_object_enabled else 0}",
+        f"exfin_logo_object_write_enabled {1 if logo_object_write_enabled else 0}",
+        f"exfin_logo_object_read_via_object {1 if logo_object_read_via_object else 0}",
+        f"exfin_mssql_configured {1 if mssql_configured else 0}",
     ]
     if limiter:
         s = limiter.stats()

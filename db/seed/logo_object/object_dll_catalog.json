@@ -1,0 +1,441 @@
+{
+  "title": "Logo Object DLL / COM adapter catalog",
+  "purpose": "Write / hybrid Object context for AI and admin — NOT primary for NL→SQL report generation",
+  "source_of_truth": [
+    "services/exfin-api/app/clients/logo_object_adapter.py",
+    "services/exfin-api/app/models/schemas.py (CreateDocumentRequest, WriteFromQueryRequest)",
+    "services/exfin-api/fixtures/logo_object/"
+  ],
+  "policy": {
+    "default_enabled": false,
+    "primary_read": "mssql",
+    "mssql_dml": false,
+    "pool_uses_object": false,
+    "read_via_object": "opt-in LOGO_OBJECT_READ_VIA_OBJECT",
+    "write": "LOGO_OBJECT_WRITE_ENABLED + allowlist",
+    "nl_to_sql": "Do not inject this catalog into report SQL prompts by default"
+  },
+  "runtime_modes": [
+    "auto",
+    "com",
+    "exe",
+    "http",
+    "stub"
+  ],
+  "com_progid_default": "Logo.Object",
+  "read_operations": [
+    "get_object",
+    "get_table",
+    "object",
+    "open",
+    "open_firm",
+    "table"
+  ],
+  "write_operations": [
+    "create_document",
+    "custom",
+    "document",
+    "execute_script",
+    "run_script",
+    "script"
+  ],
+  "document_types_allowlist": [
+    "ARP_VOUCHERS",
+    "BANKVOUCHERS",
+    "DAT_LOCAL",
+    "DEMAND_SLIPS",
+    "DISPATCHES",
+    "ORDER_SLIPS",
+    "PURCHASE_INVOICES",
+    "SAFEDEPOSITS",
+    "SALES_INVOICES",
+    "STORAGE_TRANSFER"
+  ],
+  "create_document_payload": {
+    "fields": [
+      {
+        "name": "document_type",
+        "required": true,
+        "description": "Allowlist Object belge tipi"
+      },
+      {
+        "name": "firm_no",
+        "required": false
+      },
+      {
+        "name": "period",
+        "required": false
+      },
+      {
+        "name": "xml",
+        "required": false,
+        "description": "Object XML gövdesi (LoadFromXML/LoadXML/ImportXML/SetXML)"
+      },
+      {
+        "name": "data",
+        "required": false,
+        "description": "Alan haritası → COM setattr"
+      },
+      {
+        "name": "post",
+        "required": false,
+        "default": false,
+        "description": "Post/Apply/Save/Update dene"
+      }
+    ],
+    "com_hooks": {
+      "create": [
+        "NewDocument",
+        "CreateDocument"
+      ],
+      "load_xml": [
+        "LoadFromXML",
+        "LoadXML",
+        "ImportXML",
+        "SetXML"
+      ],
+      "post": [
+        "Post",
+        "Apply",
+        "Save",
+        "Update"
+      ]
+    }
+  },
+  "write_from_query": {
+    "endpoint": "POST /api/v1/logo/object/write-from-query",
+    "read_path": "mssql (query_id pool or SELECT sql) — Object get_table NOT used",
+    "fields": [
+      {
+        "name": "query_id",
+        "required": false
+      },
+      {
+        "name": "sql",
+        "required": false,
+        "description": "SELECT/WITH only"
+      },
+      {
+        "name": "document_type",
+        "required": true
+      },
+      {
+        "name": "write_mode",
+        "required": false,
+        "enum": [
+          "create_document",
+          "script"
+        ],
+        "default": "create_document"
+      },
+      {
+        "name": "payload_map",
+        "required": false,
+        "description": "Object field → MSSQL column"
+      },
+      {
+        "name": "per_row",
+        "required": false,
+        "default": true
+      },
+      {
+        "name": "rows_field",
+        "required": false,
+        "default": "lines"
+      },
+      {
+        "name": "script_template",
+        "required": false,
+        "placeholders": [
+          "{rows_json}",
+          "{firm_no}",
+          "{period}",
+          "{document_type}"
+        ]
+      },
+      {
+        "name": "post",
+        "required": false,
+        "default": false
+      },
+      {
+        "name": "max_rows",
+        "required": false,
+        "default": 100,
+        "max": 5000
+      },
+      {
+        "name": "use_queue",
+        "required": false,
+        "default": false
+      }
+    ],
+    "map_hints": [
+      {
+        "mssql_table": "LG_CLCARD",
+        "object_fields": [
+          "ARP_CODE",
+          "CODE"
+        ],
+        "note": "cari kod → ARP_CODE (SALES_INVOICES örneği)"
+      },
+      {
+        "mssql_table": "LG_ITEMS",
+        "object_fields": [
+          "MASTER_CODE",
+          "ITEM_CODE"
+        ],
+        "note": "stok kod → MASTER_CODE / ITEM_CODE"
+      },
+      {
+        "mssql_table": "LG_STLINE",
+        "object_fields": [
+          "QUANTITY",
+          "PRICE",
+          "UNIT_CODE"
+        ],
+        "note": "satır miktar/fiyat"
+      },
+      {
+        "mssql_table": "LG_INVOICE",
+        "object_fields": [
+          "NUMBER",
+          "DATE",
+          "TYPE"
+        ],
+        "note": "fatura başlık"
+      }
+    ]
+  },
+  "script_api": {
+    "generate_stub_pattern": "NewQuery+Statement+OpenDirect",
+    "admin_only": true,
+    "pool_execute_uses_script": false,
+    "stub_example_comment": "UnityApp.NewQuery(); Qry.Statement; Qry.OpenDirect(); First/Next/Close",
+    "execute_operations": [
+      "execute_script",
+      "run_script",
+      "script"
+    ],
+    "com_methods": [
+      "ExecuteScript",
+      "RunScript"
+    ]
+  },
+  "get_table": {
+    "opt_in": true,
+    "flag": "LOGO_OBJECT_READ_VIA_OBJECT",
+    "default": false,
+    "operations": [
+      "get_table",
+      "table"
+    ],
+    "com_methods": [
+      "GetTable",
+      "Table"
+    ],
+    "payload": {
+      "name": "table name string"
+    },
+    "recommendation": "Rapor okuma için kullanma; MSSQL /queries/*/run tercih et"
+  },
+  "open_firm": {
+    "opt_in": true,
+    "operations": [
+      "open_firm",
+      "open"
+    ],
+    "login_hooks": [
+      "Login",
+      "Connect",
+      "Open"
+    ]
+  },
+  "custom": {
+    "requires": [
+      "LOGO_OBJECT_WRITE_ENABLED",
+      "LOGO_OBJECT_CUSTOM_METHODS allowlist"
+    ],
+    "payload": {
+      "method": "string",
+      "args": "list",
+      "kwargs": "dict"
+    }
+  },
+  "endpoints": {
+    "status": "GET /api/v1/logo/object/status",
+    "schema": "GET /api/v1/logo/object/schema",
+    "documents": "POST /api/v1/logo/object/documents",
+    "write_from_query": "POST /api/v1/logo/object/write-from-query",
+    "execute": "POST /api/v1/logo/object/execute",
+    "script": "POST /api/v1/logo/object/script",
+    "open_firm": "POST /api/v1/logo/object/open-firm",
+    "get_table": "POST /api/v1/logo/object/get-table",
+    "generate_query": "POST /api/v1/logo/object/generate-query"
+  },
+  "fixtures": {
+    "SALES_INVOICES": {
+      "document_type": "SALES_INVOICES",
+      "fixture_dir": "services/exfin-api/fixtures/logo_object/SALES_INVOICES",
+      "sample_xml": "services/exfin-api/fixtures/logo_object/SALES_INVOICES/sample_sales_invoice.xml",
+      "root_tag": "SALES_INVOICES",
+      "sample_fields": [
+        "SALES_INVOICES",
+        "INVOICE",
+        "INTERNAL_REFERENCE",
+        "TYPE",
+        "NUMBER",
+        "DATE",
+        "TIME",
+        "ARP_CODE",
+        "CREATED_BY",
+        "DATE_CREATED",
+        "HOUR_CREATED",
+        "MIN_CREATED",
+        "SEC_CREATED",
+        "CURRSEL_TOTALS",
+        "DATA_REFERENCE",
+        "DISPATCHES",
+        "DISPATCH",
+        "INVOICED",
+        "ORIG_NUMBER",
+        "TRANSACTIONS",
+        "ORGLOGOID",
+        "DEFNFLDSLIST",
+        "DEDUCTIONPART1",
+        "DEDUCTIONPART2",
+        "AFFECT_RISK",
+        "DISP_STATUS",
+        "SHIP_DATE",
+        "SHIP_TIME",
+        "DOC_DATE",
+        "DOC_TIME",
+        "LABEL_LIST",
+        "TRANSACTION",
+        "MASTER_CODE",
+        "ORDER_REFERENCE",
+        "QUANTITY",
+        "PRICE",
+        "UNIT_CODE",
+        "UNIT_CONV1",
+        "UNIT_CONV2",
+        "BILLED",
+        "FA_INFO",
+        "SL_DETAILS",
+        "DETAILS",
+        "QCLIST",
+        "DIST_ORD_REFERENCE",
+        "CAMPAIGN_INFOS",
+        "MULTI_ADD_TAX",
+        "ADDTAXLINELIST",
+        "EDT_CURR",
+        "GENIUSFLDSLIST",
+        "FAREGDEFNFLDLIST",
+        "PREACCLINES",
+        "FOREIGN_TRADE_TYPE",
+        "DISTRIBUTION_TYPE_WHS",
+        "DISTRIBUTION_TYPE_FNO",
+        "PAYMENT_LIST",
+        "INTEL_LIST",
+        "EDURATION_TYPE",
+        "EXIMVAT",
+        "EARCHIVEDETR_INTPAYMENTTYPE",
+        "OKCINFO_LIST",
+        "XRELATED_ARP"
+      ]
+    },
+    "DAT_LOCAL": {
+      "document_type": "DAT_LOCAL",
+      "fixture_dir": "services/exfin-api/fixtures/logo_object/DAT_LOCAL",
+      "sample_xml": "services/exfin-api/fixtures/logo_object/DAT_LOCAL/sample_dat_local.xml",
+      "root_tag": "DAT_LOCAL",
+      "sample_fields": [
+        "DAT_LOCAL",
+        "SLIP",
+        "INTERNAL_REFERENCE",
+        "GROUP",
+        "TYPE",
+        "NUMBER",
+        "DATE",
+        "TIME",
+        "DEST_WH",
+        "DEST_COST_GRP",
+        "SOURCE_FACTORY_NR",
+        "SOURCE_DIVISION_NR",
+        "CREATED_BY",
+        "DATE_CREATED",
+        "HOUR_CREATED",
+        "MIN_CREATED",
+        "SEC_CREATED",
+        "TRACK_NR",
+        "TRANSACTIONS",
+        "TRANSACTION",
+        "ITEM_CODE",
+        "LINE_TYPE",
+        "DESTINDEX",
+        "DESTCOSTGRP",
+        "FACTORYNR",
+        "QUANTITY",
+        "UNIT_CODE",
+        "UNIT_CONV1",
+        "UNIT_CONV2",
+        "FA_INFO",
+        "SL_DETAILS",
+        "DETAILS",
+        "DEFNFLDSLIST",
+        "DEMANDPEGGINGS",
+        "LABEL_LIST"
+      ]
+    },
+    "STORAGE_TRANSFER": {
+      "document_type": "STORAGE_TRANSFER",
+      "fixture_dir": "services/exfin-api/fixtures/logo_object/STORAGE_TRANSFER",
+      "sample_xml": "services/exfin-api/fixtures/logo_object/STORAGE_TRANSFER/sample_storage_transfer.xml",
+      "root_tag": "STORAGE_TRANSFER",
+      "sample_fields": [
+        "STORAGE_TRANSFER",
+        "SLIP",
+        "INTERNAL_REFERENCE",
+        "GROUP",
+        "TYPE",
+        "NUMBER",
+        "DATE",
+        "TIME",
+        "SOURCE_FACTORY_NR",
+        "SOURCE_DIVISION_NR",
+        "CREATED_BY",
+        "DATE_CREATED",
+        "HOUR_CREATED",
+        "MIN_CREATED",
+        "SEC_CREATED",
+        "TRACK_NR",
+        "TRANSACTIONS",
+        "TRANSACTION",
+        "ITEM_CODE",
+        "LINE_TYPE",
+        "FACTORYNR",
+        "LINE_NUMBER",
+        "QUANTITY",
+        "PRICE",
+        "TOTAL",
+        "NET_TOTAL",
+        "UNIT_CODE",
+        "UNIT_CONV1",
+        "UNIT_CONV2",
+        "FA_INFO",
+        "SL_DETAILS",
+        "DETAILS",
+        "EU_VAT_STATUS",
+        "DEFNFLDSLIST",
+        "DEMANDPEGGINGS",
+        "LABEL_LIST",
+        "DOC_DATE"
+      ]
+    }
+  },
+  "notes": [
+    "Bu catalog Object yazma şemasıdır; logo_tables MSSQL rapor belleğinden ayrıdır.",
+    "Allowlist dışı document_type adapter tarafından reddedilir.",
+    "Fixture alanları örnek XML'den çıkarılmıştır; canlı Runtime sürümüne göre değişebilir."
+  ]
+}

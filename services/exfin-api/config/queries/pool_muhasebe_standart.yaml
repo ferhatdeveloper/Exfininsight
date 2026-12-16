@@ -4,7 +4,7 @@
 queries:
   - id: logo-079
     code: L_MUH_MIZAN
-    name: Mizan (hesap bakiyeleri)
+    name: Mizan (Hesap Bakiyeleri)
     category: Muhasebe
     subcategory: Mizan
     table_name: LG_EMFLINE
@@ -29,7 +29,7 @@ queries:
 
   - id: logo-080
     code: L_MUH_BILANCO
-    name: Bilanço özeti (hesap sınıfı)
+    name: Bilanço Özeti (Hesap Sınıfı)
     category: Muhasebe
     subcategory: Finansal Tablolar
     table_name: LG_EMFLINE
@@ -60,7 +60,7 @@ queries:
 
   - id: logo-081
     code: L_MUH_GELIR_TABLOSU
-    name: Gelir tablosu özeti
+    name: Gelir Tablosu Özeti
     category: Muhasebe
     subcategory: Finansal Tablolar
     table_name: LG_EMFLINE
@@ -91,7 +91,7 @@ queries:
 
   - id: logo-082
     code: L_MUH_HESAP_BAKIYE
-    name: Muhasebe hesap bakiyeleri
+    name: Muhasebe Hesap Bakiyeleri
     category: Muhasebe
     subcategory: Standart
     table_name: LG_EMUHACC
@@ -118,7 +118,7 @@ queries:
 
   - id: logo-083
     code: L_YON_DONEM_KARSILASTIR
-    name: Dönem karşılaştırma (aylık satış)
+    name: Dönem Karşılaştırma (Aylık Satış)
     category: Yönetici
     subcategory: Trend
     table_name: LG_STLINE
@@ -151,7 +151,7 @@ queries:
 
   - id: logo-084
     code: L_KASA_BAKIYE
-    name: Kasa bakiyeleri
+    name: Kasa Bakiyeleri
     category: Kasa/Banka
     subcategory: Kasa Raporları
     table_name: LG_KSLINES
@@ -172,7 +172,7 @@ queries:
 
   - id: logo-085
     code: L_CEK_VADE
-    name: Çek/senet vade yaşlandırma
+    name: Çek/Senet Vade Yaşlandırma
     category: Kasa/Banka
     subcategory: Çek/Senet
     table_name: LG_CSCARD
@@ -205,7 +205,7 @@ queries:
 
   - id: logo-086
     code: L_BANKA_BAKIYE_SIGN
-    name: Banka bakiyeleri (SIGN/AMOUNT)
+    name: Banka Bakiyeleri (SIGN/AMOUNT)
     category: Kasa/Banka
     subcategory: Banka Raporları
     table_name: LG_BNFLINE

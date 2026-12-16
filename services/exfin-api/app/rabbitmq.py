@@ -172,6 +172,52 @@ class RabbitMQClient:
                 logger.warning("RabbitMQ publish failed: %s", e)
                 return False
 
+    def enqueue_object_write(
+        self,
+        *,
+        body: dict[str, Any],
+        tenant_code: str = "",
+        firm_no: str = "",
+        period: str = "",
+        queue: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """Object yazma işi (MSSQL okuma sonrası). Opsiyonel; RABBITMQ_URL yoksa queued=false."""
+        job_id = str(uuid.uuid4())
+        q = (queue or "").strip() or (
+            getattr(self.settings, "logo_object_write_queue", "") or ""
+        ).strip() or "exfin.object.writes"
+        payload: dict[str, Any] = {
+            "job_id": job_id,
+            "type": "object_write",
+            "tenant_code": (tenant_code or "").strip(),
+            "firm_no": (firm_no or "").strip(),
+            "period": (period or "").strip(),
+            "body": body,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        if not self._url:
+            return {
+                "job_id": job_id,
+                "queued": False,
+                "rabbitmq": "disabled",
+                "queue": q,
+                "message": "RABBITMQ_URL boş — Object yazma kuyruğa alınmadı",
+                "payload": payload,
+            }
+        ok = self.publish_json(payload, queue=q)
+        return {
+            "job_id": job_id,
+            "queued": ok,
+            "rabbitmq": "enabled" if ok else "unreachable",
+            "queue": q,
+            "message": (
+                "Object yazma kuyruğa alındı"
+                if ok
+                else "RabbitMQ’ya yazılamadı — senkron yazmayı deneyin"
+            ),
+            "payload": payload,
+        }
+
     def enqueue_report_job(
         self,
         *,

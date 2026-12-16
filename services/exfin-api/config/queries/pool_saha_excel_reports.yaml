@@ -4,7 +4,7 @@
 queries:
   - id: logo-089
     code: L_SAH_BOLGESEL_SATIS
-    name: Bölgesel satış (ürün × bölge)
+    name: Bölgesel Satış (Ürün × Bölge)
     category: Satış
     subcategory: Yeni
     table_name: LG_STLINE
@@ -68,7 +68,7 @@ queries:
 
   - id: logo-090
     code: L_SAH_PLASIYER_PERFORMANS
-    name: Plasiyer performans (nokta / ürün / kâr)
+    name: Plasiyer Performans (Nokta / Ürün / Kâr)
     category: Plasiyer
     subcategory: Yeni
     table_name: LG_STLINE
@@ -124,7 +124,7 @@ queries:
 
   - id: logo-091
     code: L_SAH_PLASIYER_URUN_SATIS
-    name: Plasiyer ürün satış
+    name: Plasiyer Ürün Satış
     category: Plasiyer
     subcategory: Yeni
     table_name: LG_STLINE
@@ -185,7 +185,7 @@ queries:
 
   - id: logo-092
     code: L_SAH_BANKA_DURUM
-    name: Banka durum (şube / döviz)
+    name: Banka Durum (Şube / Döviz)
     category: Finans
     subcategory: Yeni
     table_name: LG_BANKACC
@@ -219,7 +219,7 @@ queries:
 
   - id: logo-093
     code: L_SAH_BANKA_HAREKET
-    name: Banka hareket dökümü
+    name: Banka Hareket Dökümü
     category: Finans
     subcategory: Yeni
     table_name: LG_BNFLINE
@@ -260,7 +260,7 @@ queries:
 
   - id: logo-094
     code: L_SAH_BORC_ALACAK
-    name: Borç alacak (bölgeli)
+    name: Borç Alacak (Bölgeli)
     category: Finans
     subcategory: Yeni
     table_name: LG_CLFLINE
@@ -309,7 +309,7 @@ queries:
 
   - id: logo-095
     code: L_SAH_KASA_EKSTRE
-    name: Kasa ekstresi (satıcılı)
+    name: Kasa Ekstresi (Satıcılı)
     category: Finans
     subcategory: Yeni
     table_name: LG_KSLINES
@@ -342,7 +342,7 @@ queries:
 
   - id: logo-096
     code: L_SAH_SATIS_KARLILIK
-    name: Satış detay kârlılık
+    name: Satış Detay Kârlılık
     category: Satış
     subcategory: Yeni
     table_name: LG_STLINE
@@ -455,7 +455,7 @@ queries:
 
   - id: logo-097
     code: L_SAH_STOK_AYLIK
-    name: Stok değer ve aylık satış
+    name: Stok Değer Ve Aylık Satış
     category: Stok Yönetimi
     subcategory: Yeni
     table_name: LV_STINVTOT
@@ -522,7 +522,7 @@ queries:
 
   - id: logo-098
     code: L_SAH_MUSTERI_AYLIK
-    name: Müşteri bazında aylık satışlar
+    name: Müşteri Bazında Aylık Satışlar
     category: Satış
     subcategory: Yeni
     table_name: LG_STLINE
@@ -578,7 +578,7 @@ queries:
 
   - id: logo-099
     code: L_SAH_PLASIYER_HEDEF
-    name: Plasiyer hedef analizi
+    name: Plasiyer Hedef Analizi
     category: Plasiyer
     subcategory: Yeni
     table_name: LG_STLINE
@@ -640,7 +640,7 @@ queries:
 
   - id: logo-100
     code: L_SAH_KASA_ANALIZ
-    name: Kasa Analizi (genel durum)
+    name: Kasa Analizi (Genel Durum)
     category: Finans
     subcategory: Yeni
     table_name: LG_KSLINES
@@ -684,7 +684,7 @@ queries:
 
   - id: logo-101
     code: L_SAH_KASA_IKI_TARIH
-    name: Kasa iki tarih arası genel durum
+    name: Kasa İki Tarih Arası Genel Durum
     category: Finans
     subcategory: Yeni
     table_name: LG_KSLINES

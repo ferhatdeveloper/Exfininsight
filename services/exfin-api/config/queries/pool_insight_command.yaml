@@ -3,7 +3,7 @@
 queries:
   - id: logo-130
     code: L_CMD_PULSE
-    name: Komuta merkezi nabız
+    name: Komuta Merkezi Nabız
     category: Yönetici
     subcategory: Command
     table_name: LG_STLINE
@@ -60,7 +60,7 @@ queries:
 
   - id: logo-131
     code: L_CMD_DAILY_PULSE
-    name: Günlük satış nabzı
+    name: Günlük Satış Nabzı
     category: Yönetici
     subcategory: Command
     table_name: LG_STLINE
@@ -148,7 +148,7 @@ queries:
 
   - id: logo-133
     code: L_CMD_RISK_RADAR
-    name: Alacak risk radarı
+    name: Alacak Risk Radarı
     category: Yönetici
     subcategory: Command
     table_name: LG_CLFLINE
@@ -195,7 +195,7 @@ queries:
 
   - id: logo-134
     code: L_CMD_MARGIN_MATRIX
-    name: Ürün kâr matrisi
+    name: Ürün Kâr Matrisi
     category: Yönetici
     subcategory: Command
     table_name: LG_STLINE
@@ -261,7 +261,7 @@ queries:
 
   - id: logo-135
     code: L_CMD_SALES_LEAGUE
-    name: Satış ligi tablosu
+    name: Satış Ligi Tablosu
     category: Yönetici
     subcategory: Command
     table_name: LG_STLINE
@@ -306,7 +306,7 @@ queries:
 
   - id: logo-136
     code: L_CMD_DEAD_STOCK
-    name: Ölü stok sermaye tuzağı
+    name: Ölü Stok Sermaye Tuzağı
     category: Yönetici
     subcategory: Command
     table_name: LV_STINVTOT
@@ -347,7 +347,7 @@ queries:
 
   - id: logo-137
     code: L_CMD_CASH_VELOCITY
-    name: Tahsilat hızı vs satış
+    name: Tahsilat Hızı Vs Satış
     category: Yönetici
     subcategory: Command
     table_name: LG_CLFLINE
@@ -397,7 +397,7 @@ queries:
 
   - id: logo-138
     code: L_CMD_WEEKDAY
-    name: Haftanın güç günleri
+    name: Haftanın Güç Günleri
     category: Yönetici
     subcategory: Command
     table_name: LG_STLINE
@@ -440,7 +440,7 @@ queries:
 
   - id: logo-139
     code: L_CMD_BRAND_WAR
-    name: Marka savaş alanı
+    name: Marka Savaş Alanı
     category: Yönetici
     subcategory: Command
     table_name: LG_STLINE
@@ -488,7 +488,7 @@ queries:
 
   - id: logo-140
     code: L_CMD_HALF_WAR
-    name: Dönem yarı savaş odası
+    name: Dönem Yarı Savaş Odası
     category: Yönetici
     subcategory: Command
     table_name: LG_STLINE
@@ -538,7 +538,7 @@ queries:
 
   - id: logo-141
     code: L_CMD_CITY_POWER
-    name: Şehir güç haritası
+    name: Şehir Güç Haritası
     category: Yönetici
     subcategory: Command
     table_name: LG_STLINE
@@ -581,7 +581,7 @@ queries:
 
   - id: logo-142
     code: L_CMD_INVOICE_BUCKETS
-    name: Fatura büyüklük dağılımı
+    name: Fatura Büyüklük Dağılımı
     category: Yönetici
     subcategory: Command
     table_name: LG_STFICHE
@@ -631,7 +631,7 @@ queries:
 
   - id: logo-143
     code: L_CMD_SILENT_CHURN
-    name: Sessiz müşteri kaybı
+    name: Sessiz Müşteri Kaybı
     category: Yönetici
     subcategory: Command
     table_name: LG_STLINE
@@ -677,7 +677,7 @@ queries:
 
   - id: logo-144
     code: L_CMD_MOM_GROWTH
-    name: Aylık ivme motoru
+    name: Aylık İvme Motoru
     category: Yönetici
     subcategory: Command
     table_name: LG_STLINE
@@ -726,7 +726,7 @@ queries:
 
   - id: logo-145
     code: L_CMD_HEALTH_SCORE
-    name: Firma sağlık skoru
+    name: Firma Sağlık Skoru
     category: Yönetici
     subcategory: Command
     table_name: LG_STLINE

@@ -11,9 +11,12 @@
 ## Önemli
 
 - **Varsayılan kapalı:** `LOGO_OBJECT_ENABLED=false`
+- **Okuma:** MSSQL (`READ_VIA_OBJECT=false`); Object get_table önerilmez
+- **Yazma kapalı:** `LOGO_OBJECT_WRITE_ENABLED=false` — `POST /documents` veya hibrit `POST /write-from-query`
 - Havuz raporları (`GET/POST /api/v1/queries/*/run`) **MSSQL-only**; bu fixture’lar `/run` yoluna bağlanmaz.
-- Object yolu yalnızca nadir admin: `/api/v1/logo/object/*` (flag açıkken).
+- Idle: `IDLE_POLICY=serialize` + `MAX_CONCURRENT=1` (Object tek yazma). MSSQL DML yok.
 - WMS, PrinterServices veya canlı müşteri verisi taşınmaz; örnekler şema referansıdır.
+- **Catalog:** fixture alanları `config/object/object_dll_catalog.json` içine script ile aktarılır; `GET /api/v1/logo/object/schema`.
 
 ## Kullanım
 

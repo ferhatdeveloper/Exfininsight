@@ -19,6 +19,13 @@ async def metrics():
         limiter=mssql.limiter,
         cache=mssql.cache,
         logo_object_enabled=settings.logo_object_enabled,
+        logo_object_write_enabled=bool(
+            settings.logo_object_enabled and settings.logo_object_write_enabled
+        ),
+        logo_object_read_via_object=bool(
+            settings.logo_object_enabled
+            and getattr(settings, "logo_object_read_via_object", False)
+        ),
         mssql_configured=mssql.configured,
     )
     return Response(content=body, media_type="text/plain; version=0.0.4; charset=utf-8")

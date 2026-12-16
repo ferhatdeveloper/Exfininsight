@@ -6,7 +6,7 @@
 queries:
   - id: logo-110
     code: L_CEK_PORTFOY_DETAY
-    name: Çek/senet portföy detay
+    name: Çek/Senet Portföy Detay
     category: Kasa/Banka
     subcategory: Çek/Senet
     table_name: LG_CSCARD
@@ -40,7 +40,7 @@ queries:
 
   - id: logo-111
     code: L_DOVIZLI_CARI_EKSTRE
-    name: Dövizli cari ekstre
+    name: Dövizli Cari Ekstre
     category: Cari Hesap
     subcategory: Hareket Raporları
     table_name: LG_CLFLINE
@@ -97,7 +97,7 @@ queries:
 
   - id: logo-112
     code: L_ACIK_SIPARIS_DURUM
-    name: Açık sipariş durum
+    name: Açık Sipariş Durum
     category: Sipariş
     subcategory: Sipariş Raporları
     table_name: LG_ORFLINE
@@ -141,7 +141,7 @@ queries:
 
   - id: logo-113
     code: L_SIPARIS_SEVK_FATURA
-    name: Sipariş sevk / fatura bağlantısı
+    name: Sipariş Sevk / Fatura Bağlantısı
     category: Sipariş
     subcategory: Sipariş Raporları
     table_name: LG_ORFLINE

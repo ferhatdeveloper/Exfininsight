@@ -4,7 +4,7 @@
 queries:
   - id: logo-063
     code: L_SAT_AYLIK_CARI
-    name: Cari bazlı aylık satış satırları
+    name: Cari Bazlı Aylık Satış Satırları
     category: Satış
     subcategory: Yeni
     table_name: LG_STLINE
@@ -55,7 +55,7 @@ queries:
 
   - id: logo-064
     code: L_SAT_AYLIK_KAR
-    name: Aylık satış ve kâr satırları
+    name: Aylık Satış Ve Kâr Satırları
     category: Satış
     subcategory: Yeni
     table_name: LG_STLINE
@@ -113,7 +113,7 @@ queries:
 
   - id: logo-065
     code: L_ALINAN_HIZMET_DETAY
-    name: Alınan hizmet fatura detayı
+    name: Alınan Hizmet Fatura Detayı
     category: Satın Alma
     subcategory: Yeni
     table_name: LG_STLINE
@@ -169,7 +169,7 @@ queries:
 
   - id: logo-066
     code: L_AMBAR_STOK_DEGER
-    name: Ambar stok miktar ve değer
+    name: Ambar Stok Miktar Ve Değer
     category: Stok Yönetimi
     subcategory: Yeni
     table_name: LV_STINVTOT
@@ -210,7 +210,7 @@ queries:
 
   - id: logo-067
     code: L_SAT_CARI_HAREKET
-    name: Cari bazlı satış hareketleri
+    name: Cari Bazlı Satış Hareketleri
     category: Satış
     subcategory: Yeni
     table_name: LG_STLINE
@@ -274,7 +274,7 @@ queries:
 
   - id: logo-068
     code: L_AMBAR_TRANSFER
-    name: Ambarlar arası transfer hareketleri
+    name: Ambarlar Arası Transfer Hareketleri
     category: Stok Yönetimi
     subcategory: Yeni
     table_name: LG_STLINE
@@ -309,7 +309,7 @@ queries:
 
   - id: logo-069
     code: L_SATIS_ELEMANI_TAHSILAT
-    name: Satış elemanı tahsilat durumu
+    name: Satış Elemanı Tahsilat Durumu
     category: Satış
     subcategory: Yeni
     table_name: LG_CLFLINE
@@ -360,7 +360,7 @@ queries:
 
   - id: logo-070
     code: L_CARI_SON_DURUM
-    name: Cari son durum özeti
+    name: Cari Son Durum Özeti
     category: Cari Hesap
     subcategory: Yeni
     table_name: LG_CLFLINE
@@ -427,7 +427,7 @@ queries:
 
   - id: logo-071
     code: L_CARI_MUHASEBE_BAKIYE
-    name: Cari ve muhasebe bakiye karşılaştırması
+    name: Cari Ve Muhasebe Bakiye Karşılaştırması
     category: Muhasebe
     subcategory: Yeni
     table_name: LG_CLCARD
@@ -484,7 +484,7 @@ queries:
   # ==================== YÖNETİCİLERE ÖZEL (logo-072…078) ====================
   - id: logo-072
     code: L_YON_KPI_OZET
-    name: Yönetici dönem KPI özeti
+    name: Yönetici Dönem KPI Özeti
     category: Yönetici
     subcategory: Özet
     table_name: LG_STLINE
@@ -529,7 +529,7 @@ queries:
 
   - id: logo-073
     code: L_YON_AYLIK_SATIS
-    name: Yönetici aylık satış ve kâr
+    name: Yönetici Aylık Satış Ve Kâr
     category: Yönetici
     subcategory: Trend
     table_name: LG_STLINE
@@ -571,7 +571,7 @@ queries:
 
   - id: logo-074
     code: L_YON_TOP_CARI
-    name: Yönetici top cari satış
+    name: Yönetici Top Cari Satış
     category: Yönetici
     subcategory: Satış
     table_name: LG_STLINE
@@ -614,7 +614,7 @@ queries:
 
   - id: logo-075
     code: L_YON_TOP_STOK_GRUP
-    name: Yönetici stok grup satış
+    name: Yönetici Stok Grup Satış
     category: Yönetici
     subcategory: Satış
     table_name: LG_STLINE
@@ -661,7 +661,7 @@ queries:
 
   - id: logo-076
     code: L_YON_SATIS_ELEMANI
-    name: Yönetici satış elemanı performans
+    name: Yönetici Satış Elemanı Performans
     category: Yönetici
     subcategory: Satış
     table_name: LG_STLINE
@@ -694,7 +694,7 @@ queries:
 
   - id: logo-077
     code: L_YON_ALACAK_OZET
-    name: Yönetici açık alacak özeti
+    name: Yönetici Açık Alacak Özeti
     category: Yönetici
     subcategory: Finans
     table_name: LG_CLFLINE
@@ -720,7 +720,7 @@ queries:
 
   - id: logo-078
     code: L_YON_STOK_DEGER
-    name: Yönetici ambar stok değeri
+    name: Yönetici Ambar Stok Değeri
     category: Yönetici
     subcategory: Stok
     table_name: LV_STINVTOT
@@ -743,7 +743,7 @@ queries:
 
   - id: logo-088
     code: L_MIND_INVENTORY
-    name: INVENTORY REPORT (Mind)
+    name: Inventory Report (Mind)
     category: Malzeme Yönetimi
     subcategory: Mind Insight
     table_name: LV_STINVTOT
