@@ -567,7 +567,7 @@ public sealed class MainForm : Form
 
         var hint = UiTheme.CreateSectionHint(
             "Firma adi bir kez → RetailEX merkez tenant_registry (Server Code).\n" +
-            "Public API: https://{kod}.lanly.app (Cloudflare).\n" +
+            "Public API: https://{kod}.lanly.app — Public IP yoksa sekme «4. API & servis» → Cloudflare Tunnel kutusu.\n" +
             "Lisans bitis / max kullanici yalnizca merkezden (Setup'ta degistirilemez).\n" +
             "Logo Object: kullanici+sifre gir → «Object ile kontrol» (COM Login). «Merkezden yenile» satiri ceker.",
             640);
@@ -1016,9 +1016,41 @@ public sealed class MainForm : Form
         y = AddField(ports, "Donem", _period, y);
         panel.Controls.Add(ports);
 
+        // Cloudflare Tunnel — ayrı grup (opt-in; web'de yok, yalnızca Setup)
+        var cf = UiTheme.CreateGroup("Cloudflare Tunnel (Public IP yok)");
+        cf.Location = new Point(8, 180);
+        cf.Size = new Size(700, 148);
+        cf.BackColor = UiTheme.AccentSoft;
+
+        _cfTunnelExpose.Text =
+            "Public IP yok — Cloudflare Tunnel ile API'yi dışa aç";
+        _cfTunnelExpose.Location = new Point(16, 28);
+        _cfTunnelExpose.AutoSize = false;
+        _cfTunnelExpose.Size = new Size(660, 28);
+        _cfTunnelExpose.Checked = false; // varsayılan kapalı — Kaydet ile açılır
+        UiTheme.StyleCheckBox(_cfTunnelExpose);
+        _cfTunnelExpose.Font = new Font("Segoe UI Semibold", 9.5F, FontStyle.Bold);
+        _cfTunnelExpose.BackColor = UiTheme.AccentSoft;
+        cf.Controls.Add(_cfTunnelExpose);
+
+        var tipUrl = ServiceHelper.FormatClientApiUrl(8000, _firmCode?.Text);
+        var cfBin = CloudflareTunnelHelper.FindCloudflared();
+        var tip = UiTheme.CreateSectionHint(
+            "İşaretleyip Kaydet: bu makinede cloudflared → :8000 dışa açılır; PUBLIC_API_URL yazılır.\n" +
+            $"Önce https://{{kod}}.lanly.app; olmazsa trycloudflare.com. BI: {tipUrl}\n" +
+            (cfBin is null
+                ? "Uyarı: cloudflared.exe bulunamadı — kurun veya kurulum klasörüne koyun."
+                : $"cloudflared hazır: {cfBin}"),
+            660);
+        tip.Location = new Point(16, 62);
+        tip.Size = new Size(660, 72);
+        tip.BackColor = UiTheme.AccentSoft;
+        cf.Controls.Add(tip);
+        panel.Controls.Add(cf);
+
         var svc = UiTheme.CreateGroup("Servis ve erisim");
-        svc.Location = new Point(8, 180);
-        svc.Size = new Size(700, 200);
+        svc.Location = new Point(8, 340);
+        svc.Size = new Size(700, 140);
 
         _installSvc.Text = "Windows Service kur (EXFIN API / LocalSystem)";
         _installSvc.Location = new Point(16, 32);
@@ -1038,24 +1070,6 @@ public sealed class MainForm : Form
         UiTheme.StyleCheckBox(_openFirewall);
         svc.Controls.Add(_openFirewall);
 
-        _cfTunnelExpose.Text =
-            "Public IP yok — Cloudflare Tunnel ile API'yi disa ac (bu makinede cloudflared)";
-        _cfTunnelExpose.Location = new Point(16, 128);
-        _cfTunnelExpose.AutoSize = true;
-        _cfTunnelExpose.Checked = false; // opt-in — web'den degil, yalnizca bu Setup
-        UiTheme.StyleCheckBox(_cfTunnelExpose);
-        svc.Controls.Add(_cfTunnelExpose);
-
-        var tipUrl = ServiceHelper.FormatClientApiUrl(8000, _firmCode?.Text);
-        var tip = UiTheme.CreateSectionHint(
-            "Public IP yoksa bu makinede Cloudflare Tunnel ile :8000 disa acilir.\n" +
-            $"Once https://{{kod}}.lanly.app; olmazsa cloudflared quick tunnel. BI: {tipUrl}",
-            660);
-        tip.Location = new Point(16, 160);
-        tip.Size = new Size(660, 48);
-        svc.Controls.Add(tip);
-
-        svc.Size = new Size(700, 236);
         panel.Controls.Add(svc);
         page.Controls.Add(panel);
         return page;
