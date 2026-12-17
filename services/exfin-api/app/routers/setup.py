@@ -76,6 +76,8 @@ _ENV_KEYS = (
     "QUERIES_GITHUB_PATH",
     "QUERIES_GITHUB_REF",
     "QUERIES_GITHUB_SYNC_ON_START",
+    "PUBLIC_API_URL",
+    "EXFIN_PUBLIC_API_URL",
 )
 
 
@@ -579,6 +581,91 @@ async def setup_check_object_paths(body: ObjectPathCheck):
         "hint": (
             r"Örnek DLL: C:\Logo\Objects\LogoObjects.dll veya Unity Object DLL yolu"
         ),
+    }
+
+
+class CloudflareTunnelBody(BaseModel):
+    """Opt-in: Public IP yok — Cloudflare Tunnel ile API’yi dışa aç."""
+
+    enabled: bool = True
+    prefer_named: bool = True
+    force_quick: bool = False
+    api_port: int | None = None
+
+
+def _public_api_from_env() -> str:
+    env = _read_env_map(_ENV_PATH)
+    return (
+        env.get("PUBLIC_API_URL")
+        or env.get("EXFIN_PUBLIC_API_URL")
+        or ""
+    ).strip().rstrip("/")
+
+
+def _merge_public_api_url(url: str) -> None:
+    u = (url or "").strip().rstrip("/")
+    if not u:
+        return
+    updates = {
+        "PUBLIC_API_URL": u,
+        "EXFIN_PUBLIC_API_URL": u,
+    }
+    try:
+        _write_env_merged(updates)
+    except Exception as e:  # noqa: BLE001
+        logger.warning("PUBLIC_API_URL write failed: %s", e)
+
+
+@router.get("/cloudflare-tunnel")
+async def cloudflare_tunnel_status(settings: Settings = Depends(get_settings)):
+    from app.clients.cloudflare_tunnel import get_tunnel_manager
+
+    mgr = get_tunnel_manager()
+    named = _public_api_from_env()
+    st = mgr.status(api_port=int(settings.port or 8000), public_api_url=named)
+    return {"success": True, **st.as_dict(), "named_hint": named or None}
+
+
+@router.post("/cloudflare-tunnel")
+async def cloudflare_tunnel_apply(
+    body: CloudflareTunnelBody,
+    settings: Settings = Depends(get_settings),
+):
+    """Başlat / durdur. Named (*.lanly.app) tercih; yoksa quick tunnel."""
+    from app.clients.cloudflare_tunnel import get_tunnel_manager
+
+    mgr = get_tunnel_manager()
+    port = int(body.api_port or settings.port or 8000)
+    named = _public_api_from_env()
+
+    if not body.enabled:
+        st = mgr.stop()
+        return {
+            "success": True,
+            "message": "Tunnel durduruldu (named URL korunur).",
+            **st.as_dict(),
+        }
+
+    st = mgr.start(
+        api_port=port,
+        prefer_named=bool(body.prefer_named),
+        named_url=named,
+        force_quick=bool(body.force_quick),
+    )
+    if st.error and not st.public_url:
+        raise HTTPException(status_code=400, detail=st.error or "Tunnel başlatılamadı")
+
+    if st.public_url and st.mode == "quick":
+        _merge_public_api_url(st.public_url)
+
+    return {
+        "success": True,
+        "message": (
+            f"Tunnel hazır ({st.mode}): {st.public_url}"
+            if st.public_url
+            else "Tunnel isteği işlendi"
+        ),
+        **st.as_dict(),
     }
 
 

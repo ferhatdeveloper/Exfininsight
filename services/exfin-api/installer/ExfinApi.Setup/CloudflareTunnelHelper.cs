@@ -1,0 +1,280 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace ExfinApi.Setup;
+
+/// <summary>
+/// Opt-in Cloudflare Tunnel: local API → public HTTPS.
+/// Named (*.lanly.app) tercih; yoksa cloudflared quick tunnel (*.trycloudflare.com).
+/// </summary>
+public static class CloudflareTunnelHelper
+{
+    private static readonly Regex TryCfUrl = new(
+        @"https://[a-z0-9-]+\.trycloudflare\.com",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    public sealed class Result
+    {
+        public bool Ok { get; init; }
+        public string Mode { get; init; } = "none";
+        public string? PublicUrl { get; init; }
+        public string? Error { get; init; }
+        public int? Pid { get; init; }
+    }
+
+    public static string StatePath =>
+        Path.Combine(ServiceHelper.InstallDir, "data", "cloudflare_tunnel.json");
+
+    public static string PidPath =>
+        Path.Combine(ServiceHelper.InstallDir, "data", "cloudflare_tunnel.pid");
+
+    public static string? FindCloudflared()
+    {
+        var env = Environment.GetEnvironmentVariable("CLOUDFLARED_PATH");
+        if (!string.IsNullOrWhiteSpace(env) && File.Exists(env.Trim()))
+            return env.Trim();
+
+        var which = FindOnPath("cloudflared.exe") ?? FindOnPath("cloudflared");
+        if (which is not null) return which;
+
+        var candidates = new[]
+        {
+            Path.Combine(ServiceHelper.InstallDir, "cloudflared.exe"),
+            Path.Combine(ServiceHelper.InstallDir, "bin", "cloudflared.exe"),
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                "cloudflared",
+                "cloudflared.exe"),
+            Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "cloudflared",
+                "cloudflared.exe"),
+        };
+        return candidates.FirstOrDefault(File.Exists);
+    }
+
+    private static string? FindOnPath(string name)
+    {
+        var path = Environment.GetEnvironmentVariable("PATH") ?? "";
+        foreach (var dir in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            try
+            {
+                var full = Path.Combine(dir.Trim(), name);
+                if (File.Exists(full)) return full;
+            }
+            catch
+            {
+                /* ignore */
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Named URL varsa onu kullan; yoksa quick tunnel başlat.
+    /// </summary>
+    public static Result Start(
+        int apiPort,
+        string? namedLanlyUrl,
+        bool preferNamed = true,
+        bool forceQuick = false,
+        CancellationToken ct = default)
+    {
+        var local = $"http://127.0.0.1:{apiPort}";
+        var named = (namedLanlyUrl ?? "").Trim().TrimEnd('/');
+        Directory.CreateDirectory(Path.GetDirectoryName(StatePath)!);
+
+        if (preferNamed && !forceQuick
+            && named.Contains(".lanly.app", StringComparison.OrdinalIgnoreCase))
+        {
+            WriteState(enabled: true, mode: "named", publicUrl: named, namedUrl: named, localUrl: local, error: null);
+            return new Result { Ok = true, Mode = "named", PublicUrl = named };
+        }
+
+        StopQuickTunnelQuiet();
+
+        var cf = FindCloudflared();
+        if (cf is null)
+        {
+            const string err =
+                "cloudflared bulunamadi. cloudflared.exe kurun veya kurulum klasorune koyun.";
+            WriteState(enabled: true, mode: "none", publicUrl: "", namedUrl: named, localUrl: local, error: err);
+            return new Result { Ok = false, Mode = "none", Error = err };
+        }
+
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = cf,
+                Arguments = $"tunnel --url {local} --no-autoupdate",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+                WorkingDirectory = ServiceHelper.InstallDir,
+            };
+            var proc = Process.Start(psi);
+            if (proc is null)
+            {
+                var err = "cloudflared Process.Start basarisiz";
+                WriteState(enabled: true, mode: "none", publicUrl: "", namedUrl: named, localUrl: local, error: err);
+                return new Result { Ok = false, Error = err };
+            }
+
+            File.WriteAllText(PidPath, proc.Id.ToString(), Encoding.UTF8);
+
+            var url = WaitForTryCloudflareUrl(proc, TimeSpan.FromSeconds(45), ct);
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                var err = "trycloudflare.com URL alinamadi (cloudflared ciktisi / ag).";
+                WriteState(
+                    enabled: true,
+                    mode: "none",
+                    publicUrl: "",
+                    namedUrl: named,
+                    localUrl: local,
+                    error: err,
+                    pid: proc.HasExited ? null : proc.Id);
+                if (!proc.HasExited)
+                {
+                    try { proc.Kill(entireProcessTree: true); } catch { /* ignore */ }
+                }
+                return new Result { Ok = false, Error = err, Pid = proc.HasExited ? null : proc.Id };
+            }
+
+            WriteState(
+                enabled: true,
+                mode: "quick",
+                publicUrl: url,
+                namedUrl: named,
+                localUrl: local,
+                error: null,
+                pid: proc.Id);
+            return new Result { Ok = true, Mode = "quick", PublicUrl = url, Pid = proc.Id };
+        }
+        catch (Exception ex)
+        {
+            WriteState(enabled: true, mode: "none", publicUrl: "", namedUrl: named, localUrl: local, error: ex.Message);
+            return new Result { Ok = false, Error = ex.Message };
+        }
+    }
+
+    public static void StopQuickTunnelQuiet()
+    {
+        try
+        {
+            if (File.Exists(PidPath))
+            {
+                var raw = File.ReadAllText(PidPath).Trim();
+                if (int.TryParse(raw, out var pid) && pid > 0)
+                {
+                    try
+                    {
+                        var p = Process.GetProcessById(pid);
+                        p.Kill(entireProcessTree: true);
+                        p.WaitForExit(4000);
+                    }
+                    catch
+                    {
+                        /* already gone */
+                    }
+                }
+                File.Delete(PidPath);
+            }
+        }
+        catch
+        {
+            /* ignore */
+        }
+
+        try
+        {
+            if (File.Exists(StatePath))
+            {
+                var text = File.ReadAllText(StatePath);
+                // keep named_url; mark disabled
+                var named = ExtractJsonString(text, "named_url") ?? "";
+                WriteState(
+                    enabled: false,
+                    mode: named.Contains(".lanly.app", StringComparison.OrdinalIgnoreCase) ? "named" : "none",
+                    publicUrl: named.Contains(".lanly.app", StringComparison.OrdinalIgnoreCase) ? named : "",
+                    namedUrl: named,
+                    localUrl: ExtractJsonString(text, "local_url") ?? "",
+                    error: null);
+            }
+        }
+        catch
+        {
+            /* ignore */
+        }
+    }
+
+    private static string? WaitForTryCloudflareUrl(Process proc, TimeSpan timeout, CancellationToken ct)
+    {
+        string? found = null;
+        var sb = new StringBuilder();
+        void OnData(object? _, DataReceivedEventArgs e)
+        {
+            if (string.IsNullOrEmpty(e.Data)) return;
+            lock (sb) sb.AppendLine(e.Data);
+            var m = TryCfUrl.Match(e.Data);
+            if (m.Success) found = m.Value.TrimEnd('/');
+        }
+
+        proc.OutputDataReceived += OnData;
+        proc.ErrorDataReceived += OnData;
+        proc.BeginOutputReadLine();
+        proc.BeginErrorReadLine();
+
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline && found is null)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (proc.HasExited) break;
+            Thread.Sleep(200);
+        }
+
+        if (found is not null) return found;
+        string dump;
+        lock (sb) dump = sb.ToString();
+        var m2 = TryCfUrl.Match(dump);
+        return m2.Success ? m2.Value.TrimEnd('/') : null;
+    }
+
+    private static void WriteState(
+        bool enabled,
+        string mode,
+        string publicUrl,
+        string namedUrl,
+        string localUrl,
+        string? error,
+        int? pid = null)
+    {
+        var json =
+            "{\n" +
+            $"  \"enabled\": {(enabled ? "true" : "false")},\n" +
+            $"  \"mode\": \"{Esc(mode)}\",\n" +
+            $"  \"public_url\": \"{Esc(publicUrl)}\",\n" +
+            $"  \"named_url\": \"{Esc(namedUrl)}\",\n" +
+            $"  \"local_url\": \"{Esc(localUrl)}\",\n" +
+            (pid is int p ? $"  \"pid\": {p},\n" : "") +
+            $"  \"error\": \"{Esc(error ?? "")}\"\n" +
+            "}\n";
+        File.WriteAllText(StatePath, json, Encoding.UTF8);
+    }
+
+    private static string Esc(string s) =>
+        (s ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"");
+
+    private static string? ExtractJsonString(string json, string key)
+    {
+        var m = Regex.Match(
+            json,
+            $"\"{Regex.Escape(key)}\"\\s*:\\s*\"([^\"]*)\"",
+            RegexOptions.IgnoreCase);
+        return m.Success ? m.Groups[1].Value : null;
+    }
+}

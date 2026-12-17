@@ -58,9 +58,12 @@ import { LOGO_CATEGORIES } from '@/data/logo-reports';
 import {
   fetchTenantRegistryRow,
   getStoredServerCode,
+  setExfinUpstreamCookie,
 } from '@/lib/merkez-tenant';
 
 const CLIENT_API_KEY = 'exfin_client_api_url';
+/** Kaydedilmiş Hub API listesi (multi Hub). */
+const HUB_URLS_KEY = 'exfin_client_api_urls';
 const DEFAULT_PWD = '142536';
 const NAVY = '#1e3a8a';
 const TEAL_HEADER = '#c5e4e8';
@@ -98,12 +101,79 @@ const emptyConn = (): ConnForm => ({
   is_active: true,
 });
 
+function normalizeHubUrl(url: string): string {
+  return String(url || '')
+    .trim()
+    .replace(/\/$/, '')
+    .replace(/\/api\/v1$/i, '')
+    .replace(/\/api$/i, '');
+}
+
 function getStoredApiUrl(): string {
-  return (
+  return normalizeHubUrl(
     localStorage.getItem(CLIENT_API_KEY) ||
-    import.meta.env.VITE_EXFIN_API_URL ||
-    'http://localhost:8000'
-  ).replace(/\/$/, '');
+      import.meta.env.VITE_EXFIN_API_URL ||
+      'http://localhost:8000',
+  );
+}
+
+function loadHubUrlList(): string[] {
+  const active = getStoredApiUrl();
+  const env = normalizeHubUrl(import.meta.env.VITE_EXFIN_API_URL || '');
+  let saved: string[] = [];
+  try {
+    const raw = localStorage.getItem(HUB_URLS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(parsed)) {
+      saved = parsed.map((u) => normalizeHubUrl(String(u))).filter(Boolean);
+    }
+  } catch {
+    saved = [];
+  }
+  const merged = [...saved];
+  for (const u of [active, env]) {
+    if (u && !merged.includes(u)) merged.push(u);
+  }
+  return merged;
+}
+
+function persistHubUrlList(urls: string[]): void {
+  const clean = [...new Set(urls.map(normalizeHubUrl).filter(Boolean))];
+  localStorage.setItem(HUB_URLS_KEY, JSON.stringify(clean));
+}
+
+/** Modal / ayarlarda gösterilecek Hub etiketi (proxy notu dahil). */
+function hubDisplayLabel(stored: string): string {
+  const base = normalizeHubUrl(stored);
+  if (!base) return 'same-origin /api (insight proxy)';
+  if (typeof window === 'undefined') return base;
+  const page = window.location.hostname;
+  const isBi =
+    page === 'insight.lanly.app' ||
+    page === 'exfin.lanly.app' ||
+    page === 'localhost' ||
+    page === '127.0.0.1' ||
+    Boolean(import.meta.env.DEV);
+  if (!isBi) return base;
+  try {
+    if (new URL(base).hostname === page) return base;
+  } catch {
+    return base;
+  }
+  return `${base} · insight proxy`;
+}
+
+function shortHubHost(url?: string | null): string {
+  const u = normalizeHubUrl(url || '');
+  if (!u) return '—';
+  try {
+    const parsed = new URL(u);
+    return parsed.port && parsed.port !== '80' && parsed.port !== '443'
+      ? `${parsed.hostname}:${parsed.port}`
+      : parsed.hostname;
+  } catch {
+    return u.replace(/^https?:\/\//, '');
+  }
 }
 
 function fmtTs(iso?: string | null): string {
@@ -156,8 +226,18 @@ export function ConnectionsHub() {
 
   const [tab, setTab] = useState<HubTab>('integrations');
 
-  // —— API URL ——
+  // —— API URL / multi Hub ——
   const [apiUrl, setApiUrl] = useState(getStoredApiUrl);
+  const [hubUrls, setHubUrls] = useState<string[]>(loadHubUrlList);
+  const [hubDraft, setHubDraft] = useState('');
+  const [hubSwitching, setHubSwitching] = useState(false);
+  const [cfTunnelOn, setCfTunnelOn] = useState(false);
+  const [cfTunnelBusy, setCfTunnelBusy] = useState(false);
+  const [cfTunnelInfo, setCfTunnelInfo] = useState<{
+    mode?: string;
+    public_url?: string;
+    error?: string;
+  } | null>(null);
   const [checking, setChecking] = useState(false);
   const [health, setHealth] = useState<{
     ok: boolean;
@@ -253,17 +333,6 @@ export function ConnectionsHub() {
     }
   };
 
-  const saveApiUrl = () => {
-    const base = apiUrl.replace(/\/$/, '');
-    localStorage.setItem(CLIENT_API_KEY, base);
-    const draft = loadSetupDraft() || defaultSetupForm();
-    draft.vite_exfin_api_url = base;
-    saveSetupDraft(draft);
-    markLocalSetupCompleted(true);
-    void exfinApi.recheckHealth();
-    toast.success('API adresi kaydedildi');
-  };
-
   const loadConnections = useCallback(async () => {
     setConnLoading(true);
     try {
@@ -281,6 +350,130 @@ export function ConnectionsHub() {
       setConnLoading(false);
     }
   }, []);
+
+  const refreshCfTunnelStatus = useCallback(async () => {
+    try {
+      const res = await exfinApi.getCloudflareTunnel();
+      const d = (res.data || res) as Record<string, unknown>;
+      if (!res.success) {
+        setCfTunnelInfo(null);
+        setCfTunnelOn(false);
+        return;
+      }
+      const url = String(d.public_url || '');
+      const mode = String(d.mode || '');
+      const enabled = Boolean(d.enabled || d.running);
+      setCfTunnelOn(enabled);
+      setCfTunnelInfo({
+        mode,
+        public_url: url || undefined,
+        error: d.error ? String(d.error) : undefined,
+      });
+    } catch {
+      setCfTunnelInfo(null);
+    }
+  }, []);
+
+  const applyHubUrl = useCallback(
+    async (
+      raw: string,
+      opts?: { reload?: boolean; successMessage?: string },
+    ) => {
+      const base = normalizeHubUrl(raw);
+      if (!base) {
+        toast.error('Hub API URL boş olamaz');
+        return false;
+      }
+      localStorage.setItem(CLIENT_API_KEY, base);
+      setExfinUpstreamCookie(base);
+      const merged = [...new Set([base, ...loadHubUrlList()])];
+      persistHubUrlList(merged);
+      setHubUrls(merged);
+      setApiUrl(base);
+      // Hub değişince eski connection_id ile keşif/patch yapma
+      setPickId(null);
+      setSelectedId(null);
+      setDiscoverSourceId(null);
+      setDiscovered([]);
+      setDiscoverError(null);
+      setDiscoverSelected(new Set());
+      const draft = loadSetupDraft() || defaultSetupForm();
+      draft.vite_exfin_api_url = base;
+      saveSetupDraft(draft);
+      markLocalSetupCompleted(true);
+      setHubSwitching(true);
+      try {
+        await exfinApi.recheckHealth();
+        if (opts?.reload !== false) await loadConnections();
+        await refreshCfTunnelStatus();
+        toast.success(opts?.successMessage || 'Hub API seçildi');
+        return true;
+      } finally {
+        setHubSwitching(false);
+      }
+    },
+    [loadConnections, refreshCfTunnelStatus],
+  );
+
+  const toggleCfTunnel = async (enabled: boolean) => {
+    setCfTunnelBusy(true);
+    try {
+      const res = await exfinApi.setCloudflareTunnel({
+        enabled,
+        prefer_named: true,
+        force_quick: false,
+      });
+      if (!res.success) {
+        toast.error(res.error || 'Tunnel işlemi başarısız');
+        await refreshCfTunnelStatus();
+        return;
+      }
+      const d = (res.data || res) as Record<string, unknown>;
+      const pub = String(d.public_url || '').replace(/\/$/, '');
+      setCfTunnelOn(Boolean(d.enabled || d.running || enabled));
+      setCfTunnelInfo({
+        mode: String(d.mode || ''),
+        public_url: pub || undefined,
+        error: d.error ? String(d.error) : undefined,
+      });
+      if (enabled && pub) {
+        const merged = [...new Set([pub, ...loadHubUrlList(), apiUrl].map(normalizeHubUrl).filter(Boolean))];
+        persistHubUrlList(merged);
+        setHubUrls(merged);
+        toast.success(
+          d.mode === 'named'
+            ? `Named tunnel: ${pub}`
+            : `Quick tunnel Hub listesine eklendi: ${pub}`,
+        );
+      } else if (!enabled) {
+        toast.success('Tunnel durduruldu');
+      } else {
+        toast.message(String(d.message || 'Tunnel isteği işlendi'));
+      }
+    } finally {
+      setCfTunnelBusy(false);
+    }
+  };
+
+  const saveApiUrl = () => {
+    void applyHubUrl(apiUrl, {
+      reload: true,
+      successMessage: 'API adresi kaydedildi',
+    });
+  };
+
+  const addHubFromDraft = () => {
+    const base = normalizeHubUrl(hubDraft);
+    if (!base) {
+      toast.error('Örn. http://192.168.1.9:8000');
+      return;
+    }
+    setHubDraft('');
+    void applyHubUrl(base, {
+      reload: true,
+      successMessage: 'Hub eklendi ve seçildi',
+    });
+  };
 
   const loadUsers = useCallback(async () => {
     if (!admin) return;
@@ -338,7 +531,15 @@ export function ConnectionsHub() {
     void loadRoles();
     void loadCatalog();
     void loadLicense();
-  }, [loadConnections, loadUsers, loadRoles, loadCatalog, loadLicense]);
+    void refreshCfTunnelStatus();
+  }, [
+    loadConnections,
+    loadUsers,
+    loadRoles,
+    loadCatalog,
+    loadLicense,
+    refreshCfTunnelStatus,
+  ]);
 
   const loadDiscovered = useCallback(
     async (sourceId?: string | null) => {
@@ -348,6 +549,7 @@ export function ConnectionsHub() {
         firms.find((c) => c.is_default)?.id ||
         firms[0]?.id ||
         null;
+      const srcRow = firms.find((c) => c.id === sid);
       if (!sid || sid === 'env-fallback') {
         setDiscoverError(
           'Keşif için kayıtlı bir SQL profili seçin (Setup’ta en az bir bağlantı).',
@@ -358,7 +560,10 @@ export function ConnectionsHub() {
       setDiscoverLoading(true);
       setDiscoverError(null);
       try {
-        const res = await exfinApi.discoverFirmDatabases({ connection_id: sid });
+        const res = await exfinApi.discoverFirmDatabases({
+          connection_id: sid,
+          tenant_code: srcRow?.tenant_code,
+        });
         const rows =
           (res.data as any)?.databases || (res as any)?.databases || [];
         setDiscovered(Array.isArray(rows) ? rows : []);
@@ -375,7 +580,15 @@ export function ConnectionsHub() {
           ),
         );
         if (!res.success) {
-          setDiscoverError(res.error || 'Keşif başarısız');
+          const err = String(res.error || 'Keşif başarısız');
+          setDiscoverError(err);
+          if (/connection not found/i.test(err)) {
+            setPickId(null);
+            await loadConnections();
+            toast.message(
+              'Hub / profil uyuşmazlığı — liste yenilendi. Doğru Hub’ı seçip tekrar deneyin.',
+            );
+          }
         }
       } catch (e) {
         setDiscovered([]);
@@ -384,7 +597,7 @@ export function ConnectionsHub() {
         setDiscoverLoading(false);
       }
     },
-    [firms, pickId],
+    [firms, pickId, loadConnections],
   );
 
   const openAdd = () => {
@@ -554,7 +767,12 @@ export function ConnectionsHub() {
         is_default: true,
       });
       if (!res.success) {
-        toast.error(res.error || 'Profil aktif edilemedi');
+        const err = String(res.error || 'Profil aktif edilemedi');
+        toast.error(err);
+        if (/connection not found/i.test(err)) {
+          setPickId(null);
+          await loadConnections();
+        }
         return;
       }
       toast.success(`“${row.name || row.tenant_code}” aktif edildi`);
@@ -852,16 +1070,15 @@ export function ConnectionsHub() {
         {tab === 'integrations' ? (
           <>
             <div className="min-h-0 flex-1 overflow-auto p-3 sm:p-4">
-              <div className="mb-3 rounded-md border border-slate-200 bg-white px-3 py-2 text-[11px] leading-snug text-slate-600">
-                <strong className="font-semibold text-slate-800">LAN SQL ekle:</strong>{' '}
-                Hub API <span className="font-mono">192.168.1.9</span> üzerinde; yerel DATA{' '}
-                <span className="font-mono">LOGO2026</span> (
-                <span className="font-mono">127.0.0.1</span> veya{' '}
-                <span className="font-mono">.9</span>), uzak DATA{' '}
-                <span className="font-mono">LOGO2025</span> (
-                <span className="font-mono">192.168.1.10</span>) — iki ayrı profil. Keşif yalnızca
-                aynı SQL Server’daki DB’leri listeler; ikinci host için{' '}
-                <span className="font-medium text-slate-800">Yeni profil (manuel SQL)</span>.
+              <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-600">
+                <span>
+                  <span className="font-semibold text-slate-800">Hub:</span>{' '}
+                  <span className="font-mono text-slate-800">{hubDisplayLabel(apiUrl)}</span>
+                </span>
+                <span className="text-slate-300">·</span>
+                <span>
+                  Farklı SQL host → ayrı profil. Keşif = aynı SQL Server.
+                </span>
               </div>
               <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
                 <div className="overflow-x-auto">
@@ -1193,8 +1410,60 @@ export function ConnectionsHub() {
             <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
               <div className="flex items-center gap-2">
                 <Server className="h-4 w-4 text-[#1e3a8a]" />
-                <h2 className="text-sm font-semibold text-slate-900">EXFIN API adresi</h2>
+                <h2 className="text-sm font-semibold text-slate-900">Hub API adresleri</h2>
               </div>
+              <p className="text-xs text-slate-500">
+                Aktif:{' '}
+                <span className="font-mono text-slate-800">{hubDisplayLabel(apiUrl)}</span>
+              </p>
+              {hubUrls.length > 0 ? (
+                <ul className="divide-y rounded-md border border-slate-200 text-sm">
+                  {hubUrls.map((u) => {
+                    const on = u === apiUrl;
+                    return (
+                      <li
+                        key={u}
+                        className="flex flex-wrap items-center gap-2 px-3 py-2"
+                      >
+                        <button
+                          type="button"
+                          className={cn(
+                            'min-w-0 flex-1 truncate text-left font-mono text-xs',
+                            on ? 'font-semibold text-[#1e3a8a]' : 'text-slate-700 hover:underline',
+                          )}
+                          disabled={hubSwitching}
+                          onClick={() => {
+                            if (!on) {
+                              void applyHubUrl(u, {
+                                reload: true,
+                                successMessage: 'Hub değiştirildi',
+                              });
+                            }
+                          }}
+                        >
+                          {hubDisplayLabel(u)}
+                          {on ? ' · aktif' : ''}
+                        </button>
+                        {!on ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 text-xs text-rose-600"
+                            onClick={() => {
+                              const next = hubUrls.filter((x) => x !== u);
+                              persistHubUrlList(next);
+                              setHubUrls(next.length ? next : loadHubUrlList());
+                            }}
+                          >
+                            Kaldır
+                          </Button>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
               <div className="flex flex-col gap-2 sm:flex-row">
                 <Input
                   className="h-10 font-mono text-sm"
@@ -1214,12 +1483,36 @@ export function ConnectionsHub() {
                   <Button
                     type="button"
                     className="bg-[#1e3a8a] hover:bg-[#1e3a8a]/90"
+                    disabled={hubSwitching}
                     onClick={saveApiUrl}
                   >
-                    Kaydet
+                    Kaydet / ekle
                   </Button>
                 </div>
               </div>
+              <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-600">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={cfTunnelOn}
+                  disabled={cfTunnelBusy || hubSwitching}
+                  onChange={(e) => void toggleCfTunnel(e.target.checked)}
+                />
+                <span>
+                  Public IP yok — Cloudflare Tunnel ile API’yi dışa aç
+                  {cfTunnelInfo?.public_url ? (
+                    <>
+                      {' '}
+                      (
+                      <span className="font-mono">{cfTunnelInfo.public_url}</span>
+                      {cfTunnelInfo.mode ? ` · ${cfTunnelInfo.mode}` : ''})
+                    </>
+                  ) : null}
+                </span>
+              </label>
+              {cfTunnelInfo?.error ? (
+                <p className="text-xs text-amber-700">{cfTunnelInfo.error}</p>
+              ) : null}
               {health ? (
                 <div
                   className={cn(
@@ -1340,13 +1633,15 @@ export function ConnectionsHub() {
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent
           className={cn(
-            'max-h-[90vh] overflow-y-auto',
-            modalMode === 'add' && addStep === 'pick' ? 'max-w-2xl' : 'max-w-lg',
+            'flex max-h-[min(92vh,760px)] w-[calc(100vw-1.5rem)] flex-col gap-0 overflow-hidden p-0',
+            modalMode === 'add' && addStep === 'pick'
+              ? 'sm:max-w-3xl'
+              : 'sm:max-w-lg',
           )}
         >
-          <DialogHeader>
+          <DialogHeader className="shrink-0 space-y-2 border-b border-slate-100 px-4 pb-3 pt-5 pr-12 sm:px-6">
             <DialogTitle className="flex items-center gap-2 text-[#1e3a8a]">
-              <Info className="h-4 w-4" />
+              <Info className="h-4 w-4 shrink-0" />
               {modalMode === 'add'
                 ? addStep === 'pick'
                   ? 'SQL profilleri ve DATA keşfi'
@@ -1355,8 +1650,94 @@ export function ConnectionsHub() {
                   ? 'Entegrasyonu düzenle'
                   : 'Entegrasyon detayı'}
             </DialogTitle>
+            {modalMode === 'add' && addStep === 'pick' ? (
+              <div className="space-y-2 text-left">
+                <div className="flex flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2">
+                  <Server className="h-3.5 w-3.5 shrink-0 text-[#1e3a8a]" />
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                    Hub API
+                  </span>
+                  <select
+                    className="h-8 min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-2 font-mono text-xs"
+                    value={apiUrl}
+                    disabled={hubSwitching}
+                    onChange={(e) => {
+                      void applyHubUrl(e.target.value, {
+                        reload: true,
+                        successMessage: 'Hub değiştirildi — profiller yenilendi',
+                      });
+                    }}
+                  >
+                    {hubUrls.map((u) => (
+                      <option key={u} value={u}>
+                        {hubDisplayLabel(u)}
+                      </option>
+                    ))}
+                  </select>
+                  {hubSwitching ? (
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-slate-400" />
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Input
+                    className="h-8 min-w-[12rem] flex-1 font-mono text-xs"
+                    placeholder="Yeni Hub: http://192.168.1.9:8000"
+                    value={hubDraft}
+                    onChange={(e) => setHubDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addHubFromDraft();
+                      }
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-8 shrink-0 text-xs"
+                    disabled={hubSwitching || !hubDraft.trim()}
+                    onClick={addHubFromDraft}
+                  >
+                    Hub ekle
+                  </Button>
+                </div>
+                <label className="flex cursor-pointer items-start gap-2 text-[11px] text-slate-600">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={cfTunnelOn}
+                    disabled={cfTunnelBusy || hubSwitching}
+                    onChange={(e) => void toggleCfTunnel(e.target.checked)}
+                  />
+                  <span>
+                    Public IP yok — Cloudflare Tunnel ile API’yi dışa aç
+                    {cfTunnelInfo?.public_url ? (
+                      <>
+                        {' '}
+                        ·{' '}
+                        <span className="font-mono text-slate-800">
+                          {cfTunnelInfo.public_url}
+                        </span>
+                        {cfTunnelInfo.mode ? ` (${cfTunnelInfo.mode})` : ''}
+                      </>
+                    ) : null}
+                    {cfTunnelBusy ? ' …' : null}
+                  </span>
+                </label>
+                {cfTunnelInfo?.error ? (
+                  <p className="text-[11px] text-amber-700">{cfTunnelInfo.error}</p>
+                ) : null}
+              </div>
+            ) : (
+              <p className="text-left text-[11px] text-slate-500">
+                Hub:{' '}
+                <span className="font-mono text-slate-700">{hubDisplayLabel(apiUrl)}</span>
+              </p>
+            )}
           </DialogHeader>
 
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 sm:px-6">
           {modalMode === 'add' && addStep === 'pick' ? (
             <div className="space-y-3">
               <div className="flex gap-1 border-b border-slate-200">
@@ -1388,18 +1769,15 @@ export function ConnectionsHub() {
               {pickTab === 'registered' ? (
                 <>
                   <p className="text-xs text-slate-500">
-                    Setup / API’de kayıtlı profiller (
-                    <span className="font-mono">GET /api/v1/connections</span>
-                    ). Tek satır = firm_connections kaydı. Aynı SQL host’ta başka
-                    DB’ler → “SQL’deki DATA’lar”; <strong>farklı host</strong> →
-                    manuel ikinci profil.
+                    Bu Hub’daki profiller. Aynı SQL’de başka DB → “SQL’deki DATA’lar”;
+                    farklı host → manuel profil.
                   </p>
                   <div className="overflow-hidden rounded-md border border-slate-200">
-                    <div className="max-h-[min(50vh,360px)] overflow-auto">
-                      <table className="w-full min-w-[560px] text-left text-sm">
+                    <div className="max-h-[min(40vh,320px)] overflow-auto">
+                      <table className="w-full text-left text-sm">
                         <thead className="sticky top-0 bg-slate-50">
                           <tr>
-                            {['Ad', 'Kod', 'Server', 'DB', 'Tip'].map((h) => (
+                            {['Ad', 'Kod', 'Server', 'DB', 'Hub', 'Tip'].map((h) => (
                               <th
                                 key={h}
                                 className="whitespace-nowrap px-2.5 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-600"
@@ -1412,14 +1790,14 @@ export function ConnectionsHub() {
                         <tbody>
                           {connLoading ? (
                             <tr>
-                              <td colSpan={5} className="px-3 py-8 text-center text-slate-500">
+                              <td colSpan={6} className="px-3 py-8 text-center text-slate-500">
                                 <Loader2 className="mx-auto mb-1 h-4 w-4 animate-spin" />
                                 Profiller yükleniyor…
                               </td>
                             </tr>
                           ) : firms.length === 0 ? (
                             <tr>
-                              <td colSpan={5} className="px-3 py-8 text-center text-slate-400">
+                              <td colSpan={6} className="px-3 py-8 text-center text-slate-400">
                                 Kayıtlı profil yok. Setup’ta bağlantı ekleyin veya Yeni profil kullanın.
                               </td>
                             </tr>
@@ -1427,6 +1805,9 @@ export function ConnectionsHub() {
                             firms.map((c) => {
                               const opts = (c.mssql_options || {}) as Record<string, unknown>;
                               const on = pickId === c.id;
+                              const hubCol = shortHubHost(c.api_base_url) !== '—'
+                                ? shortHubHost(c.api_base_url)
+                                : shortHubHost(apiUrl);
                               return (
                                 <tr
                                   key={c.id}
@@ -1458,6 +1839,12 @@ export function ConnectionsHub() {
                                   <td className="px-2.5 py-2 font-mono text-xs text-slate-600">
                                     {c.mssql_database || '—'}
                                   </td>
+                                  <td
+                                    className="max-w-[9rem] truncate px-2.5 py-2 font-mono text-[11px] text-slate-500"
+                                    title={c.api_base_url || apiUrl}
+                                  >
+                                    {hubCol}
+                                  </td>
                                   <td className="px-2.5 py-2 text-xs text-slate-600">
                                     {String(opts.integration_type || 'TigerWings')}
                                   </td>
@@ -1473,17 +1860,12 @@ export function ConnectionsHub() {
               ) : (
                 <>
                   <p className="text-xs text-slate-500">
-                    Kaynak profilin SQL hesabıyla{' '}
-                    <span className="font-mono">sys.databases</span> + Logo ipucu (
-                    L_CAPIFIRM / LG_*). Şifre dönülmez. Host:{' '}
+                    Kaynak profilin SQL’indeki DB’ler. Host:{' '}
                     <span className="font-mono">{discoverHost || '—'}</span>
                   </p>
                   <div className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] leading-snug text-amber-950">
-                    Keşif yalnızca <strong>aynı SQL Server</strong> üzerindeki
-                    DB’leri listeler. Hub API{' '}
-                    <span className="font-mono">.9</span> iken uzak DATA{' '}
-                    <span className="font-mono">192.168.1.10</span> /{' '}
-                    <span className="font-mono">LOGO2025</span> burada görünmez —{' '}
+                    Keşif yalnızca <strong>aynı SQL Server</strong>. Uzak host (
+                    <span className="font-mono">.10</span> vb.) →{' '}
                     <button
                       type="button"
                       className="font-semibold text-[#1e3a8a] underline-offset-2 hover:underline"
@@ -1492,9 +1874,9 @@ export function ConnectionsHub() {
                         setAddStep('manual');
                       }}
                     >
-                      Yeni profil (manuel SQL)
-                    </button>{' '}
-                    ile LAN SQL host’unu ayrı ekleyin.
+                      manuel profil
+                    </button>
+                    .
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Label className="text-xs text-slate-500">Keşif kaynağı</Label>
@@ -1534,8 +1916,8 @@ export function ConnectionsHub() {
                     <p className="text-xs text-rose-600">{discoverError}</p>
                   ) : null}
                   <div className="overflow-hidden rounded-md border border-slate-200">
-                    <div className="max-h-[min(50vh,360px)] overflow-auto">
-                      <table className="w-full min-w-[640px] text-left text-sm">
+                    <div className="max-h-[min(40vh,320px)] overflow-auto">
+                      <table className="w-full text-left text-sm">
                         <thead className="sticky top-0 bg-slate-50">
                           <tr>
                             {['', 'DB', 'Logo?', 'Firmalar', 'Durum'].map((h) => (
@@ -1655,10 +2037,7 @@ export function ConnectionsHub() {
                   Yeni profil (manuel SQL)
                 </button>
                 <p className="text-[11px] text-slate-500">
-                  LAN SQL ekle: API{' '}
-                  <span className="font-mono">192.168.1.9</span>, yerel{' '}
-                  <span className="font-mono">127.0.0.1</span> / LOGO2026, uzak{' '}
-                  <span className="font-mono">192.168.1.10</span> / LOGO2025 — iki
+                  LAN: yerel <span className="font-mono">127.0.0.1</span> + uzak host → iki
                   profil.
                 </p>
               </div>
@@ -1747,9 +2126,7 @@ export function ConnectionsHub() {
                 />
                 {modalMode === 'add' && addStep === 'manual' ? (
                   <p className="text-[11px] text-slate-500">
-                    Hub API makinesi (<span className="font-mono">.9</span>) bu
-                    host:1433’e erişebilmeli. Keşif diğer host’taki DB’leri
-                    göstermez — uzak DATA için bu manuel formu kullanın.
+                    Hub bu host:1433’e erişmeli. Keşif diğer SQL host’ları listelemez.
                   </p>
                 ) : null}
               </div>
@@ -1791,16 +2168,19 @@ export function ConnectionsHub() {
               </div>
             </div>
           )}
+          </div>
 
-          <DialogFooter className="gap-2 sm:gap-2">
+          <DialogFooter className="shrink-0 flex-wrap gap-2 border-t border-slate-100 bg-white px-4 py-3 sm:gap-2 sm:px-6">
             {!readOnlyModal &&
             !(modalMode === 'add' && addStep === 'pick' && pickTab === 'discover') ? (
               <Button
                 type="button"
                 variant="outline"
+                className="shrink-0"
                 disabled={
                   testingConn ||
                   savingConn ||
+                  hubSwitching ||
                   (modalMode === 'add' && addStep === 'pick' && !pickId)
                 }
                 onClick={() => void runTest()}
@@ -1811,16 +2191,22 @@ export function ConnectionsHub() {
                 Test Connection
               </Button>
             ) : null}
-            <Button type="button" variant="ghost" onClick={() => setModalOpen(false)}>
+            <Button
+              type="button"
+              variant="ghost"
+              className="shrink-0"
+              onClick={() => setModalOpen(false)}
+            >
               {readOnlyModal ? 'Kapat' : 'Cancel'}
             </Button>
             {!readOnlyModal &&
             !(modalMode === 'add' && addStep === 'pick' && pickTab === 'discover') ? (
               <Button
                 type="button"
-                className="bg-[#1e3a8a] hover:bg-[#1e3a8a]/90"
+                className="shrink-0 bg-[#1e3a8a] hover:bg-[#1e3a8a]/90"
                 disabled={
                   savingConn ||
+                  hubSwitching ||
                   (modalMode === 'add' && addStep === 'pick' && !pickId)
                 }
                 onClick={() => void saveConnection()}

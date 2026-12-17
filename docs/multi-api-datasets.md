@@ -93,7 +93,7 @@ Topoloji: Hub API + yerel DATA bir makinede; ikinci DATA başka makinede.
 
 ## Sürüm / kurulum paketi
 
-WinForms Setup sürümü: `ExfinApi.Setup.csproj` → örn. `1.0.30`.  
-GitHub Release: tag `api-setup-v1.0.30` (veya kullandığınız semver) → workflow `EXFIN API Setup Release` → asset `EXFIN.InsightAPI-Setup-<version>.exe`.
+WinForms Setup sürümü: `ExfinApi.Setup.csproj` → örn. `1.0.31`.  
+GitHub Release: tag `api-setup-v1.0.31` (veya kullandığınız semver) → workflow `EXFIN API Setup Release` → asset `EXFIN.InsightAPI-Setup-<version>.exe`.
 
-Kullanıcı şu an `1.0.17` kuruyorsa: yeni özellikleri almak için **yeni tag + GHA** ile EXE üretin; tag numarasını sizin kullandığınız kanala göre seçin (`1.0.30` önerilir; `1.0.17` üzerine yazmak isterseniz bilinçli downgrade/overwrite).
+Kullanıcı şu an eski sürüm kuruyorsa: yeni özellikleri almak için **yeni tag + GHA** ile EXE üretin (`1.0.31`+).

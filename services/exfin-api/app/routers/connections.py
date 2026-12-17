@@ -101,6 +101,20 @@ async def discover_databases(
     conn = None
     if connection_id:
         conn = await store.get_by_id(connection_id)
+        # Hub mismatch: id başka API store’undan kalmış olabilir → tenant_code ile dene
+        if not conn and tenant_code:
+            conn = await store.get_by_tenant_code(
+                tenant_code, include_inactive=True
+            )
+        if not conn:
+            raise HTTPException(
+                status_code=404,
+                detail=(
+                    "Connection not found — bu connection_id aktif Hub’da yok. "
+                    "Hub API adresini kontrol edip profilleri yenileyin "
+                    f"(id={str(connection_id)[:64]})."
+                ),
+            )
     elif tenant_code:
         conn = await store.get_by_tenant_code(tenant_code, include_inactive=True)
     else:
@@ -167,7 +181,14 @@ async def create_from_discovery(
     """Kaynak profilin host/user/şifresiyle her seçili DB için firm_connections satırı."""
     source = await store.get_by_id(body.source_connection_id)
     if not source or not source.mssql_ready:
-        raise HTTPException(status_code=404, detail="source_connection_id not found")
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                "Connection not found — source_connection_id aktif Hub’da yok. "
+                "Hub’ı doğrulayıp profilleri yenileyin "
+                f"(id={str(body.source_connection_id)[:64]})."
+            ),
+        )
 
     dbs = [d.strip() for d in (body.databases or []) if d and str(d).strip()]
     if body.database and str(body.database).strip():
@@ -257,7 +278,13 @@ async def get_connection(
 ):
     conn = await store.get_by_id(connection_id)
     if not conn:
-        raise HTTPException(status_code=404, detail="Connection not found")
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                "Connection not found — id aktif Hub store’unda yok "
+                "(Hub URL / marjan.lanly.app vs LAN API uyuşmazlığı olabilir)."
+            ),
+        )
     return {"success": True, "connection": _public(conn)}
 
 
@@ -270,7 +297,13 @@ async def patch_connection(
 ):
     existing = await store.get_by_id(connection_id)
     if not existing:
-        raise HTTPException(status_code=404, detail="Connection not found")
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                "Connection not found — id aktif Hub store’unda yok "
+                "(Hub değiştirildiyse profilleri yenileyin)."
+            ),
+        )
     payload = {"id": connection_id, "tenant_code": existing.tenant_code}
     payload.update(body.to_store_dict())
     try:

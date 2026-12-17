@@ -50,6 +50,7 @@ public sealed class MainForm : Form
     private readonly CheckBox _installSvc = new();
     private readonly CheckBox _authRequired = new();
     private readonly CheckBox _openFirewall = new();
+    private readonly CheckBox _cfTunnelExpose = new();
     private readonly CheckBox _useRedis = new();
     private readonly TextBox _redisUrl = new();
     private readonly CheckBox _useRabbit = new();
@@ -1030,15 +1031,24 @@ public sealed class MainForm : Form
         UiTheme.StyleCheckBox(_openFirewall);
         svc.Controls.Add(_openFirewall);
 
+        _cfTunnelExpose.Text =
+            "Public IP yok — Cloudflare Tunnel ile API'yi disa ac (lanly.app / quick tunnel)";
+        _cfTunnelExpose.Location = new Point(16, 128);
+        _cfTunnelExpose.AutoSize = true;
+        _cfTunnelExpose.Checked = false; // opt-in
+        UiTheme.StyleCheckBox(_cfTunnelExpose);
+        svc.Controls.Add(_cfTunnelExpose);
+
         var tipUrl = ServiceHelper.FormatClientApiUrl(8000, _firmCode?.Text);
         var tip = UiTheme.CreateSectionHint(
             $"Kurulum sonrasi BI istemci: VITE_EXFIN_API_URL={tipUrl}\n" +
-            "Firewall tikliyse inbound TCP (ExfinApi) acilir — BI istemciler disaridan baglanabilir.",
+            "Tunnel tikliyse: once https://{{kod}}.lanly.app; olmazsa cloudflared quick tunnel (*.trycloudflare.com).",
             660);
-        tip.Location = new Point(16, 132);
+        tip.Location = new Point(16, 160);
         tip.Size = new Size(660, 44);
         svc.Controls.Add(tip);
 
+        svc.Size = new Size(700, 230);
         panel.Controls.Add(svc);
         page.Controls.Add(panel);
         return page;
@@ -1482,40 +1492,76 @@ public sealed class MainForm : Form
             clientUrl = _publicApiUrl.Text.Trim().TrimEnd('/');
         }
 
-        // Cloudflare: https://{firma}.lanly.app → http://{kamuIP}:{port}
+        // Cloudflare: named lanly.app ve/veya opt-in quick tunnel (Public IP gerekmez)
         var lanlyMsg = "";
-        try
+        if (_cfTunnelExpose.Checked)
         {
-            _status.Text = "lanly.app hostname (Cloudflare DNS + tunnel)...";
-            Application.DoEvents();
-            var originIp = ServiceHelper.GetPreferredIPv4();
-            var originHttp = $"http://{originIp}:{apiPort}";
-            var lanly = LanlyHostnameClient.ProvisionAsync(firmCode, originHttp, firmName)
-                .GetAwaiter()
-                .GetResult();
-            if (lanly.Ok && !string.IsNullOrWhiteSpace(lanly.Url))
+            try
             {
-                clientUrl = lanly.Url.TrimEnd('/');
-                _publicApiUrl.Text = clientUrl;
-                _lanlyHint.Text = $"lanly.app hazir: {clientUrl} → {lanly.Origin ?? originHttp}";
-                lanlyMsg =
-                    $"lanly.app: {clientUrl} → {lanly.Origin ?? originHttp}";
+                _status.Text = "lanly.app hostname (Cloudflare DNS + tunnel)...";
+                Application.DoEvents();
+                var originIp = ServiceHelper.GetPreferredIPv4();
+                var originHttp = $"http://{originIp}:{apiPort}";
+                // Named tunnel tercihen loopback origin (cloudflared aynı makinede)
+                var lanlyOrigin = $"http://127.0.0.1:{apiPort}";
+                var lanly = LanlyHostnameClient.ProvisionAsync(firmCode, lanlyOrigin, firmName)
+                    .GetAwaiter()
+                    .GetResult();
+                if (!lanly.Ok)
+                {
+                    // Fallback: kamu/LAN origin (eski davranış)
+                    lanly = LanlyHostnameClient.ProvisionAsync(firmCode, originHttp, firmName)
+                        .GetAwaiter()
+                        .GetResult();
+                }
+                if (lanly.Ok && !string.IsNullOrWhiteSpace(lanly.Url))
+                {
+                    clientUrl = lanly.Url.TrimEnd('/');
+                    _publicApiUrl.Text = clientUrl;
+                    _lanlyHint.Text = $"lanly.app hazir: {clientUrl} → {lanly.Origin ?? lanlyOrigin}";
+                    lanlyMsg =
+                        $"lanly.app: {clientUrl} → {lanly.Origin ?? lanlyOrigin}";
+                }
+                else
+                {
+                    _status.Text = "Quick tunnel (cloudflared trycloudflare.com)...";
+                    Application.DoEvents();
+                    var qt = CloudflareTunnelHelper.Start(
+                        apiPort,
+                        namedLanlyUrl: clientUrl,
+                        preferNamed: false,
+                        forceQuick: true);
+                    if (qt.Ok && !string.IsNullOrWhiteSpace(qt.PublicUrl))
+                    {
+                        clientUrl = qt.PublicUrl!.TrimEnd('/');
+                        _publicApiUrl.Text = clientUrl;
+                        _lanlyHint.Text = $"Quick tunnel: {clientUrl}";
+                        lanlyMsg =
+                            $"lanly.app uyarisi: {lanly.Error ?? "basarisiz"} — quick tunnel: {clientUrl}";
+                    }
+                    else
+                    {
+                        _publicApiUrl.Text = clientUrl;
+                        lanlyMsg =
+                            $"lanly.app uyarisi: {lanly.Error ?? "basarisiz"} — {lanly.Message ?? ""}\n" +
+                            $"Quick tunnel: {qt.Error ?? "basarisiz"}\n" +
+                            $"Hedef URL: {clientUrl}";
+                        _lanlyHint.Text = TruncUi(lanlyMsg, 120);
+                    }
+                }
             }
-            else
+            catch (Exception ex)
             {
                 _publicApiUrl.Text = clientUrl;
-                // Hostname URL yine de merkezde https://{code}.lanly.app kalsın;
-                // DNS/ingress sonra api.lanly.app / script ile tamamlanabilir.
-                lanlyMsg =
-                    $"lanly.app uyarisi: {lanly.Error ?? "basarisiz"} — {lanly.Message ?? ""}\n" +
-                    $"Hedef URL yine: {clientUrl} (Dokploy lanly-api Redeploy veya scripts/provision-exfin-lanly-hostname.sh)";
+                lanlyMsg = "Cloudflare tunnel atlandi: " + ex.Message;
                 _lanlyHint.Text = TruncUi(lanlyMsg, 120);
             }
         }
-        catch (Exception ex)
+        else
         {
+            CloudflareTunnelHelper.StopQuickTunnelQuiet();
             _publicApiUrl.Text = clientUrl;
-            lanlyMsg = "lanly.app atlandi: " + ex.Message;
+            lanlyMsg = "Cloudflare Tunnel opt-in kapali (checkbox).";
             _lanlyHint.Text = TruncUi(lanlyMsg, 120);
         }
 
