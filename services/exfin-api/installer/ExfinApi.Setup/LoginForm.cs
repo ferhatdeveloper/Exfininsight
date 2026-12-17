@@ -77,7 +77,7 @@ public sealed class LoginForm : Form
         _stepFirms.BackColor = UiTheme.Surface;
         var firmLbl = new Label
         {
-            Text = "Firma / sube secin (her biri ayri API olabilir)",
+            Text = "Dataset / sube secin (ayri DB veya ayri Hub API)",
             Location = new Point(0, 4),
             Size = new Size(440, 22),
         };
@@ -203,7 +203,7 @@ public sealed class LoginForm : Form
         if (_firms.Items.Count > 0)
             _firms.SelectedIndex = defaultIdx;
         _hint.Text = $"{result.DisplayName ?? result.Username} — {result.Firms.Count} firma/sube";
-        _status.Text = "Firma secip Baglan'a basin.";
+        _status.Text = "Firma secip Baglan'a tiklayin.";
     }
 
     private async Task OnPrimaryAsync()

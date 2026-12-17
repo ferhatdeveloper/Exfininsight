@@ -170,6 +170,22 @@ export interface FirmConnectionPublic {
   source?: string;
 }
 
+/** `GET /connections/discover-databases` satırı (şifre yok). */
+export interface DiscoveredDatabase {
+  database: string;
+  database_id?: number;
+  create_date?: string;
+  state?: string;
+  logo_likely?: boolean;
+  has_capifirm?: boolean;
+  has_lg_tables?: boolean;
+  firm_count?: number;
+  firms?: { logo_nr?: number | null; name?: string; title?: string }[];
+  already_registered?: boolean;
+  suggested_tenant_code?: string;
+  probe_error?: string | null;
+}
+
 export type FirmConnectionUpsert = {
   tenant_code: string;
   name?: string;
@@ -1144,6 +1160,47 @@ class ExfinApiClient {
     mssql_password?: string;
   }): Promise<ApiResponse<{ success: boolean; error?: string }>> {
     return this.post('/connections/test', payload);
+  }
+
+  /** SQL Server’daki erişilebilir user DB’leri (şifre dönülmez). */
+  async discoverFirmDatabases(params?: {
+    connection_id?: string;
+    tenant_code?: string;
+    probe_logo?: boolean;
+  }): Promise<
+    ApiResponse<{
+      success: boolean;
+      source_connection_id?: string;
+      source_host?: string;
+      source_database?: string;
+      count?: number;
+      databases: DiscoveredDatabase[];
+    }>
+  > {
+    const q = new URLSearchParams();
+    if (params?.connection_id) q.set('connection_id', params.connection_id);
+    if (params?.tenant_code) q.set('tenant_code', params.tenant_code);
+    if (params?.probe_logo === false) q.set('probe_logo', 'false');
+    const qs = q.toString();
+    return this.get(`/connections/discover-databases${qs ? `?${qs}` : ''}`);
+  }
+
+  /** Keşfedilen DB’leri kaynak profil kimlik bilgisiyle firm_connections’a ekle. */
+  async createFirmConnectionsFromDiscovery(body: {
+    source_connection_id: string;
+    databases: string[];
+    is_active?: boolean;
+    is_default?: boolean;
+  }): Promise<
+    ApiResponse<{
+      success: boolean;
+      created_count: number;
+      skipped_count: number;
+      connections: FirmConnectionPublic[];
+      skipped: { database: string; reason: string }[];
+    }>
+  > {
+    return this.post('/connections/from-discovery', body);
   }
 
   // ============================================

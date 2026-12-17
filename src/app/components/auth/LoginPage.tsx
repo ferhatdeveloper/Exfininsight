@@ -1,8 +1,21 @@
 import React, { useMemo, useState } from 'react';
 import { useI18n } from '@/i18n';
-import { Lock, Eye, EyeOff, ArrowRight, Loader2, User, Server, Building2, ArrowLeft } from 'lucide-react';
+import {
+  Lock,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  Loader2,
+  User,
+  Server,
+  Building2,
+  ArrowLeft,
+  BarChart3,
+  Radio,
+  ShieldCheck,
+} from 'lucide-react';
 import { toast } from 'sonner';
-import { authClient, type LogoFirmChoice } from '@/lib/auth-client';
+import { authClient, firmChoiceKey, type LogoFirmChoice } from '@/lib/auth-client';
 import {
   clearStoredServer,
   getStoredServerCode,
@@ -50,14 +63,11 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
   const [pendingPass, setPendingPass] = useState('');
   const [displayName, setDisplayName] = useState('');
 
-  const stepLabel =
-    step === 'server' ? '01' : step === 'credentials' ? '02' : '03';
-  const brandBlurb =
-    step === 'server'
-      ? t('auth.serverCodeDesc')
-      : step === 'credentials'
-        ? t('auth.logoLoginDesc')
-        : t('auth.selectFirmDesc');
+  const features = [
+    { icon: BarChart3, text: t('auth.featureReports') },
+    { icon: Radio, text: t('auth.featureLive') },
+    { icon: ShieldCheck, text: t('auth.featureSecure') },
+  ];
 
   const goChangeServer = () => {
     clearStoredServer();
@@ -143,7 +153,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
         return;
       }
       const def = result.firms.find((f) => f.is_default) || result.firms[0];
-      setSelectedFirm(def.firm_code);
+      setSelectedFirm(firmChoiceKey(def));
       setStep('firms');
     } catch (err: any) {
       setError(err.message || t('auth.loginFailed'));
@@ -158,7 +168,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
     setError('');
     setIsLoading(true);
     try {
-      const firm = firms.find((f) => f.firm_code === selectedFirm);
+      const firm = firms.find((f) => firmChoiceKey(f) === selectedFirm);
       if (!firm) throw new Error(t('auth.selectFirmRequired'));
       await finishLogin(firm, pendingUser, pendingPass);
     } catch (err: any) {
@@ -169,90 +179,154 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
     }
   };
 
-  return (
-    <div className="login-2027 relative min-h-[100dvh] overflow-hidden" style={{ fontFamily: FONT_UI }}>
-      {/* Atmosphere — deep navy + cyan light, not purple/cream */}
-      <div className="pointer-events-none absolute inset-0 login-atmosphere" aria-hidden />
-      <div className="pointer-events-none absolute inset-0 login-mesh" aria-hidden />
-      <div className="pointer-events-none absolute inset-0 login-noise opacity-[0.35]" aria-hidden />
-      <div className="login-beam login-beam-a pointer-events-none absolute -left-1/4 top-0 h-[70%] w-[55%] rounded-full" aria-hidden />
-      <div className="login-beam login-beam-b pointer-events-none absolute -right-1/5 bottom-0 h-[55%] w-[45%] rounded-full" aria-hidden />
+  const formTitle =
+    step === 'server'
+      ? t('auth.serverCode')
+      : step === 'credentials'
+        ? t('auth.login')
+        : t('auth.selectFirmDesc');
 
-      <div className="relative z-10 mx-auto grid min-h-[100dvh] w-full max-w-[1180px] grid-cols-1 items-center gap-8 px-5 py-10 sm:px-8 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14 lg:px-10 lg:py-12">
-        {/* Brand — hero-level, one composition */}
-        <header className="login-enter login-enter-1 text-center lg:text-left">
-          <div className="mb-6 inline-flex items-center gap-3 lg:mb-8">
+  const formSubtitle =
+    step === 'server'
+      ? t('auth.serverCodeDesc')
+      : step === 'credentials'
+        ? t('auth.logoLoginDesc')
+        : `${displayName} — ${firms.length} ${t('auth.firmsAvailable')}`;
+
+  return (
+    <div
+      className="login-2027 relative flex min-h-[100dvh] flex-col lg:flex-row"
+      style={{ fontFamily: FONT_UI }}
+    >
+      {/* ── Left: brand / product (~52–55%) ── */}
+      <aside className="login-brand relative flex shrink-0 flex-col justify-between overflow-hidden px-6 py-7 sm:px-10 sm:py-9 lg:w-[54%] lg:min-h-[100dvh] lg:px-14 lg:py-12 xl:px-16">
+        <div className="pointer-events-none absolute inset-0 login-atmosphere" aria-hidden />
+        <div className="pointer-events-none absolute inset-0 login-mesh" aria-hidden />
+        <div className="pointer-events-none absolute inset-0 login-noise opacity-[0.4]" aria-hidden />
+        <div className="login-beam login-beam-a pointer-events-none absolute -left-1/4 top-0 h-[75%] w-[70%] rounded-full" aria-hidden />
+        <div className="login-beam login-beam-b pointer-events-none absolute -right-1/4 bottom-[-10%] h-[50%] w-[55%] rounded-full" aria-hidden />
+
+        {/* Decorative chart silhouette */}
+        <div className="login-viz pointer-events-none absolute inset-x-0 bottom-0 hidden h-[42%] opacity-40 lg:block" aria-hidden>
+          <svg viewBox="0 0 640 280" className="h-full w-full" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="loginVizFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="rgba(34,211,238,0.35)" />
+                <stop offset="100%" stopColor="rgba(34,211,238,0)" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M0 220 C80 200 120 140 180 150 C240 160 260 90 320 100 C380 110 400 60 460 70 C520 80 560 40 640 50 L640 280 L0 280 Z"
+              fill="url(#loginVizFill)"
+            />
+            <path
+              d="M0 220 C80 200 120 140 180 150 C240 160 260 90 320 100 C380 110 400 60 460 70 C520 80 560 40 640 50"
+              fill="none"
+              stroke="rgba(103,232,249,0.55)"
+              strokeWidth="2.5"
+            />
+            {[120, 220, 320, 420, 520].map((x, i) => (
+              <rect
+                key={x}
+                x={x}
+                y={160 - i * 18}
+                width="28"
+                height={80 + i * 18}
+                rx="4"
+                fill="rgba(148,163,184,0.12)"
+              />
+            ))}
+          </svg>
+        </div>
+
+        <div className="relative z-10">
+          <div className="login-enter login-enter-1 mb-5 inline-flex items-center gap-3 lg:mb-10">
             <div
-              className="flex h-12 w-12 items-center justify-center rounded-[14px] text-[15px] font-bold tracking-tight text-white sm:h-14 sm:w-14 sm:text-lg"
+              className="flex h-11 w-11 items-center justify-center rounded-[13px] text-[14px] font-bold tracking-tight text-white sm:h-12 sm:w-12 sm:text-[15px]"
               style={{
                 fontFamily: FONT_DISPLAY,
                 background: 'linear-gradient(145deg, #1e3a8a 0%, #0891b2 100%)',
-                boxShadow: '0 12px 40px rgba(8,145,178,0.22)',
+                boxShadow: '0 10px 32px rgba(8,145,178,0.28)',
               }}
             >
               EX
             </div>
-            <span className="text-[11px] font-semibold uppercase tracking-[0.28em] text-cyan-100/55">
-              Enterprise BI
+            <span className="text-[10px] font-semibold uppercase tracking-[0.3em] text-cyan-100/50 sm:text-[11px]">
+              {t('auth.brandEyebrow')}
             </span>
           </div>
 
           <h1
-            className="text-[clamp(2.6rem,6.5vw,4.75rem)] leading-[0.95] tracking-[-0.03em] text-white"
+            className="login-enter login-enter-2 text-[clamp(2.35rem,5.5vw,4.25rem)] leading-[0.92] tracking-[-0.035em] text-white"
             style={{ fontFamily: FONT_DISPLAY, fontWeight: 800 }}
           >
             EXFIN
-            <span className="block text-transparent" style={{
-              backgroundImage: 'linear-gradient(105deg, #e2e8f0 10%, #67e8f9 55%, #38bdf8 100%)',
-              WebkitBackgroundClip: 'text',
-              backgroundClip: 'text',
-            }}>
+            <span
+              className="mt-1 block text-transparent"
+              style={{
+                backgroundImage: 'linear-gradient(105deg, #e2e8f0 8%, #67e8f9 52%, #38bdf8 100%)',
+                WebkitBackgroundClip: 'text',
+                backgroundClip: 'text',
+              }}
+            >
               Insight
             </span>
           </h1>
 
-          <p className="mx-auto mt-5 max-w-[28rem] text-[15px] leading-relaxed text-slate-300/85 sm:text-base lg:mx-0 lg:mt-6">
-            {brandBlurb}
+          <p className="login-enter login-enter-3 mt-4 max-w-[26rem] text-[14px] leading-relaxed text-slate-300/90 sm:mt-5 sm:text-[15px] lg:mt-6 lg:text-base">
+            {t('auth.brandValue')}
           </p>
 
-          <div className="mt-8 hidden items-center gap-3 lg:flex">
-            <span className="text-[11px] font-semibold tabular-nums tracking-widest text-cyan-200/40">
-              {stepLabel}
-            </span>
-            <span className="h-px w-10 bg-gradient-to-r from-cyan-400/40 to-transparent" />
-            <span className="text-[11px] font-medium tracking-wide text-slate-400/80">
-              {step === 'server'
-                ? t('auth.serverCode')
-                : step === 'credentials'
-                  ? t('auth.logoUsername')
-                  : t('auth.selectFirmDesc')}
-            </span>
+          {/* Features — desktop / tablet brand panel */}
+          <ul className="login-enter login-enter-4 mt-7 hidden space-y-3.5 sm:block lg:mt-10">
+            {features.map(({ icon: Icon, text }) => (
+              <li key={text} className="flex items-start gap-3">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.06] text-cyan-300/90">
+                  <Icon className="h-4 w-4" strokeWidth={2} />
+                </span>
+                <span className="pt-1.5 text-[13px] font-medium leading-snug text-slate-200/90 sm:text-[14px]">
+                  {text}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <p className="relative z-10 mt-6 hidden text-[11px] font-medium tracking-wide text-slate-500 lg:block">
+          {t('auth.brandFooter')}
+        </p>
+      </aside>
+
+      {/* ── Right: login form (~45–48%) ── */}
+      <main className="login-form-pane relative flex flex-1 flex-col justify-center bg-[#f1f5f9] px-5 py-8 sm:px-10 sm:py-12 lg:w-[46%] lg:px-12 lg:py-14 xl:px-16">
+        <div
+          className="pointer-events-none absolute inset-0 opacity-70"
+          style={{
+            background:
+              'radial-gradient(ellipse 80% 50% at 90% 0%, rgba(14,165,233,0.08), transparent 55%), radial-gradient(ellipse 60% 40% at 10% 100%, rgba(30,58,138,0.06), transparent 50%)',
+          }}
+          aria-hidden
+        />
+
+        <div className="login-enter login-enter-2 relative z-10 mx-auto w-full max-w-[400px]">
+          <div className="mb-7 lg:mb-8">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-400">
+              {step === 'server' ? '01' : step === 'credentials' ? '02' : '03'}
+            </p>
+            <h2
+              className="mt-1.5 text-[1.45rem] font-bold tracking-tight text-slate-900 sm:text-[1.65rem]"
+              style={{ fontFamily: FONT_DISPLAY }}
+            >
+              {formTitle}
+            </h2>
+            <p className="mt-2 text-[13px] leading-relaxed text-slate-500 sm:text-[14px]">
+              {formSubtitle}
+            </p>
           </div>
-        </header>
 
-        {/* Form — luminous panel on navy (balanced, not dark-on-dark) */}
-        <div className="login-enter login-enter-2 mx-auto w-full max-w-[420px] lg:mx-0 lg:justify-self-end">
-          <div className="login-panel relative overflow-hidden rounded-[28px] border border-white/40 bg-[rgba(248,250,252,0.94)] p-7 shadow-[0_28px_80px_rgba(2,12,36,0.45)] backdrop-blur-md sm:p-9">
-            <div
-              className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full opacity-60"
-              style={{ background: 'radial-gradient(circle, rgba(14,165,233,0.18), transparent 70%)' }}
-              aria-hidden
-            />
-
+          <div className="login-panel relative overflow-hidden rounded-[24px] border border-slate-200/80 bg-white p-6 shadow-[0_20px_50px_rgba(15,23,42,0.08)] sm:p-8">
             {step === 'server' && (
-              <form key="server" className="login-form relative space-y-6" onSubmit={handleResolveServer}>
-                <div className="space-y-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">
-                    01
-                  </p>
-                  <h2
-                    className="text-[1.35rem] font-bold tracking-tight text-slate-900 sm:text-[1.5rem]"
-                    style={{ fontFamily: FONT_DISPLAY }}
-                  >
-                    {t('auth.serverCode')}
-                  </h2>
-                </div>
-
+              <form key="server" className="login-form relative space-y-5" onSubmit={handleResolveServer}>
                 {error && <ErrorBanner message={error} />}
 
                 <Field
@@ -274,12 +348,12 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
 
             {step === 'credentials' && (
               <form key="credentials" className="login-form relative space-y-5" onSubmit={handleIdentify}>
-                <div className="flex items-center justify-between gap-3 rounded-2xl bg-slate-100/90 px-3.5 py-2.5">
+                <div className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 px-3.5 py-2.5">
                   <p className="min-w-0 text-[12px] text-slate-500">
                     <span className="font-semibold text-slate-700">{t('auth.serverLabel')}</span>
-                    {serverCode ? (
-                      <span className="ml-1.5 font-mono text-[11px] font-medium text-[#1e3a8a]/80">
-                        ({serverCode})
+                    {(serverDisplay || serverCode) ? (
+                      <span className="ml-1.5 font-mono text-[11px] font-medium text-[#1e3a8a]/85">
+                        {serverDisplay || serverCode}
                       </span>
                     ) : null}
                   </p>
@@ -337,32 +411,31 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                 </label>
 
                 <PrimaryButton loading={isLoading} loadingLabel={t('auth.loggingIn')}>
-                  {t('auth.continue')}
+                  {t('auth.login')}
                 </PrimaryButton>
               </form>
             )}
 
             {step === 'firms' && (
               <form key="firms" className="login-form relative space-y-5" onSubmit={handleSelectFirm}>
-                <div className="space-y-1">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">
-                    {t('auth.selectFirmDesc')}
-                  </p>
-                  <p className="text-sm text-slate-600">
-                    {displayName} — {firms.length} {t('auth.firmsAvailable')}
-                  </p>
-                </div>
-
                 {error && <ErrorBanner message={error} />}
 
                 <div className="max-h-56 space-y-2 overflow-y-auto pr-0.5">
                   {firms.map((f) => {
-                    const selected = selectedFirm === f.firm_code;
+                    const key = firmChoiceKey(f);
+                    const selected = selectedFirm === key;
+                    const meta = [
+                      f.firm_code,
+                      f.database ? `DB ${f.database}` : null,
+                      f.api_base_url ? f.api_base_url.replace(/^https?:\/\//, '') : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ');
                     return (
                       <button
-                        key={`${f.firm_code}|${f.api_base_url || ''}`}
+                        key={key}
                         type="button"
-                        onClick={() => setSelectedFirm(f.firm_code)}
+                        onClick={() => setSelectedFirm(key)}
                         className={`group w-full rounded-2xl border px-3.5 py-3 text-left transition active:scale-[0.99] ${
                           selected
                             ? 'border-[#1e3a8a]/35 bg-[#1e3a8a]/[0.06] shadow-sm'
@@ -374,11 +447,15 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                             className={`mt-0.5 h-4 w-4 shrink-0 ${selected ? 'text-[#1e3a8a]' : 'text-slate-400'}`}
                           />
                           <div className="min-w-0">
-                            <div className="truncate text-[14px] font-semibold text-slate-900">{f.name}</div>
-                            <div className="truncate text-[12px] text-slate-500">
-                              {f.firm_code}
-                              {f.api_base_url ? ` · ${f.api_base_url}` : ''}
+                            <div className="truncate text-[14px] font-semibold text-slate-900">
+                              {f.name}
+                              {f.is_default ? (
+                                <span className="ml-1.5 text-[11px] font-medium text-[#1e3a8a]/70">
+                                  varsayılan
+                                </span>
+                              ) : null}
                             </div>
+                            <div className="truncate text-[12px] text-slate-500">{meta}</div>
                           </div>
                         </div>
                       </button>
@@ -413,22 +490,34 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
               </form>
             )}
           </div>
+
+          {/* Mobile feature chips under form */}
+          <ul className="mt-6 flex flex-wrap gap-2 sm:hidden">
+            {features.map(({ text }) => (
+              <li
+                key={text}
+                className="rounded-full border border-slate-200 bg-white/80 px-3 py-1 text-[11px] font-medium text-slate-600"
+              >
+                {text}
+              </li>
+            ))}
+          </ul>
         </div>
-      </div>
+      </main>
 
       <style>{`
         .login-atmosphere {
           background:
-            radial-gradient(ellipse 90% 70% at 12% 18%, rgba(34,211,238,0.16), transparent 52%),
-            radial-gradient(ellipse 70% 55% at 88% 82%, rgba(30,58,138,0.55), transparent 48%),
-            linear-gradient(152deg, #040914 0%, #0a162e 38%, #12306a 72%, #0b1528 100%);
+            radial-gradient(ellipse 85% 65% at 18% 22%, rgba(34,211,238,0.18), transparent 55%),
+            radial-gradient(ellipse 70% 50% at 85% 78%, rgba(30,58,138,0.5), transparent 50%),
+            linear-gradient(158deg, #030712 0%, #0a162e 36%, #12306a 70%, #071022 100%);
         }
         .login-mesh {
           background-image:
-            linear-gradient(rgba(148,163,184,0.07) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(148,163,184,0.07) 1px, transparent 1px);
-          background-size: 56px 56px;
-          mask-image: radial-gradient(ellipse 75% 65% at 45% 40%, #000 15%, transparent 72%);
+            linear-gradient(rgba(148,163,184,0.08) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(148,163,184,0.08) 1px, transparent 1px);
+          background-size: 48px 48px;
+          mask-image: radial-gradient(ellipse 70% 60% at 40% 35%, #000 20%, transparent 75%);
         }
         .login-noise {
           background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
@@ -436,25 +525,30 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           mix-blend-mode: soft-light;
         }
         .login-beam-a {
-          background: radial-gradient(circle, rgba(6,182,212,0.22), transparent 68%);
-          filter: blur(40px);
+          background: radial-gradient(circle, rgba(6,182,212,0.28), transparent 68%);
+          filter: blur(44px);
           animation: login-drift 14s ease-in-out infinite alternate;
         }
         .login-beam-b {
-          background: radial-gradient(circle, rgba(30,58,138,0.45), transparent 68%);
-          filter: blur(48px);
+          background: radial-gradient(circle, rgba(30,58,138,0.5), transparent 68%);
+          filter: blur(52px);
           animation: login-drift 16s ease-in-out 1.2s infinite alternate-reverse;
+        }
+        .login-viz {
+          animation: login-viz-fade 1.4s cubic-bezier(0.16, 1, 0.3, 1) 0.35s both;
         }
         .login-enter {
           animation: login-rise 0.85s cubic-bezier(0.16, 1, 0.3, 1) both;
         }
         .login-enter-1 { animation-delay: 0.04s; }
-        .login-enter-2 { animation-delay: 0.16s; }
+        .login-enter-2 { animation-delay: 0.12s; }
+        .login-enter-3 { animation-delay: 0.2s; }
+        .login-enter-4 { animation-delay: 0.3s; }
         .login-form {
           animation: login-form-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
         }
         .login-panel {
-          animation: login-panel-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
+          animation: login-panel-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both;
         }
         .login-field:focus-within {
           border-color: rgba(30, 58, 138, 0.45);
@@ -471,26 +565,35 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
           accent-color: #1e3a8a;
         }
         @keyframes login-rise {
-          from { opacity: 0; transform: translateY(22px); }
+          from { opacity: 0; transform: translateY(20px); }
           to { opacity: 1; transform: translateY(0); }
         }
         @keyframes login-panel-in {
-          from { opacity: 0; transform: translateY(28px) scale(0.985); }
+          from { opacity: 0; transform: translateY(24px) scale(0.985); }
           to { opacity: 1; transform: translateY(0) scale(1); }
         }
         @keyframes login-form-in {
-          from { opacity: 0; transform: translateX(10px); }
+          from { opacity: 0; transform: translateX(12px); }
           to { opacity: 1; transform: translateX(0); }
         }
         @keyframes login-drift {
           from { transform: translate3d(0, 0, 0); }
-          to { transform: translate3d(20px, -28px, 0); }
+          to { transform: translate3d(18px, -26px, 0); }
+        }
+        @keyframes login-viz-fade {
+          from { opacity: 0; transform: translateY(16px); }
+          to { opacity: 0.4; transform: translateY(0); }
         }
         @media (prefers-reduced-motion: reduce) {
-          .login-enter, .login-panel, .login-form, .login-beam-a, .login-beam-b {
+          .login-enter, .login-panel, .login-form, .login-beam-a, .login-beam-b, .login-viz {
             animation: none !important;
           }
           .login-field:focus-within { transform: none; }
+        }
+        @media (max-width: 1023px) {
+          .login-brand {
+            min-height: auto;
+          }
         }
       `}</style>
     </div>
@@ -539,7 +642,7 @@ function Field({
         {label}
       </label>
       <div
-        className={`login-field flex items-center gap-2 rounded-2xl border border-slate-200/90 bg-white px-3.5 transition duration-200 ${
+        className={`login-field flex items-center gap-2 rounded-2xl border border-slate-200/90 bg-slate-50/80 px-3.5 transition duration-200 ${
           trailing ? 'pr-2' : ''
         }`}
       >

@@ -38,6 +38,7 @@ import {
 import { cn } from '@/lib/utils';
 import {
   exfinApi,
+  type DiscoveredDatabase,
   type FirmConnectionPublic,
   type FirmConnectionUpsert,
 } from '@/lib/exfin-api';
@@ -170,6 +171,16 @@ export function ConnectionsHub() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<'add' | 'edit' | 'detail'>('add');
+  /** Ekle: önce API profilleri / SQL keşif, isteğe bağlı manuel form */
+  const [addStep, setAddStep] = useState<'pick' | 'manual'>('pick');
+  const [pickTab, setPickTab] = useState<'registered' | 'discover'>('registered');
+  const [pickId, setPickId] = useState<string | null>(null);
+  const [discovered, setDiscovered] = useState<DiscoveredDatabase[]>([]);
+  const [discoverSourceId, setDiscoverSourceId] = useState<string | null>(null);
+  const [discoverHost, setDiscoverHost] = useState<string>('');
+  const [discoverLoading, setDiscoverLoading] = useState(false);
+  const [discoverError, setDiscoverError] = useState<string | null>(null);
+  const [discoverSelected, setDiscoverSelected] = useState<Set<string>>(new Set());
   const [form, setForm] = useState<ConnForm>(emptyConn);
   const [savingConn, setSavingConn] = useState(false);
   const [testingConn, setTestingConn] = useState(false);
@@ -329,10 +340,101 @@ export function ConnectionsHub() {
     void loadLicense();
   }, [loadConnections, loadUsers, loadRoles, loadCatalog, loadLicense]);
 
+  const loadDiscovered = useCallback(
+    async (sourceId?: string | null) => {
+      const sid =
+        sourceId ||
+        pickId ||
+        firms.find((c) => c.is_default)?.id ||
+        firms[0]?.id ||
+        null;
+      if (!sid || sid === 'env-fallback') {
+        setDiscoverError(
+          'Keşif için kayıtlı bir SQL profili seçin (Setup’ta en az bir bağlantı).',
+        );
+        setDiscovered([]);
+        return;
+      }
+      setDiscoverLoading(true);
+      setDiscoverError(null);
+      try {
+        const res = await exfinApi.discoverFirmDatabases({ connection_id: sid });
+        const rows =
+          (res.data as any)?.databases || (res as any)?.databases || [];
+        setDiscovered(Array.isArray(rows) ? rows : []);
+        setDiscoverSourceId(
+          (res.data as any)?.source_connection_id ||
+            (res as any)?.source_connection_id ||
+            sid,
+        );
+        setDiscoverHost(
+          String(
+            (res.data as any)?.source_host ||
+              (res as any)?.source_host ||
+              '',
+          ),
+        );
+        if (!res.success) {
+          setDiscoverError(res.error || 'Keşif başarısız');
+        }
+      } catch (e) {
+        setDiscovered([]);
+        setDiscoverError(e instanceof Error ? e.message : 'Keşif başarısız');
+      } finally {
+        setDiscoverLoading(false);
+      }
+    },
+    [firms, pickId],
+  );
+
   const openAdd = () => {
     setForm(emptyConn());
     setModalMode('add');
+    setAddStep('pick');
+    setPickTab('registered');
+    setPickId(null);
+    setDiscoverSelected(new Set());
+    setDiscoverError(null);
     setModalOpen(true);
+    void loadConnections();
+  };
+
+  const addDiscoveredAsProfiles = async () => {
+    const source =
+      discoverSourceId ||
+      pickId ||
+      firms.find((c) => c.is_default)?.id ||
+      firms[0]?.id;
+    const dbs = Array.from(discoverSelected);
+    if (!source || dbs.length === 0) {
+      toast.error('Kaynak profil ve en az bir DB seçin');
+      return;
+    }
+    setSavingConn(true);
+    try {
+      const res = await exfinApi.createFirmConnectionsFromDiscovery({
+        source_connection_id: source,
+        databases: dbs,
+        is_active: true,
+        is_default: false,
+      });
+      if (!res.success) {
+        toast.error(res.error || 'Profiller eklenemedi');
+        return;
+      }
+      const created = (res.data as any)?.created_count ?? (res as any)?.created_count ?? 0;
+      const skipped = (res.data as any)?.skipped_count ?? (res as any)?.skipped_count ?? 0;
+      toast.success(
+        `${created} profil eklendi` +
+          (skipped ? ` · ${skipped} atlandı (zaten kayıtlı)` : ''),
+      );
+      setDiscoverSelected(new Set());
+      await loadConnections();
+      await loadDiscovered(source);
+      setPickTab('registered');
+    } finally {
+      setSavingConn(false);
+    }
   };
 
   const openEdit = () => {
@@ -379,7 +481,29 @@ export function ConnectionsHub() {
     };
   };
 
-  const runTest = async (): Promise<boolean> => {
+  const runTest = async (opts?: { connectionId?: string }): Promise<boolean> => {
+    // Ekle → profil seçimi: kayıtlı connection_id ile test (şifre yeniden yazılmaz)
+    if (modalMode === 'add' && addStep === 'pick') {
+      const id = opts?.connectionId || pickId;
+      if (!id) {
+        toast.error('Önce bir profil seçin');
+        return false;
+      }
+      setTestingConn(true);
+      try {
+        const res = await exfinApi.testFirmConnection({ connection_id: id });
+        const ok = res.success && (res.data as any)?.success !== false;
+        if (!ok) {
+          toast.error((res.data as any)?.error || res.error || 'Bağlantı testi başarısız');
+          return false;
+        }
+        toast.success('Bağlantı testi başarılı');
+        return true;
+      } finally {
+        setTestingConn(false);
+      }
+    }
+
     if (!form.host.trim() || !form.database.trim()) {
       toast.error('Server ve veritabanı zorunlu');
       return false;
@@ -406,7 +530,48 @@ export function ConnectionsHub() {
     }
   };
 
+  /** Setup’ta kayıtlı profili aktif / varsayılan yap — SQL yeniden yazılmaz */
+  const usePickedProfile = async (explicitId?: string) => {
+    const id = explicitId || pickId;
+    const row = firms.find((c) => c.id === id);
+    if (!row?.id) {
+      toast.error('Önce bir profil seçin');
+      return;
+    }
+    setPickId(row.id);
+    if (row.id === 'env-fallback') {
+      toast.message('Bu profil .env fallback; Setup’ta kaydedilince kalıcı olur');
+      setSelectedId(row.id);
+      setModalOpen(false);
+      return;
+    }
+    setSavingConn(true);
+    try {
+      const tested = await runTest({ connectionId: row.id });
+      if (!tested) return;
+      const res = await exfinApi.updateFirmConnection(row.id, {
+        is_active: true,
+        is_default: true,
+      });
+      if (!res.success) {
+        toast.error(res.error || 'Profil aktif edilemedi');
+        return;
+      }
+      toast.success(`“${row.name || row.tenant_code}” aktif edildi`);
+      setSelectedId(row.id);
+      setModalOpen(false);
+      setPickId(null);
+      await loadConnections();
+    } finally {
+      setSavingConn(false);
+    }
+  };
+
   const saveConnection = async () => {
+    if (modalMode === 'add' && addStep === 'pick') {
+      await usePickedProfile();
+      return;
+    }
     if (!form.name.trim() || !form.host.trim() || !form.database.trim()) {
       toast.error('Ad, server ve veritabanı zorunlu');
       return;
@@ -432,6 +597,7 @@ export function ConnectionsHub() {
         toast.success(modalMode === 'edit' ? 'Entegrasyon güncellendi' : 'Entegrasyon kaydedildi');
         setModalOpen(false);
         setForm(emptyConn());
+        setAddStep('pick');
         await loadConnections();
       }
     } finally {
@@ -686,13 +852,26 @@ export function ConnectionsHub() {
         {tab === 'integrations' ? (
           <>
             <div className="min-h-0 flex-1 overflow-auto p-3 sm:p-4">
+              <div className="mb-3 rounded-md border border-slate-200 bg-white px-3 py-2 text-[11px] leading-snug text-slate-600">
+                <strong className="font-semibold text-slate-800">LAN SQL ekle:</strong>{' '}
+                Hub API <span className="font-mono">192.168.1.9</span> üzerinde; yerel DATA{' '}
+                <span className="font-mono">LOGO2026</span> (
+                <span className="font-mono">127.0.0.1</span> veya{' '}
+                <span className="font-mono">.9</span>), uzak DATA{' '}
+                <span className="font-mono">LOGO2025</span> (
+                <span className="font-mono">192.168.1.10</span>) — iki ayrı profil. Keşif yalnızca
+                aynı SQL Server’daki DB’leri listeler; ikinci host için{' '}
+                <span className="font-medium text-slate-800">Yeni profil (manuel SQL)</span>.
+              </div>
               <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[960px] text-left text-sm">
+                  <table className="w-full min-w-[1080px] text-left text-sm">
                     <thead>
                       <tr style={{ backgroundColor: TEAL_HEADER }}>
                         {[
                           'Entegrasyon adı',
+                          'Server',
+                          'DB',
                           'Açıklama',
                           'Tip',
                           'Dil',
@@ -714,15 +893,16 @@ export function ConnectionsHub() {
                     <tbody>
                       {connLoading ? (
                         <tr>
-                          <td colSpan={9} className="px-3 py-10 text-center text-slate-500">
+                          <td colSpan={11} className="px-3 py-10 text-center text-slate-500">
                             <Loader2 className="mx-auto mb-2 h-5 w-5 animate-spin" />
                             Yükleniyor…
                           </td>
                         </tr>
                       ) : firms.length === 0 ? (
                         <tr>
-                          <td colSpan={9} className="px-3 py-12 text-center text-slate-400">
-                            Kayıtlı entegrasyon yok. Alt çubuktan Ekle ile MSSQL dataset ekleyin.
+                          <td colSpan={11} className="px-3 py-12 text-center text-slate-400">
+                            Kayıtlı entegrasyon yok. Ekle → Setup profili veya Yeni profil (manuel
+                            SQL). Örnek: LOGO2026 @ 127.0.0.1, LOGO2025 @ 192.168.1.10.
                           </td>
                         </tr>
                       ) : (
@@ -731,6 +911,9 @@ export function ConnectionsHub() {
                           const on = selectedId === c.id;
                           const st = (c.last_test_status || '').toLowerCase();
                           const ok = st === 'ok' || st === 'success' || st === 'successful';
+                          const hostLabel = c.mssql_host
+                            ? `${c.mssql_host}${c.mssql_port ? `:${c.mssql_port}` : ''}`
+                            : '—';
                           return (
                             <tr
                               key={c.id}
@@ -748,6 +931,17 @@ export function ConnectionsHub() {
                             >
                               <td className="px-3 py-2.5 font-medium text-slate-900">
                                 {c.name || c.tenant_code}
+                                {c.is_default ? (
+                                  <span className="ml-1.5 text-[10px] font-normal text-[#1e3a8a]">
+                                    varsayılan
+                                  </span>
+                                ) : null}
+                              </td>
+                              <td className="px-3 py-2.5 font-mono text-xs text-slate-700">
+                                {hostLabel}
+                              </td>
+                              <td className="px-3 py-2.5 font-mono text-xs text-slate-700">
+                                {c.mssql_database || '—'}
                               </td>
                               <td className="px-3 py-2.5 text-slate-600">
                                 {String(opts.description || c.name || c.tenant_code)}
@@ -1144,133 +1338,471 @@ export function ConnectionsHub() {
 
       {/* Integration modal */}
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="max-h-[90vh] max-w-lg overflow-y-auto">
+        <DialogContent
+          className={cn(
+            'max-h-[90vh] overflow-y-auto',
+            modalMode === 'add' && addStep === 'pick' ? 'max-w-2xl' : 'max-w-lg',
+          )}
+        >
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-[#1e3a8a]">
               <Info className="h-4 w-4" />
               {modalMode === 'add'
-                ? 'Entegrasyon bilgisi'
+                ? addStep === 'pick'
+                  ? 'SQL profilleri ve DATA keşfi'
+                  : 'Yeni entegrasyon profili'
                 : modalMode === 'edit'
                   ? 'Entegrasyonu düzenle'
                   : 'Entegrasyon detayı'}
             </DialogTitle>
           </DialogHeader>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1 sm:col-span-2">
-              <Label>Entegrasyon adı</Label>
-              <Input
-                disabled={readOnlyModal}
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-              />
+
+          {modalMode === 'add' && addStep === 'pick' ? (
+            <div className="space-y-3">
+              <div className="flex gap-1 border-b border-slate-200">
+                {(
+                  [
+                    { id: 'registered' as const, label: 'Kayıtlı profiller' },
+                    { id: 'discover' as const, label: "SQL’deki DATA’lar" },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={cn(
+                      'border-b-2 px-3 py-1.5 text-xs font-semibold',
+                      pickTab === t.id
+                        ? 'border-[#1e3a8a] text-[#1e3a8a]'
+                        : 'border-transparent text-slate-500 hover:text-slate-800',
+                    )}
+                    onClick={() => {
+                      setPickTab(t.id);
+                      if (t.id === 'discover') void loadDiscovered();
+                    }}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              {pickTab === 'registered' ? (
+                <>
+                  <p className="text-xs text-slate-500">
+                    Setup / API’de kayıtlı profiller (
+                    <span className="font-mono">GET /api/v1/connections</span>
+                    ). Tek satır = firm_connections kaydı. Aynı SQL host’ta başka
+                    DB’ler → “SQL’deki DATA’lar”; <strong>farklı host</strong> →
+                    manuel ikinci profil.
+                  </p>
+                  <div className="overflow-hidden rounded-md border border-slate-200">
+                    <div className="max-h-[min(50vh,360px)] overflow-auto">
+                      <table className="w-full min-w-[560px] text-left text-sm">
+                        <thead className="sticky top-0 bg-slate-50">
+                          <tr>
+                            {['Ad', 'Kod', 'Server', 'DB', 'Tip'].map((h) => (
+                              <th
+                                key={h}
+                                className="whitespace-nowrap px-2.5 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-600"
+                              >
+                                {h}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {connLoading ? (
+                            <tr>
+                              <td colSpan={5} className="px-3 py-8 text-center text-slate-500">
+                                <Loader2 className="mx-auto mb-1 h-4 w-4 animate-spin" />
+                                Profiller yükleniyor…
+                              </td>
+                            </tr>
+                          ) : firms.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="px-3 py-8 text-center text-slate-400">
+                                Kayıtlı profil yok. Setup’ta bağlantı ekleyin veya Yeni profil kullanın.
+                              </td>
+                            </tr>
+                          ) : (
+                            firms.map((c) => {
+                              const opts = (c.mssql_options || {}) as Record<string, unknown>;
+                              const on = pickId === c.id;
+                              return (
+                                <tr
+                                  key={c.id}
+                                  onClick={() => setPickId(c.id)}
+                                  onDoubleClick={() => {
+                                    setPickId(c.id);
+                                    void usePickedProfile(c.id);
+                                  }}
+                                  className={cn(
+                                    'cursor-pointer border-t border-slate-100',
+                                    on ? 'bg-[#1e3a8a]/[0.1]' : 'hover:bg-slate-50',
+                                  )}
+                                >
+                                  <td className="px-2.5 py-2 font-medium text-slate-900">
+                                    {c.name || c.tenant_code}
+                                    {c.is_default ? (
+                                      <span className="ml-1.5 text-[10px] font-normal text-[#1e3a8a]">
+                                        varsayılan
+                                      </span>
+                                    ) : null}
+                                  </td>
+                                  <td className="px-2.5 py-2 font-mono text-xs text-slate-600">
+                                    {c.tenant_code}
+                                  </td>
+                                  <td className="px-2.5 py-2 font-mono text-xs text-slate-600">
+                                    {c.mssql_host || '—'}
+                                    {c.mssql_port ? `:${c.mssql_port}` : ''}
+                                  </td>
+                                  <td className="px-2.5 py-2 font-mono text-xs text-slate-600">
+                                    {c.mssql_database || '—'}
+                                  </td>
+                                  <td className="px-2.5 py-2 text-xs text-slate-600">
+                                    {String(opts.integration_type || 'TigerWings')}
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs text-slate-500">
+                    Kaynak profilin SQL hesabıyla{' '}
+                    <span className="font-mono">sys.databases</span> + Logo ipucu (
+                    L_CAPIFIRM / LG_*). Şifre dönülmez. Host:{' '}
+                    <span className="font-mono">{discoverHost || '—'}</span>
+                  </p>
+                  <div className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] leading-snug text-amber-950">
+                    Keşif yalnızca <strong>aynı SQL Server</strong> üzerindeki
+                    DB’leri listeler. Hub API{' '}
+                    <span className="font-mono">.9</span> iken uzak DATA{' '}
+                    <span className="font-mono">192.168.1.10</span> /{' '}
+                    <span className="font-mono">LOGO2025</span> burada görünmez —{' '}
+                    <button
+                      type="button"
+                      className="font-semibold text-[#1e3a8a] underline-offset-2 hover:underline"
+                      onClick={() => {
+                        setForm(emptyConn());
+                        setAddStep('manual');
+                      }}
+                    >
+                      Yeni profil (manuel SQL)
+                    </button>{' '}
+                    ile LAN SQL host’unu ayrı ekleyin.
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Label className="text-xs text-slate-500">Keşif kaynağı</Label>
+                    <select
+                      className="h-8 min-w-[160px] rounded-md border border-slate-200 bg-white px-2 text-xs"
+                      value={discoverSourceId || pickId || firms[0]?.id || ''}
+                      onChange={(e) => {
+                        const id = e.target.value;
+                        setPickId(id);
+                        setDiscoverSourceId(id);
+                        void loadDiscovered(id);
+                      }}
+                    >
+                      {firms.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name || c.tenant_code} · {c.mssql_database}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-8 text-xs"
+                      disabled={discoverLoading}
+                      onClick={() => void loadDiscovered()}
+                    >
+                      {discoverLoading ? (
+                        <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="mr-1 h-3.5 w-3.5" />
+                      )}
+                      Yenile
+                    </Button>
+                  </div>
+                  {discoverError ? (
+                    <p className="text-xs text-rose-600">{discoverError}</p>
+                  ) : null}
+                  <div className="overflow-hidden rounded-md border border-slate-200">
+                    <div className="max-h-[min(50vh,360px)] overflow-auto">
+                      <table className="w-full min-w-[640px] text-left text-sm">
+                        <thead className="sticky top-0 bg-slate-50">
+                          <tr>
+                            {['', 'DB', 'Logo?', 'Firmalar', 'Durum'].map((h) => (
+                              <th
+                                key={h || 'chk'}
+                                className="whitespace-nowrap px-2.5 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-600"
+                              >
+                                {h}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {discoverLoading ? (
+                            <tr>
+                              <td colSpan={5} className="px-3 py-8 text-center text-slate-500">
+                                <Loader2 className="mx-auto mb-1 h-4 w-4 animate-spin" />
+                                SQL DATA’ları taranıyor…
+                              </td>
+                            </tr>
+                          ) : discovered.length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="px-3 py-8 text-center text-slate-400">
+                                Erişilebilir user DB bulunamadı.
+                              </td>
+                            </tr>
+                          ) : (
+                            discovered.map((d) => {
+                              const checked = discoverSelected.has(d.database);
+                              const disabled = !!d.already_registered;
+                              return (
+                                <tr
+                                  key={d.database}
+                                  className={cn(
+                                    'border-t border-slate-100',
+                                    disabled ? 'bg-slate-50/80 opacity-70' : 'hover:bg-slate-50',
+                                  )}
+                                >
+                                  <td className="px-2.5 py-2">
+                                    <input
+                                      type="checkbox"
+                                      disabled={disabled}
+                                      checked={checked}
+                                      onChange={() => {
+                                        setDiscoverSelected((prev) => {
+                                          const next = new Set(prev);
+                                          if (next.has(d.database)) next.delete(d.database);
+                                          else next.add(d.database);
+                                          return next;
+                                        });
+                                      }}
+                                    />
+                                  </td>
+                                  <td className="px-2.5 py-2 font-mono text-xs font-medium text-slate-900">
+                                    {d.database}
+                                    {d.suggested_tenant_code ? (
+                                      <span className="ml-1.5 font-sans text-[10px] text-slate-400">
+                                        → {d.suggested_tenant_code}
+                                      </span>
+                                    ) : null}
+                                  </td>
+                                  <td className="px-2.5 py-2 text-xs">
+                                    {d.logo_likely ? (
+                                      <span className="text-emerald-700">
+                                        Evet
+                                        {d.has_capifirm ? ' · CAPIFIRM' : ''}
+                                        {d.has_lg_tables && !d.has_capifirm ? ' · LG_*' : ''}
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-400">—</span>
+                                    )}
+                                  </td>
+                                  <td className="px-2.5 py-2 text-xs text-slate-600">
+                                    {d.firm_count
+                                      ? `${d.firm_count} firma`
+                                      : '—'}
+                                  </td>
+                                  <td className="px-2.5 py-2 text-xs">
+                                    {d.already_registered ? (
+                                      <span className="text-slate-500">Kayıtlı</span>
+                                    ) : (
+                                      <span className="text-[#1e3a8a]">Eklenebilir</span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="bg-[#1e3a8a] text-xs hover:bg-[#1e3a8a]/90"
+                    disabled={savingConn || discoverSelected.size === 0}
+                    onClick={() => void addDiscoveredAsProfiles()}
+                  >
+                    {savingConn ? (
+                      <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                    ) : null}
+                    Profil olarak ekle ({discoverSelected.size})
+                  </Button>
+                </>
+              )}
+
+              <div className="space-y-1">
+                <button
+                  type="button"
+                  className="text-xs font-medium text-[#1e3a8a] underline-offset-2 hover:underline"
+                  onClick={() => {
+                    setForm(emptyConn());
+                    setAddStep('manual');
+                  }}
+                >
+                  Yeni profil (manuel SQL)
+                </button>
+                <p className="text-[11px] text-slate-500">
+                  LAN SQL ekle: API{' '}
+                  <span className="font-mono">192.168.1.9</span>, yerel{' '}
+                  <span className="font-mono">127.0.0.1</span> / LOGO2026, uzak{' '}
+                  <span className="font-mono">192.168.1.10</span> / LOGO2025 — iki
+                  profil.
+                </p>
+              </div>
             </div>
-            <div className="space-y-1 sm:col-span-2">
-              <Label>Açıklama</Label>
-              <Input
-                disabled={readOnlyModal}
-                value={form.description}
-                onChange={(e) => setForm({ ...form, description: e.target.value })}
-              />
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {modalMode === 'add' && addStep === 'manual' ? (
+                <button
+                  type="button"
+                  className="sm:col-span-2 text-left text-xs font-medium text-slate-500 hover:text-[#1e3a8a]"
+                  onClick={() => setAddStep('pick')}
+                >
+                  ← Kayıtlı profillere dön
+                </button>
+              ) : null}
+              <div className="space-y-1 sm:col-span-2">
+                <Label>Entegrasyon adı</Label>
+                <Input
+                  disabled={readOnlyModal}
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1 sm:col-span-2">
+                <Label>Açıklama</Label>
+                <Input
+                  disabled={readOnlyModal}
+                  value={form.description}
+                  onChange={(e) => setForm({ ...form, description: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Dataset kodu</Label>
+                <Input
+                  className="font-mono"
+                  disabled={readOnlyModal || modalMode === 'edit'}
+                  value={form.tenant_code}
+                  placeholder={form.name || 'logo2026'}
+                  onChange={(e) => setForm({ ...form, tenant_code: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Tip</Label>
+                <select
+                  disabled={readOnlyModal}
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
+                  value={form.integration_type}
+                  onChange={(e) => setForm({ ...form, integration_type: e.target.value })}
+                >
+                  <option value="TigerWings">Tiger / Tiger Wings</option>
+                  <option value="GO">GO</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <Label>Dil</Label>
+                <select
+                  disabled={readOnlyModal}
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
+                  value={form.language}
+                  onChange={(e) => setForm({ ...form, language: e.target.value })}
+                >
+                  <option value="Turkish">Turkish</option>
+                  <option value="English">English</option>
+                  <option value="Arabic">Arabic</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <Label>DB tipi</Label>
+                <select
+                  disabled={readOnlyModal}
+                  className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
+                  value={form.db_type}
+                  onChange={(e) => setForm({ ...form, db_type: e.target.value })}
+                >
+                  <option value="SqlServer">SQL Server</option>
+                </select>
+              </div>
+              <div className="space-y-1 sm:col-span-2">
+                <Label>Server adresi</Label>
+                <Input
+                  disabled={readOnlyModal}
+                  value={form.host}
+                  placeholder="192.168.1.10 veya 127.0.0.1"
+                  onChange={(e) => setForm({ ...form, host: e.target.value })}
+                />
+                {modalMode === 'add' && addStep === 'manual' ? (
+                  <p className="text-[11px] text-slate-500">
+                    Hub API makinesi (<span className="font-mono">.9</span>) bu
+                    host:1433’e erişebilmeli. Keşif diğer host’taki DB’leri
+                    göstermez — uzak DATA için bu manuel formu kullanın.
+                  </p>
+                ) : null}
+              </div>
+              <div className="space-y-1">
+                <Label>Port</Label>
+                <Input
+                  type="number"
+                  disabled={readOnlyModal}
+                  value={form.port}
+                  onChange={(e) => setForm({ ...form, port: Number(e.target.value) || 1433 })}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Ana veritabanı</Label>
+                <Input
+                  disabled={readOnlyModal}
+                  value={form.database}
+                  placeholder="LOGO2026 veya LOGO2025"
+                  onChange={(e) => setForm({ ...form, database: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Kullanıcı</Label>
+                <Input
+                  disabled={readOnlyModal}
+                  value={form.username}
+                  onChange={(e) => setForm({ ...form, username: e.target.value })}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>Şifre</Label>
+                <Input
+                  type="password"
+                  disabled={readOnlyModal}
+                  value={form.password}
+                  placeholder={modalMode === 'edit' ? '(değiştirmek için yazın)' : ''}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                />
+              </div>
             </div>
-            <div className="space-y-1">
-              <Label>Dataset kodu</Label>
-              <Input
-                className="font-mono"
-                disabled={readOnlyModal || modalMode === 'edit'}
-                value={form.tenant_code}
-                placeholder={form.name || 'LOGO'}
-                onChange={(e) => setForm({ ...form, tenant_code: e.target.value })}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label>Tip</Label>
-              <select
-                disabled={readOnlyModal}
-                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
-                value={form.integration_type}
-                onChange={(e) => setForm({ ...form, integration_type: e.target.value })}
-              >
-                <option value="TigerWings">Tiger / Tiger Wings</option>
-                <option value="GO">GO</option>
-                <option value="Other">Other</option>
-              </select>
-            </div>
-            <div className="space-y-1">
-              <Label>Dil</Label>
-              <select
-                disabled={readOnlyModal}
-                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
-                value={form.language}
-                onChange={(e) => setForm({ ...form, language: e.target.value })}
-              >
-                <option value="Turkish">Turkish</option>
-                <option value="English">English</option>
-                <option value="Arabic">Arabic</option>
-              </select>
-            </div>
-            <div className="space-y-1">
-              <Label>DB tipi</Label>
-              <select
-                disabled={readOnlyModal}
-                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
-                value={form.db_type}
-                onChange={(e) => setForm({ ...form, db_type: e.target.value })}
-              >
-                <option value="SqlServer">SQL Server</option>
-              </select>
-            </div>
-            <div className="space-y-1 sm:col-span-2">
-              <Label>Server adresi</Label>
-              <Input
-                disabled={readOnlyModal}
-                value={form.host}
-                placeholder="192.168.1.10"
-                onChange={(e) => setForm({ ...form, host: e.target.value })}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label>Port</Label>
-              <Input
-                type="number"
-                disabled={readOnlyModal}
-                value={form.port}
-                onChange={(e) => setForm({ ...form, port: Number(e.target.value) || 1433 })}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label>Ana veritabanı</Label>
-              <Input
-                disabled={readOnlyModal}
-                value={form.database}
-                placeholder="LOGO"
-                onChange={(e) => setForm({ ...form, database: e.target.value })}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label>Kullanıcı</Label>
-              <Input
-                disabled={readOnlyModal}
-                value={form.username}
-                onChange={(e) => setForm({ ...form, username: e.target.value })}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label>Şifre</Label>
-              <Input
-                type="password"
-                disabled={readOnlyModal}
-                value={form.password}
-                placeholder={modalMode === 'edit' ? '(değiştirmek için yazın)' : ''}
-                onChange={(e) => setForm({ ...form, password: e.target.value })}
-              />
-            </div>
-          </div>
+          )}
+
           <DialogFooter className="gap-2 sm:gap-2">
-            {!readOnlyModal ? (
+            {!readOnlyModal &&
+            !(modalMode === 'add' && addStep === 'pick' && pickTab === 'discover') ? (
               <Button
                 type="button"
                 variant="outline"
-                disabled={testingConn || savingConn}
+                disabled={
+                  testingConn ||
+                  savingConn ||
+                  (modalMode === 'add' && addStep === 'pick' && !pickId)
+                }
                 onClick={() => void runTest()}
               >
                 {testingConn ? (
@@ -1282,15 +1814,21 @@ export function ConnectionsHub() {
             <Button type="button" variant="ghost" onClick={() => setModalOpen(false)}>
               {readOnlyModal ? 'Kapat' : 'Cancel'}
             </Button>
-            {!readOnlyModal ? (
+            {!readOnlyModal &&
+            !(modalMode === 'add' && addStep === 'pick' && pickTab === 'discover') ? (
               <Button
                 type="button"
                 className="bg-[#1e3a8a] hover:bg-[#1e3a8a]/90"
-                disabled={savingConn}
+                disabled={
+                  savingConn ||
+                  (modalMode === 'add' && addStep === 'pick' && !pickId)
+                }
                 onClick={() => void saveConnection()}
               >
                 {savingConn ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
-                Save
+                {modalMode === 'add' && addStep === 'pick'
+                  ? 'Bu profili kullan'
+                  : 'Save'}
               </Button>
             ) : null}
           </DialogFooter>

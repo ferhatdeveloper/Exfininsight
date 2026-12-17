@@ -26,10 +26,14 @@ public sealed class FirmChoice
     public string Period { get; set; } = "01";
     public string? ConnectionId { get; set; }
     public bool IsDefault { get; set; }
+    public string Database { get; set; } = "";
+    public string MssqlHost { get; set; } = "";
 
     public override string ToString()
     {
         var label = string.IsNullOrWhiteSpace(Name) ? FirmCode : $"{Name} ({FirmCode})";
+        if (!string.IsNullOrWhiteSpace(Database))
+            label += $" · DB {Database}";
         if (!string.IsNullOrWhiteSpace(ApiBaseUrl))
             return $"{label}  ·  {ApiBaseUrl}";
         return label;
@@ -143,6 +147,8 @@ public static class ApiClient
                         Period = el.TryGetProperty("period", out var pr) ? pr.GetString() ?? "01" : "01",
                         ConnectionId = el.TryGetProperty("connection_id", out var cid) ? cid.GetString() : null,
                         IsDefault = el.TryGetProperty("is_default", out var idf) && idf.ValueKind == JsonValueKind.True,
+                        Database = el.TryGetProperty("database", out var db) ? db.GetString() ?? "" : "",
+                        MssqlHost = el.TryGetProperty("mssql_host", out var mh) ? mh.GetString() ?? "" : "",
                     });
                 }
             }

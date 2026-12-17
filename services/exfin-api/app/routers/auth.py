@@ -416,6 +416,9 @@ async def logo_identify(
                     "connection_id": conn.id if conn.id != "env-fallback" else None,
                     "is_default": bool(conn.is_default),
                     "source": "connection" if conn.id != "env-fallback" else "env_fallback",
+                    "database": conn.mssql_database or "",
+                    "mssql_host": conn.mssql_host or "",
+                    "integration_type": "TigerWings",
                 }
             )
 
@@ -445,6 +448,9 @@ async def logo_identify(
                     "connection_id": None,
                     "is_default": True,
                     "source": "env_logo",
+                    "database": (fb.mssql_database if fb else None) or settings.mssql_database or "",
+                    "mssql_host": (fb.mssql_host if fb else None) or settings.mssql_host or "",
+                    "integration_type": "TigerWings",
                 }
             )
             matched_any = True
@@ -479,6 +485,9 @@ async def logo_identify(
                         "connection_id": row.get("connection_id"),
                         "is_default": bool(row.get("is_default")),
                         "source": "user_firm_access",
+                        "database": str(row.get("database") or row.get("mssql_database") or ""),
+                        "mssql_host": str(row.get("mssql_host") or ""),
+                        "integration_type": "TigerWings",
                     }
                 )
             if env_ok and not matched_any:

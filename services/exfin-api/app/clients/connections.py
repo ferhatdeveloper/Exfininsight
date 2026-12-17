@@ -127,7 +127,28 @@ class ConnectionStore:
             encoding="utf-8",
         )
 
+    def _normalize_row(self, row: dict[str, Any]) -> dict[str, Any]:
+        """Setup JSON üst seviye alanlarını mssql_options ile hizala."""
+        out = dict(row)
+        opts = _as_dict(out.get("mssql_options"))
+        for key in ("integration_type", "language", "db_type", "description"):
+            if key in out and out[key] not in (None, "") and key not in opts:
+                opts[key] = out[key]
+        if not opts.get("integration_type") and out.get("integration_type"):
+            opts["integration_type"] = out["integration_type"]
+        if not opts.get("description"):
+            opts["description"] = str(out.get("name") or out.get("tenant_code") or "")
+        if not opts.get("db_type"):
+            opts["db_type"] = "SqlServer"
+        if not opts.get("language"):
+            opts["language"] = "Turkish"
+        out["mssql_options"] = opts
+        if not out.get("tenant_code") and out.get("name"):
+            out["tenant_code"] = str(out["name"]).upper()
+        return out
+
     def _row_to_conn(self, row: dict[str, Any], *, source: str = "store") -> FirmConnection:
+        row = self._normalize_row(row)
         return FirmConnection(
             id=str(row.get("id") or ""),
             tenant_code=str(row.get("tenant_code") or "").upper(),
@@ -176,6 +197,31 @@ class ConnectionStore:
             source=source,
         )
 
+    @staticmethod
+    def _tenant_key(row: dict[str, Any]) -> str:
+        code = str(row.get("tenant_code") or "").strip().upper()
+        if code:
+            return code
+        return str(row.get("name") or "").strip().upper()
+
+    async def _merged_store_rows(self) -> list[tuple[dict[str, Any], str]]:
+        """Postgres + yerel firm_connections.json birleşik (tenant_code başına PG kazanır).
+
+        Setup WinForms JSON yazar; katalog PG boş olsa bile listede görünmeli.
+        """
+        by_code: dict[str, tuple[dict[str, Any], str]] = {}
+        for row in self._read_local():
+            key = self._tenant_key(row)
+            if key:
+                by_code[key] = (row, "local")
+        pg_rows = await self._pg_fetch_all()
+        if pg_rows is not None:
+            for row in pg_rows:
+                key = self._tenant_key(row)
+                if key:
+                    by_code[key] = (row, "postgres")
+        return [(r, src) for _, (r, src) in sorted(by_code.items(), key=lambda x: x[0])]
+
     def _payload_to_stored(
         self,
         body: dict[str, Any],
@@ -195,7 +241,15 @@ class ConnectionStore:
                     return self._enc(str(body[pk]))
             if enc_key in body and body[enc_key]:
                 return str(body[enc_key])
-            return str(existing.get(enc_key) or "")
+            # Mevcut encrypted veya Setup düz metin (mssql_password) koru
+            prev_enc = existing.get(enc_key)
+            if prev_enc:
+                return str(prev_enc)
+            for pk in plain_keys:
+                prev = existing.get(pk)
+                if prev not in (None, "", "***"):
+                    return self._enc(str(prev))
+            return ""
 
         mssql_host = body.get("mssql_host", existing.get("mssql_host") or "")
         mssql_database = body.get(
@@ -569,24 +623,27 @@ class ConnectionStore:
     async def list_connections(
         self, *, include_inactive: bool = False
     ) -> list[FirmConnection]:
-        pg_rows = await self._pg_fetch_all()
-        if pg_rows is not None:
-            rows = pg_rows
-            source = "postgres"
-        else:
-            rows = self._read_local()
-            source = "local"
-
         out: list[FirmConnection] = []
-        for row in rows:
+        for row, source in await self._merged_store_rows():
             if not include_inactive and not bool(row.get("is_active", True)):
                 continue
             out.append(self._row_to_conn(row, source=source))
+
+        # Setup tek-tenant: store boşsa .env MSSQL (maskeli public_dict)
+        if not out and getattr(self.settings, "allow_env_connection_fallback", True):
+            fb = self.env_fallback()
+            if fb:
+                out.append(fb)
         return out
 
     async def get_by_id(self, connection_id: str) -> Optional[FirmConnection]:
+        cid = str(connection_id or "").strip()
+        if not cid:
+            return None
+        if cid == "env-fallback":
+            return self.env_fallback()
         for c in await self.list_connections(include_inactive=True):
-            if c.id == connection_id:
+            if c.id == cid:
                 return c
         return None
 
@@ -605,23 +662,28 @@ class ConnectionStore:
         code = str(body.get("tenant_code") or "").strip().upper()
         existing_row: Optional[dict[str, Any]] = None
 
+        # Mevcut satırı PG veya yerel JSON'dan bul (şifre koruması için)
+        for r, _src in await self._merged_store_rows():
+            rid = str(r.get("id") or "")
+            rcode = self._tenant_key(r)
+            if body.get("id") and rid == str(body["id"]):
+                existing_row = r
+                break
+            if code and rcode == code:
+                existing_row = r
+                break
+
+        stored = self._payload_to_stored(body, existing=existing_row)
+        if not stored.get("mssql_host") or not stored.get("mssql_database"):
+            raise ConnectionStoreError(
+                "mssql_host and mssql_database are required", 400
+            )
+
         pg_rows = await self._pg_fetch_all()
         if pg_rows is not None:
-            for r in pg_rows:
-                rid = str(r.get("id") or "")
-                rcode = str(r.get("tenant_code") or "").upper()
-                if body.get("id") and rid == str(body["id"]):
-                    existing_row = r
-                    break
-                if code and rcode == code and bool(r.get("is_active", True)):
-                    existing_row = r
-                    break
-            stored = self._payload_to_stored(body, existing=existing_row)
-            if not stored.get("mssql_host") or not stored.get("mssql_database"):
-                raise ConnectionStoreError(
-                    "mssql_host and mssql_database are required", 400
-                )
             saved = await self._pg_upsert(stored)
+            # Yerel Setup dosyasını da senkron tut (tek kaynak hissi)
+            self._upsert_local_row(stored)
             logger.info(
                 "connection upserted tenant_code=%s id=%s source=postgres",
                 stored["tenant_code"],
@@ -629,33 +691,7 @@ class ConnectionStore:
             )
             return self._row_to_conn(saved, source="postgres")
 
-        # Local store
-        rows = self._read_local()
-        for r in rows:
-            if body.get("id") and str(r.get("id")) == str(body["id"]):
-                existing_row = r
-                break
-            if code and str(r.get("tenant_code") or "").upper() == code:
-                existing_row = r
-                break
-        stored = self._payload_to_stored(body, existing=existing_row)
-        if not stored.get("mssql_host") or not stored.get("mssql_database"):
-            raise ConnectionStoreError(
-                "mssql_host and mssql_database are required", 400
-            )
-        # Replace or append
-        new_rows = [
-            r
-            for r in rows
-            if str(r.get("id")) != stored["id"]
-            and str(r.get("tenant_code") or "").upper() != stored["tenant_code"]
-        ]
-        if stored.get("is_active"):
-            for r in new_rows:
-                if str(r.get("tenant_code") or "").upper() == stored["tenant_code"]:
-                    r["is_active"] = False
-        new_rows.append(stored)
-        self._write_local(new_rows)
+        self._upsert_local_row(stored)
         logger.info(
             "connection upserted tenant_code=%s id=%s source=local",
             stored["tenant_code"],
@@ -663,15 +699,39 @@ class ConnectionStore:
         )
         return self._row_to_conn(stored, source="local")
 
+    def _upsert_local_row(self, stored: dict[str, Any]) -> None:
+        rows = self._read_local()
+        new_rows = [
+            r
+            for r in rows
+            if str(r.get("id")) != stored["id"]
+            and self._tenant_key(r) != stored["tenant_code"]
+        ]
+        if stored.get("is_active"):
+            for r in new_rows:
+                if self._tenant_key(r) == stored["tenant_code"]:
+                    r["is_active"] = False
+        # Setup WinForms `mssql_password` (düz) okur; encrypted ile birlikte yaz
+        local_row = dict(stored)
+        enc = str(local_row.get("mssql_password_encrypted") or "")
+        if enc and not local_row.get("mssql_password"):
+            local_row["mssql_password"] = self._dec(enc)
+        logo_enc = str(local_row.get("logo_password_encrypted") or "")
+        if logo_enc and not local_row.get("logo_password"):
+            local_row["logo_password"] = self._dec(logo_enc)
+        new_rows.append(local_row)
+        self._write_local(new_rows)
+
     async def delete(self, connection_id: str) -> bool:
+        deleted = False
         if await self._pg_available() and await self._pg_fetch_all() is not None:
-            return await self._pg_delete(connection_id)
+            deleted = await self._pg_delete(connection_id)
         rows = self._read_local()
         new_rows = [r for r in rows if str(r.get("id")) != connection_id]
-        if len(new_rows) == len(rows):
-            return False
-        self._write_local(new_rows)
-        return True
+        if len(new_rows) != len(rows):
+            self._write_local(new_rows)
+            deleted = True
+        return deleted
 
     async def mark_test(self, connection_id: str, ok: bool) -> None:
         status = "ok" if ok else "fail"

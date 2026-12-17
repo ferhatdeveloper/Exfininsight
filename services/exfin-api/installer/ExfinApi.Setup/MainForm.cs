@@ -33,6 +33,9 @@ public sealed class MainForm : Form
     private readonly TextBox _mssqlUser = new();
     private readonly TextBox _mssqlPass = new();
     private readonly TextBox _driver = new();
+    private readonly ListView _integrations = new();
+    private readonly Label _integrationsHint = new();
+    private readonly List<LocalConnection> _connections = new();
     private readonly CheckBox _objEnabled = new();
     private readonly CheckBox _objWriteEnabled = new();
     private readonly CheckBox _objReadViaObject = new();
@@ -71,7 +74,7 @@ public sealed class MainForm : Form
 
         var header = UiTheme.CreateHeader(
             "API kurulum sihirbazi",
-            "Firma adi bir kez → merkez MSSQL → API servisi (LocalSystem). Sonra login: Logo kullanici → firma/sube.",
+            "Firma adi bir kez → birden fazla MSSQL dataset → API servisi. Login: Logo kullanici → dataset/sube.",
             ClientSize.Width);
 
         var tabs = new TabControl { Dock = DockStyle.Fill };
@@ -230,11 +233,44 @@ public sealed class MainForm : Form
         }
 
         // Logo kullanici/sifre UI'da bos kalsin — kullanici kendisi yazar.
-        // Kaydet/Upsert sirasinda bos alanlar varsayilan auth ile doldurulur (.env + connection).
+        // Kaydet/Upsert ederken bos alanlar varsayilan auth ile doldurulur (.env + connection).
         _logoUser.Text = "";
         _logoPass.Text = "";
         _logoUser.PlaceholderText = $"bos = {DefaultLoginCredentials.LogoUsername}";
         _logoPass.PlaceholderText = "bos = varsayilan auth";
+
+        // Kayitli dataset'ler (LOGO2026, LOGO2025, …)
+        _connections.Clear();
+        _connections.AddRange(FirmRegistry.ListLocalConnections());
+        if (_connections.Count == 0
+            && !string.IsNullOrWhiteSpace(_mssqlHost.Text)
+            && !string.IsNullOrWhiteSpace(_mssqlDb.Text))
+        {
+            var seedCode = FirmRegistry.NormalizeFirmCode(_firmCode.Text);
+            if (seedCode.Length < 2)
+                seedCode = FirmRegistry.SuggestCodeFromName(_mssqlDb.Text);
+            if (!int.TryParse(_mssqlPort.Text.Trim(), out var seedPort)) seedPort = 1433;
+            _connections.Add(new LocalConnection
+            {
+                TenantCode = seedCode,
+                Name = string.IsNullOrWhiteSpace(_firmName.Text) ? seedCode : _firmName.Text.Trim(),
+                FirmNo = string.IsNullOrWhiteSpace(_firm.Text) ? "001" : _firm.Text.Trim(),
+                Period = string.IsNullOrWhiteSpace(_period.Text) ? "01" : _period.Text.Trim(),
+                MssqlHost = _mssqlHost.Text.Trim(),
+                MssqlPort = seedPort,
+                MssqlDatabase = _mssqlDb.Text.Trim(),
+                MssqlUser = _mssqlUser.Text.Trim(),
+                MssqlPassword = _mssqlPass.Text,
+                MssqlDriver = string.IsNullOrWhiteSpace(_driver.Text)
+                    ? "ODBC Driver 17 for SQL Server"
+                    : _driver.Text.Trim(),
+                LogoUsername = DefaultLoginCredentials.LogoUsername,
+                LogoPassword = DefaultLoginCredentials.LogoPassword,
+                IsDefault = true,
+                IsActive = true,
+            });
+        }
+        RefreshIntegrationsList();
 
         // Merkezden lisans / kilit / public URL
         var code = FirmRegistry.NormalizeFirmCode(_firmCode.Text);
@@ -538,32 +574,250 @@ public sealed class MainForm : Form
 
     private TabPage BuildMssqlTab()
     {
-        var page = new TabPage("2. Merkez DB");
+        var page = new TabPage("2. Entegrasyonlar");
         UiTheme.StyleTabPage(page);
         var panel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8), AutoScroll = true, BackColor = UiTheme.Background };
 
-        var group = UiTheme.CreateGroup("Merkez / katalog MSSQL");
+        var group = UiTheme.CreateGroup("Veri baglantilari (tek Hub — birden fazla MSSQL DB)");
         group.Location = new Point(8, 8);
-        group.Size = new Size(700, 320);
+        group.Size = new Size(700, 520);
 
-        var y = 28;
-        y = AddField(group, "Host", _mssqlHost, y);
-        y = AddField(group, "Port", _mssqlPort, y);
-        y = AddField(group, "Database", _mssqlDb, y);
-        y = AddField(group, "Kullanici", _mssqlUser, y);
-        y = AddField(group, "Sifre", _mssqlPass, y, password: true);
-        y = AddField(group, "ODBC Driver", _driver, y);
+        _integrations.Location = new Point(16, 28);
+        _integrations.Size = new Size(660, 280);
+        _integrations.View = View.Details;
+        _integrations.FullRowSelect = true;
+        _integrations.MultiSelect = false;
+        _integrations.HideSelection = false;
+        _integrations.GridLines = true;
+        _integrations.Columns.Add("Ad", 140);
+        _integrations.Columns.Add("Kod", 90);
+        _integrations.Columns.Add("Tip", 90);
+        _integrations.Columns.Add("Veritabani", 120);
+        _integrations.Columns.Add("Sunucu", 110);
+        _integrations.Columns.Add("Test", 70);
+        _integrations.DoubleClick += (_, _) => EditSelectedIntegration();
+        group.Controls.Add(_integrations);
 
-        var hint = UiTheme.CreateSectionHint(
-            "Logo ERP veritabani. Kaydet oncesi ODBC ile SELECT 1 dogrulanir — hataliysa kayit yok.",
-            640);
-        hint.Location = new Point(16, y + 8);
-        hint.Size = new Size(660, 36);
-        group.Controls.Add(hint);
+        var btnAdd = new Button { Text = "Ekle", Width = 88, Location = new Point(16, 320) };
+        UiTheme.StylePrimaryButton(btnAdd);
+        btnAdd.Click += (_, _) => AddIntegration();
+        group.Controls.Add(btnAdd);
+
+        var btnEdit = new Button { Text = "Duzenle", Width = 88, Location = new Point(112, 320) };
+        UiTheme.StyleSecondaryButton(btnEdit);
+        btnEdit.Click += (_, _) => EditSelectedIntegration();
+        group.Controls.Add(btnEdit);
+
+        var btnDel = new Button { Text = "Sil", Width = 72, Location = new Point(208, 320) };
+        UiTheme.StyleSecondaryButton(btnDel);
+        btnDel.Click += (_, _) => DeleteSelectedIntegration();
+        group.Controls.Add(btnDel);
+
+        var btnTestOne = new Button { Text = "Test", Width = 72, Location = new Point(288, 320) };
+        UiTheme.StyleSecondaryButton(btnTestOne);
+        btnTestOne.Click += (_, _) => TestSelectedIntegration();
+        group.Controls.Add(btnTestOne);
+
+        var btnDefault = new Button { Text = "Varsayilan yap", Width = 120, Location = new Point(368, 320) };
+        UiTheme.StyleSecondaryButton(btnDefault);
+        btnDefault.Click += (_, _) => SetSelectedAsDefault();
+        group.Controls.Add(btnDefault);
+
+        // Gizli alanlar — varsayilan baglantidan SyncDefaultFieldsToMssqlBoxes
+        _mssqlHost.Visible = false;
+        _mssqlPort.Visible = false;
+        _mssqlDb.Visible = false;
+        _mssqlUser.Visible = false;
+        _mssqlPass.Visible = false;
+        _driver.Visible = false;
+        group.Controls.Add(_mssqlHost);
+        group.Controls.Add(_mssqlPort);
+        group.Controls.Add(_mssqlDb);
+        group.Controls.Add(_mssqlUser);
+        group.Controls.Add(_mssqlPass);
+        group.Controls.Add(_driver);
+
+        _integrationsHint.Location = new Point(16, 368);
+        _integrationsHint.Size = new Size(660, 100);
+        _integrationsHint.Text =
+            "LAN ornek (tek Hub @ .9): LOGO2026 = 127.0.0.1, LOGO2025 = 192.168.1.10.\n" +
+            "Farkli SQL host = iki satir; her biri ayri tenant_code (login dataset).\n" +
+            "Varsayilan → .env MSSQL_* ve servis baslangic baglantisi.\n" +
+            "ADMIN / 142536 bos birakilirsa her baglantiya yazilir.\n" +
+            "Baska Hub (farkli API sunucu): ayri Setup veya api_base_url / Server Code.";
+        UiTheme.StyleLabel(_integrationsHint, muted: true);
+        group.Controls.Add(_integrationsHint);
 
         panel.Controls.Add(group);
         page.Controls.Add(panel);
         return page;
+    }
+
+    private void RefreshIntegrationsList()
+    {
+        _integrations.BeginUpdate();
+        _integrations.Items.Clear();
+        foreach (var c in _connections.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            var item = new ListViewItem(c.Name);
+            item.SubItems.Add(c.TenantCode);
+            item.SubItems.Add(string.IsNullOrWhiteSpace(c.IntegrationType) ? "TigerWings" : c.IntegrationType);
+            item.SubItems.Add(c.MssqlDatabase);
+            item.SubItems.Add(c.MssqlHost);
+            var test = c.LastTestStatus == "ok" ? "OK" : (c.LastTestStatus ?? "—");
+            if (c.IsDefault) test += " ★";
+            item.SubItems.Add(test);
+            item.Tag = c;
+            _integrations.Items.Add(item);
+        }
+        _integrations.EndUpdate();
+        SyncDefaultFieldsToMssqlBoxes();
+    }
+
+    private void SyncDefaultFieldsToMssqlBoxes()
+    {
+        var d = _connections.FirstOrDefault(c => c.IsDefault)
+                ?? _connections.FirstOrDefault();
+        if (d is null) return;
+        _mssqlHost.Text = d.MssqlHost;
+        _mssqlPort.Text = d.MssqlPort.ToString();
+        _mssqlDb.Text = d.MssqlDatabase;
+        _mssqlUser.Text = d.MssqlUser;
+        _mssqlPass.Text = d.MssqlPassword;
+        _driver.Text = d.MssqlDriver;
+        if (!string.IsNullOrWhiteSpace(d.FirmNo)) _firm.Text = d.FirmNo;
+        if (!string.IsNullOrWhiteSpace(d.Period)) _period.Text = d.Period;
+    }
+
+    private LocalConnection? SelectedConnection()
+    {
+        if (_integrations.SelectedItems.Count == 0) return null;
+        return _integrations.SelectedItems[0].Tag as LocalConnection;
+    }
+
+    private void AddIntegration()
+    {
+        var seed = new LocalConnection
+        {
+            MssqlHost = string.IsNullOrWhiteSpace(_mssqlHost.Text) ? "127.0.0.1" : _mssqlHost.Text.Trim(),
+            MssqlPort = int.TryParse(_mssqlPort.Text, out var p) ? p : 1433,
+            MssqlUser = string.IsNullOrWhiteSpace(_mssqlUser.Text) ? "sa" : _mssqlUser.Text.Trim(),
+            MssqlDriver = string.IsNullOrWhiteSpace(_driver.Text)
+                ? "ODBC Driver 17 for SQL Server"
+                : _driver.Text.Trim(),
+            FirmNo = string.IsNullOrWhiteSpace(_firm.Text) ? "001" : _firm.Text.Trim(),
+            Period = string.IsNullOrWhiteSpace(_period.Text) ? "01" : _period.Text.Trim(),
+            LogoUsername = string.IsNullOrWhiteSpace(_logoUser.Text)
+                ? DefaultLoginCredentials.LogoUsername
+                : _logoUser.Text.Trim(),
+            LogoPassword = string.IsNullOrEmpty(_logoPass.Text)
+                ? DefaultLoginCredentials.LogoPassword
+                : _logoPass.Text,
+            IsDefault = _connections.Count == 0,
+        };
+        // Ilk dataset: hub firma kodunu oner
+        if (_connections.Count == 0)
+        {
+            var hub = FirmRegistry.NormalizeFirmCode(_firmCode.Text);
+            if (hub.Length >= 2)
+            {
+                seed.TenantCode = hub;
+                seed.Name = string.IsNullOrWhiteSpace(_firmName.Text) ? hub : _firmName.Text.Trim();
+            }
+        }
+
+        using var dlg = new ConnectionEditForm(seed);
+        if (dlg.ShowDialog(this) != DialogResult.OK || dlg.Result is null) return;
+        UpsertConnectionInMemory(dlg.Result);
+        RefreshIntegrationsList();
+    }
+
+    private void EditSelectedIntegration()
+    {
+        var cur = SelectedConnection();
+        if (cur is null)
+        {
+            MessageBox.Show("Once bir satir secin.", "Entegrasyonlar", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        using var dlg = new ConnectionEditForm(cur);
+        if (dlg.ShowDialog(this) != DialogResult.OK || dlg.Result is null) return;
+        UpsertConnectionInMemory(dlg.Result);
+        RefreshIntegrationsList();
+    }
+
+    private void DeleteSelectedIntegration()
+    {
+        var cur = SelectedConnection();
+        if (cur is null) return;
+        if (MessageBox.Show(
+                $"'{cur.Name}' silinsin mi?",
+                "Sil",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question) != DialogResult.Yes)
+            return;
+        _connections.RemoveAll(c => string.Equals(c.Id, cur.Id, StringComparison.OrdinalIgnoreCase));
+        if (_connections.Count > 0 && !_connections.Any(c => c.IsDefault))
+            _connections[0].IsDefault = true;
+        RefreshIntegrationsList();
+    }
+
+    private void TestSelectedIntegration()
+    {
+        var cur = SelectedConnection();
+        if (cur is null)
+        {
+            MessageBox.Show("Once bir satir secin.", "Test", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            var (ok, msg) = ServiceHelper.TestMssql(
+                cur.MssqlHost, cur.MssqlPort, cur.MssqlDatabase, cur.MssqlUser, cur.MssqlPassword, cur.MssqlDriver);
+            cur.LastTestAt = DateTimeOffset.UtcNow.ToString("O");
+            cur.LastTestStatus = ok ? "ok" : "fail";
+            RefreshIntegrationsList();
+            _status.Text = TruncUi(msg, 120);
+            MessageBox.Show(msg, ok ? "Test OK" : "Test basarisiz", MessageBoxButtons.OK,
+                ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            Cursor = Cursors.Default;
+        }
+    }
+
+    private void SetSelectedAsDefault()
+    {
+        var cur = SelectedConnection();
+        if (cur is null) return;
+        foreach (var c in _connections)
+            c.IsDefault = string.Equals(c.Id, cur.Id, StringComparison.OrdinalIgnoreCase);
+        RefreshIntegrationsList();
+    }
+
+    private void UpsertConnectionInMemory(LocalConnection c)
+    {
+        var idx = _connections.FindIndex(x =>
+            string.Equals(x.Id, c.Id, StringComparison.OrdinalIgnoreCase));
+        if (idx < 0)
+        {
+            // Ayni tenant_code varsa guncelle
+            idx = _connections.FindIndex(x =>
+                string.Equals(x.TenantCode, c.TenantCode, StringComparison.OrdinalIgnoreCase));
+        }
+        if (c.IsDefault)
+        {
+            foreach (var x in _connections)
+                x.IsDefault = false;
+        }
+        if (idx >= 0)
+            _connections[idx] = c;
+        else
+            _connections.Add(c);
+        if (_connections.Count > 0 && !_connections.Any(x => x.IsDefault))
+            _connections[0].IsDefault = true;
     }
 
     private TabPage BuildObjectTab()
@@ -919,6 +1173,22 @@ public sealed class MainForm : Form
 
     private void TestMssql()
     {
+        SyncDefaultFieldsToMssqlBoxes();
+        var cur = SelectedConnection()
+                  ?? _connections.FirstOrDefault(c => c.IsDefault)
+                  ?? _connections.FirstOrDefault();
+        if (cur is not null)
+        {
+            var (okOne, msgOne) = ServiceHelper.TestMssql(
+                cur.MssqlHost, cur.MssqlPort, cur.MssqlDatabase, cur.MssqlUser, cur.MssqlPassword, cur.MssqlDriver);
+            cur.LastTestAt = DateTimeOffset.UtcNow.ToString("O");
+            cur.LastTestStatus = okOne ? "ok" : "fail";
+            RefreshIntegrationsList();
+            _status.Text = msgOne;
+            MessageBox.Show(msgOne, okOne ? "MSSQL OK" : "MSSQL", MessageBoxButtons.OK,
+                okOne ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+            return;
+        }
         if (!int.TryParse(_mssqlPort.Text.Trim(), out var port)) port = 1433;
         var (ok, msg) = ServiceHelper.TestMssql(
             _mssqlHost.Text.Trim(),
@@ -1034,14 +1304,24 @@ public sealed class MainForm : Form
             firmName = lockedName;
         }
 
+        if (_connections.Count == 0)
+        {
+            MessageBox.Show(
+                "En az bir entegrasyon / dataset ekleyin (sekme 2. Entegrasyonlar → Ekle).",
+                "Eksik",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            return;
+        }
+        SyncDefaultFieldsToMssqlBoxes();
         if (string.IsNullOrWhiteSpace(_mssqlHost.Text) || string.IsNullOrWhiteSpace(_mssqlDb.Text))
         {
-            MessageBox.Show("MSSQL host ve database zorunlu.", "Eksik", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show("Varsayilan dataset: MSSQL host ve database zorunlu.", "Eksik", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
         if (string.IsNullOrWhiteSpace(_mssqlUser.Text))
         {
-            MessageBox.Show("MSSQL kullanici zorunlu.", "Eksik", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show("Varsayilan dataset: MSSQL kullanici zorunlu.", "Eksik", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
 
@@ -1078,26 +1358,35 @@ public sealed class MainForm : Form
         if (!int.TryParse(_apiPort.Text.Trim(), out var apiPort)) apiPort = 8000;
         if (!int.TryParse(_mssqlPort.Text.Trim(), out var mssqlPort)) mssqlPort = 1433;
 
-        // SQL dogru degilse kayit yok
-        _status.Text = "MSSQL dogrulaniyor...";
+        // Tum dataset'ler dogrulanir — biri hataliysa kayit yok
+        _status.Text = "MSSQL dataset'ler dogrulaniyor...";
         Application.DoEvents();
-        var (sqlOk, sqlMsg) = ServiceHelper.TestMssql(
-            _mssqlHost.Text.Trim(),
-            mssqlPort,
-            _mssqlDb.Text.Trim(),
-            _mssqlUser.Text.Trim(),
-            _mssqlPass.Text,
-            _driver.Text.Trim());
-        if (!sqlOk)
+        foreach (var conn in _connections)
         {
-            _status.Text = sqlMsg;
-            MessageBox.Show(
-                "SQL bilgileri dogru degil — kayit yapilmaz.\n\n" + sqlMsg,
-                "MSSQL",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Error);
-            return;
+            var (sqlOk, sqlMsg) = ServiceHelper.TestMssql(
+                conn.MssqlHost,
+                conn.MssqlPort > 0 ? conn.MssqlPort : 1433,
+                conn.MssqlDatabase,
+                conn.MssqlUser,
+                conn.MssqlPassword,
+                conn.MssqlDriver);
+            conn.LastTestAt = DateTimeOffset.UtcNow.ToString("O");
+            conn.LastTestStatus = sqlOk ? "ok" : "fail";
+            if (!sqlOk)
+            {
+                RefreshIntegrationsList();
+                _status.Text = sqlMsg;
+                MessageBox.Show(
+                    $"'{conn.Name}' SQL dogru degil — kayit yapilmaz.\n\n" + sqlMsg,
+                    "MSSQL",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                return;
+            }
         }
+        RefreshIntegrationsList();
+        SyncDefaultFieldsToMssqlBoxes();
+        if (!int.TryParse(_mssqlPort.Text.Trim(), out mssqlPort)) mssqlPort = 1433;
 
         var firmNo = string.IsNullOrWhiteSpace(_firm.Text) ? "001" : _firm.Text.Trim();
         var period = string.IsNullOrWhiteSpace(_period.Text) ? "01" : _period.Text.Trim();
@@ -1389,19 +1678,27 @@ public sealed class MainForm : Form
                 ExfinApiUrl = clientUrl,
             };
             FirmRegistry.MarkSetupCompleted(profile);
-            FirmRegistry.UpsertLocalConnection(
-                firmCode,
-                firmName,
-                firmNo,
-                period,
-                _mssqlHost.Text.Trim(),
-                mssqlPort,
-                _mssqlDb.Text.Trim(),
-                _mssqlUser.Text.Trim(),
-                _mssqlPass.Text,
-                _driver.Text.Trim(),
-                logoUsername,
-                logoPassword);
+            // Hub kimligi + tum dataset'ler (LOGO2026, LOGO2025, …)
+            foreach (var conn in _connections)
+            {
+                if (string.IsNullOrWhiteSpace(conn.LogoUsername))
+                    conn.LogoUsername = logoUsername;
+                if (string.IsNullOrEmpty(conn.LogoPassword))
+                    conn.LogoPassword = logoPassword;
+                // Hub ADMIN ile uyum: bos kalanlar varsayilan auth
+                if (string.IsNullOrWhiteSpace(conn.LogoUsername))
+                    conn.LogoUsername = DefaultLoginCredentials.LogoUsername;
+                if (string.IsNullOrEmpty(conn.LogoPassword))
+                    conn.LogoPassword = DefaultLoginCredentials.LogoPassword;
+            }
+            if (!_connections.Any(c => c.IsDefault))
+            {
+                var hubMatch = _connections.FirstOrDefault(c =>
+                    string.Equals(c.TenantCode, firmCode, StringComparison.OrdinalIgnoreCase));
+                if (hubMatch is not null) hubMatch.IsDefault = true;
+                else _connections[0].IsDefault = true;
+            }
+            FirmRegistry.SaveLocalConnections(_connections);
             ApplyFirmIdentityLock(fromMerkez: merkezSynced);
         }
         catch (Exception ex)

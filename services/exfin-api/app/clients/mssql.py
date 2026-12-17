@@ -341,6 +341,185 @@ class MssqlClient:
             logger.warning("L_CAPIFIRM not available: %s", e)
             return []
 
+    @staticmethod
+    def _bracket_ident(name: str) -> str:
+        """SQL Server identifier → [name] (] escape)."""
+        safe = (name or "").replace("]", "]]")
+        return f"[{safe}]"
+
+    @staticmethod
+    def _logo_name_likely(db_name: str) -> bool:
+        """Bilinen Logo / Tiger / GO veritabanı adı kalıpları."""
+        n = (db_name or "").upper()
+        if not n:
+            return False
+        if n in {"LOGO", "LOGODB", "TIGER", "TIGER3", "GO3", "GOPLUS", "WINGS"}:
+            return True
+        prefixes = (
+            "LOGO",
+            "LOGODB",
+            "TIGER",
+            "GO3",
+            "GO_",
+            "GOPLUS",
+            "WINGS",
+            "LG_",
+            "L_",
+        )
+        return any(n.startswith(p) for p in prefixes)
+
+    async def discover_databases(
+        self,
+        *,
+        host: Optional[str] = None,
+        database: Optional[str] = None,
+        port: Optional[int] = None,
+        user: Optional[str] = None,
+        password: Optional[str] = None,
+        driver: Optional[str] = None,
+        encrypt: Optional[bool] = None,
+        trust_server_certificate: Optional[bool] = None,
+        probe_logo: bool = True,
+        max_probe: int = 40,
+    ) -> list[dict[str, Any]]:
+        """Kullanıcının erişebildiği user DB’leri (system hariç).
+
+        Şifre dönülmez. Logo ipucu: ad kalıbı + (opsiyonel) L_CAPIFIRM / LG_ tabloları.
+        """
+        list_sql = """
+        SELECT
+          d.name AS database_name,
+          d.database_id AS database_id,
+          CONVERT(varchar(33), d.create_date, 126) AS create_date,
+          d.state_desc AS state_desc,
+          d.compatibility_level AS compatibility_level
+        FROM sys.databases d
+        WHERE d.state = 0
+          AND HAS_DBACCESS(d.name) = 1
+          AND d.name NOT IN (N'master', N'tempdb', N'model', N'msdb')
+        ORDER BY d.name
+        """
+        result = await self.execute(
+            list_sql,
+            force_refresh=True,
+            readonly=True,
+            host=host,
+            database=database,
+            port=port,
+            user=user,
+            password=password,
+            driver=driver,
+            encrypt=encrypt,
+            trust_server_certificate=trust_server_certificate,
+        )
+        rows = result.get("data") or []
+        out: list[dict[str, Any]] = []
+        probe_budget = max(0, int(max_probe))
+
+        for row in rows:
+            name = str(row.get("database_name") or "").strip()
+            if not name:
+                continue
+            entry: dict[str, Any] = {
+                "database": name,
+                "database_id": row.get("database_id"),
+                "create_date": row.get("create_date"),
+                "state": row.get("state_desc") or "ONLINE",
+                "logo_likely": self._logo_name_likely(name),
+                "has_capifirm": False,
+                "has_lg_tables": False,
+                "firms": [],
+                "firm_count": 0,
+                "probe_error": None,
+            }
+            if probe_logo and probe_budget > 0:
+                probe_budget -= 1
+                br = self._bracket_ident(name)
+                probe_sql = f"""
+                SELECT
+                  CASE WHEN EXISTS (
+                    SELECT 1 FROM {br}.sys.tables t
+                    INNER JOIN {br}.sys.schemas s ON s.schema_id = t.schema_id
+                    WHERE s.name = N'dbo' AND t.name = N'L_CAPIFIRM'
+                  ) THEN 1 ELSE 0 END AS has_capifirm,
+                  CASE WHEN EXISTS (
+                    SELECT 1 FROM {br}.sys.tables t
+                    INNER JOIN {br}.sys.schemas s ON s.schema_id = t.schema_id
+                    WHERE s.name = N'dbo' AND t.name LIKE N'LG[_]%'
+                  ) THEN 1 ELSE 0 END AS has_lg_tables
+                """
+                try:
+                    probe = await self.execute(
+                        probe_sql,
+                        force_refresh=True,
+                        readonly=True,
+                        host=host,
+                        database=database,
+                        port=port,
+                        user=user,
+                        password=password,
+                        driver=driver,
+                        encrypt=encrypt,
+                        trust_server_certificate=trust_server_certificate,
+                    )
+                    prow = (probe.get("data") or [{}])[0]
+                    has_capi = bool(int(prow.get("has_capifirm") or 0))
+                    has_lg = bool(int(prow.get("has_lg_tables") or 0))
+                    entry["has_capifirm"] = has_capi
+                    entry["has_lg_tables"] = has_lg
+                    if has_capi or has_lg:
+                        entry["logo_likely"] = True
+                    if has_capi:
+                        firm_sql = f"""
+                        SELECT TOP 50
+                          NR AS logo_nr,
+                          NAME AS name,
+                          TITLE AS title
+                        FROM {br}.dbo.L_CAPIFIRM
+                        ORDER BY NR
+                        """
+                        try:
+                            firms_res = await self.execute(
+                                firm_sql,
+                                force_refresh=True,
+                                readonly=True,
+                                host=host,
+                                database=database,
+                                port=port,
+                                user=user,
+                                password=password,
+                                driver=driver,
+                                encrypt=encrypt,
+                                trust_server_certificate=trust_server_certificate,
+                            )
+                            firms = []
+                            for f in firms_res.get("data") or []:
+                                nr = f.get("logo_nr")
+                                firms.append(
+                                    {
+                                        "logo_nr": int(nr) if nr is not None else None,
+                                        "name": str(f.get("name") or ""),
+                                        "title": str(f.get("title") or ""),
+                                    }
+                                )
+                            entry["firms"] = firms
+                            entry["firm_count"] = len(firms)
+                        except MssqlError as fe:
+                            entry["probe_error"] = f"L_CAPIFIRM: {fe}"
+                except MssqlError as e:
+                    entry["probe_error"] = str(e)
+            out.append(entry)
+
+        # Logo olasılığı yüksek olanlar üstte
+        out.sort(
+            key=lambda x: (
+                0 if x.get("logo_likely") else 1,
+                0 if x.get("has_capifirm") else 1,
+                str(x.get("database") or "").upper(),
+            )
+        )
+        return out
+
     async def test_connection(
         self,
         *,

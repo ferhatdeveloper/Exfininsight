@@ -40,6 +40,7 @@ import {
 } from 'lucide-react';
 import { NotificationCenter } from '@/app/components/notifications/NotificationCenter';
 import { CompanySelector } from '@/app/components/view-builder/CompanySelector';
+import { DatasetSwitcher } from '@/app/components/auth/DatasetSwitcher';
 import { useI18n, languageMetadata, type Language } from '@/i18n';
 import { exfinApi } from '@/lib/exfin-api';
 import {
@@ -193,15 +194,15 @@ export function SupersetTopbar({
   return (
     <>
       <div className="bg-white border-b border-slate-200 shadow-sm">
-        <div className="flex items-center justify-between gap-2 px-3 sm:px-4 md:px-6 h-14 sm:h-16">
-          <div className="flex items-center gap-2 sm:gap-4 min-w-0">
-            {/* Mobil hamburger */}
+        <div className="flex items-center justify-between gap-2 px-3 sm:px-4 md:px-5 h-11 sm:h-12">
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+            {/* Mobil hamburger — touch hedefi korunur */}
             <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
               <SheetTrigger asChild>
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="lg:hidden h-11 w-11 touch-manipulation shrink-0"
+                  className="lg:hidden h-10 w-10 touch-manipulation shrink-0"
                   aria-label={t('common.menu')}
                 >
                   <Menu className="w-5 h-5" />
@@ -232,45 +233,46 @@ export function SupersetTopbar({
               </SheetContent>
             </Sheet>
 
-            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-              <div className="w-8 h-8 rounded bg-gradient-to-br from-primary to-accent flex items-center justify-center shrink-0">
-                <BarChart3 className="w-5 h-5 text-white" />
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 rounded bg-gradient-to-br from-primary to-accent flex items-center justify-center shrink-0">
+                <BarChart3 className="w-4 h-4 text-white" />
               </div>
               <div className="min-w-0 hidden xs:block sm:block">
-                <h1 className="text-base sm:text-lg font-bold text-primary truncate">
+                <h1 className="text-sm sm:text-base font-bold text-primary truncate leading-none">
                   EXFIN Insight
                 </h1>
-                <p className="text-[10px] sm:text-xs text-muted-foreground hidden sm:block">
+                <p className="text-[10px] text-muted-foreground hidden xl:block leading-tight mt-0.5">
                   {t('shell.tagline')}
                 </p>
               </div>
             </div>
 
             {/* Masaüstü nav */}
-            <nav className="hidden lg:flex items-center gap-1 ml-2">
+            <nav className="hidden lg:flex items-center gap-0.5 ml-1">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 return (
                   <Button
                     key={item.label}
                     variant="ghost"
-                    className={`gap-2 ${item.active ? 'bg-slate-100 text-primary' : ''} ${
+                    size="sm"
+                    className={`h-8 gap-1.5 px-2 ${item.active ? 'bg-slate-100 text-primary' : ''} ${
                       item.accent ? 'text-accent hover:text-accent' : ''
                     } ${item.accent && item.active ? 'bg-accent/10' : ''}`}
                     onClick={item.onClick}
                   >
-                    <Icon className="w-4 h-4" />
-                    <span className="hidden xl:inline">{item.label}</span>
+                    <Icon className="w-3.5 h-3.5" />
+                    <span className="hidden xl:inline text-xs">{item.label}</span>
                   </Button>
                 );
               })}
             </nav>
           </div>
 
-          <div className="flex items-center gap-0.5 sm:gap-1.5 min-w-0 shrink">
+          <div className="flex items-center gap-0.5 sm:gap-1 min-w-0 shrink">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="hidden sm:inline-flex h-9 w-9">
+                <Button variant="ghost" size="icon" className="hidden sm:inline-flex h-8 w-8">
                   <Globe className="w-4 h-4" />
                 </Button>
               </DropdownMenuTrigger>
@@ -292,7 +294,7 @@ export function SupersetTopbar({
 
             <Popover>
               <PopoverTrigger asChild>
-                <Button variant="ghost" size="icon" className="hidden md:inline-flex h-9 w-9">
+                <Button variant="ghost" size="icon" className="hidden md:inline-flex h-8 w-8">
                   <Bell className="w-4 h-4" />
                 </Button>
               </PopoverTrigger>
@@ -301,24 +303,25 @@ export function SupersetTopbar({
               </PopoverContent>
             </Popover>
 
-            <Button variant="ghost" size="icon" className="hidden md:inline-flex h-9 w-9">
+            <Button variant="ghost" size="icon" className="hidden md:inline-flex h-8 w-8">
               <HelpCircle className="w-4 h-4" />
             </Button>
 
-            <div className="hidden sm:block h-8 w-px bg-slate-200 mx-0.5" />
+            <div className="hidden sm:block h-6 w-px bg-slate-200 mx-0.5" />
 
             {/* Tek kaynak: şirket + dönem */}
+            <DatasetSwitcher />
             <CompanySelector />
 
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" className="gap-2 px-1.5 sm:px-3 h-11 sm:h-9 touch-manipulation">
-                  <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                    <User className="w-4 h-4 text-primary" />
+                <Button variant="ghost" className="gap-1.5 px-1 sm:px-2 h-10 sm:h-8 touch-manipulation">
+                  <div className="w-7 h-7 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                    <User className="w-3.5 h-3.5 text-primary" />
                   </div>
-                  <div className="text-left hidden xl:block">
-                    <div className="text-sm font-medium">{user?.name || 'Admin User'}</div>
-                    <div className="text-xs text-muted-foreground">
+                  <div className="text-left hidden xl:block leading-tight">
+                    <div className="text-xs font-medium">{user?.name || 'Admin User'}</div>
+                    <div className="text-[10px] text-muted-foreground">
                       {user?.email || 'admin@exfin.com'}
                     </div>
                   </div>
@@ -360,32 +363,33 @@ export function SupersetTopbar({
           </div>
         </div>
 
-        <div className="px-3 sm:px-6 py-1.5 sm:py-2 bg-slate-50 border-t border-slate-100">
-          <div className="flex items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm text-muted-foreground min-w-0 truncate">
+        <div className="px-3 sm:px-5 py-0.5 bg-slate-50 border-t border-slate-100 min-h-6">
+          <div className="flex items-center justify-between gap-2 min-w-0 h-6">
+            <div className="flex items-center gap-1 text-[11px] text-muted-foreground min-w-0 truncate">
               <span className="shrink-0">{breadcrumb.root}</span>
               <span className="shrink-0">/</span>
               <span className="text-foreground font-medium truncate">{breadcrumb.page}</span>
             </div>
-            <div className="flex items-center gap-1.5 text-[10px] sm:text-xs text-muted-foreground shrink-0">
+            <div className="flex items-center gap-1 text-[10px] text-muted-foreground shrink-0">
               {apiConnected === null ? (
-                <div className="flex items-center gap-1">
-                  <div className="w-2 h-2 rounded-full bg-slate-400 animate-pulse" />
-                  <span className="hidden sm:inline">{t('shell.apiChecking')}</span>
+                <div className="flex items-center gap-1" title={t('shell.apiChecking')}>
+                  <div className="w-1.5 h-1.5 rounded-full bg-slate-400 animate-pulse" />
+                  <span className="hidden md:inline">{t('shell.apiChecking')}</span>
                 </div>
               ) : apiConnected ? (
-                <div className="flex items-center gap-1">
-                  <div className="w-2 h-2 rounded-full bg-emerald-500" />
-                  <span>{t('shell.apiConnected')}</span>
+                <div className="flex items-center gap-1" title={t('shell.apiConnected')}>
+                  <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  <span className="hidden sm:inline">{t('shell.apiConnected')}</span>
                 </div>
               ) : (
                 <button
                   type="button"
                   onClick={() => onApiSetupClick?.()}
                   className="flex items-center gap-1 text-amber-700 max-w-[50vw] truncate hover:underline"
+                  title={t('shell.apiDisconnected')}
                 >
-                  <div className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />
-                  <span className="truncate">{t('shell.apiDisconnected')}</span>
+                  <div className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
+                  <span className="truncate hidden sm:inline">{t('shell.apiDisconnected')}</span>
                 </button>
               )}
             </div>

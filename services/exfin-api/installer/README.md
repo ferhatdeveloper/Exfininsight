@@ -27,28 +27,42 @@ RetailEX DeskApp / Portable modeline benzer **hafif** Windows kurulum:
 ### İlk kurulum (sihirbaz)
 
 1. **Firma** — Firma adı bir kez → RetailEX `tenant_registry` (Server Code); sonra ad/kod kilitli. Lisans / max kullanıcı merkezden okunur.
-2. **Merkez DB** — Logo / katalog MSSQL (ERP). RetailEX yazımı: PostgREST RPC veya `retailex.app/api/merkez/*` bridge.
+2. **Entegrasyonlar** — Birden fazla MSSQL dataset (ör. LOGO2026 @ `127.0.0.1` + LOGO2025 @ `192.168.1.10`). Ekle / Düzenle / Sil / Test / Varsayılan. Her satır `firm_connections.json` + login’de ayrı seçenek.
 3. **Object DLL** — Okuma: MSSQL. Opsiyonel “Yazma: Object”, “Object ile okuma (önerilmez)”, idle policy / max concurrent (`WRITE_ENABLED`, `READ_VIA_OBJECT`; MSSQL DML açılmaz).
 4. **API & servis** — Port, Logo firma no / dönem, LocalSystem Windows Service, AUTH_REQUIRED, **Firewall TCP (varsayılan seçili)**.
 5. **Redis / RQ / Deploy** — Opsiyonel `REDIS_URL`, `RABBITMQ_URL` (+ `ExfinApiWorker`), Dokploy webhook (`DOKPLOY_WEBHOOK_URL`).
 
-Web **Server Code** = firma kodu (küçük harf). SQL: `db/seed/merkez/011_exfin_tenant_registry_license.sql`.
+Web **Server Code** = Hub firma kodu (küçük harf). SQL: `db/seed/merkez/011_exfin_tenant_registry_license.sql`.
 
 ### Login (kurulum sonrası — RetailEX benzeri)
 
-Firma kodu **önce sorulmaz**.
+Firma kodu **önce sorulmaz** (web’de Server Code → Hub URL).
 
 1. **Kimlik** — Logo kullanıcı + şifre (+ hub API port).
-2. **Firma / şube seç** — `POST /api/v1/auth/logo-identify` ile erişilebilir listesi (her satır ayrı `api_base_url` olabilir).
+2. **Dataset / şube seç** — `POST /api/v1/auth/logo-identify` listesi (DB adı + isteğe bağlı ayrı `api_base_url`).
 3. **Bağlan** — Seçilen API’ye `POST /api/v1/auth/logo-login` → JWT. Oturum `data/user_session.json` (`firmCode` + `apiBaseUrl`).
 
-Tek firma varsa adım 2 atlanır. Kurulum tamamsa EXE doğrudan **Login** açar; `--setup` ile sihirbaz tekrarlanır.
+Tek dataset varsa adım 2 atlanır. Kurulum tamamsa EXE doğrudan **Login** açar; `--setup` ile sihirbaz tekrarlanır.
 
-### Multi-API (şube)
+### Multi-dataset (tek Hub) + Multi-API (çok Hub)
 
-- Merkez DB: `user_firm_access` (kullanıcı ↔ tenant/şube) + `logo_connections.api_base_url`.
-- Aynı kullanıcı birden fazla şube API’sine (ör. `http://sube1:8000`, `http://sube2:8000`) atanabilir.
-- Identify hub’dan çalışır; seçim sonrası JWT hedef şube API’sinden alınır.
+**A — Tek ExfinApi (Hub), birden fazla MSSQL DB**
+
+- Setup → Entegrasyonlar → Ekle (ör. LOGO2026 host `127.0.0.1`, LOGO2025 host `192.168.1.10`).
+- Kayıt: `data/firm_connections.json` (her biri ayrı `tenant_code` + ayrı `mssql_host` olabilir).
+- Varsayılan satır → `.env` `MSSQL_*`.
+- Login: aynı Hub’da dataset seçimi; boş Logo alanları → `ADMIN` / `142536`.
+- Örnek şablon: `docs/examples/firm_connections.dual-host.example.json` (şifre placeholder).
+- Detay / adımlar: `docs/multi-api-datasets.md`.
+- **İki SQL host** (ör. Hub `.9` / LOGO2026 + DATA `.10` / LOGO2025): iki satır manuel; keşif yalnızca aynı server DB’lerini gösterir. Firewall `.9` → `.10:1433`. Web Hub URL: `http://192.168.1.9:8000`. Detay: `docs/multi-api-datasets.md`.
+
+**B — Birden fazla Hub API**
+
+- Her sunucuda ayrı Setup → ayrı Server Code (`tenant_registry.exfin_api_url`).
+- veya `api_base_url` / `user_firm_access` ile şube URL’leri.
+- Web: Server Code ile Hub seç; identify sonrası uzak şube satırları da gelir.
+
+Detay: `docs/multi-api-datasets.md`.
 
 ## Build (Windows)
 

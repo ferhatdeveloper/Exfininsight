@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "updated_at": "2026-04-17T00:00:00+00:00",
+  "connections": [
+    {
+      "id": "00000000-0000-4000-8000-000000000026",
+      "tenant_code": "logo2026",
+      "name": "LOGO2026",
+      "firm_no": "001",
+      "period": "01",
+      "mssql_host": "127.0.0.1",
+      "mssql_port": 1433,
+      "mssql_database": "LOGO2026",
+      "mssql_user": "sa",
+      "mssql_password": "<SQL_PASSWORD_PLACEHOLDER>",
+      "mssql_driver": "ODBC Driver 17 for SQL Server",
+      "mssql_encrypt": false,
+      "mssql_trust_server_certificate": true,
+      "logo_username": "ADMIN",
+      "logo_password": "<LOGO_PASSWORD_PLACEHOLDER>",
+      "api_base_url": "",
+      "integration_type": "TigerWings",
+      "is_active": true,
+      "is_default": true,
+      "last_test_at": null,
+      "last_test_status": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000025",
+      "tenant_code": "logo2025",
+      "name": "LOGO2025",
+      "firm_no": "001",
+      "period": "01",
+      "mssql_host": "192.168.1.10",
+      "mssql_port": 1433,
+      "mssql_database": "LOGO2025",
+      "mssql_user": "sa",
+      "mssql_password": "<SQL_PASSWORD_PLACEHOLDER>",
+      "mssql_driver": "ODBC Driver 17 for SQL Server",
+      "mssql_encrypt": false,
+      "mssql_trust_server_certificate": true,
+      "logo_username": "ADMIN",
+      "logo_password": "<LOGO_PASSWORD_PLACEHOLDER>",
+      "api_base_url": "",
+      "integration_type": "TigerWings",
+      "is_active": true,
+      "is_default": false,
+      "last_test_at": null,
+      "last_test_status": null
+    }
+  ]
+}

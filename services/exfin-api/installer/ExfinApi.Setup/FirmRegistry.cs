@@ -35,6 +35,44 @@ public sealed class UserSession
     public DateTimeOffset LoggedInAt { get; set; }
 }
 
+/// <summary>
+/// Tek Hub API altındaki bir MSSQL dataset / firma bağlantısı
+/// (LOGO2026, LOGO2025, … — firm_connections.json satırı; host ayrı olabilir).
+/// </summary>
+public sealed class LocalConnection
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("D");
+    public string TenantCode { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string FirmNo { get; set; } = "001";
+    public string Period { get; set; } = "01";
+    public string MssqlHost { get; set; } = "127.0.0.1";
+    public int MssqlPort { get; set; } = 1433;
+    public string MssqlDatabase { get; set; } = "";
+    public string MssqlUser { get; set; } = "sa";
+    public string MssqlPassword { get; set; } = "";
+    public string MssqlDriver { get; set; } = "ODBC Driver 17 for SQL Server";
+    public string LogoUsername { get; set; } = DefaultLoginCredentials.LogoUsername;
+    public string LogoPassword { get; set; } = DefaultLoginCredentials.LogoPassword;
+    public string ApiBaseUrl { get; set; } = "";
+    public bool IsActive { get; set; } = true;
+    public bool IsDefault { get; set; }
+    public string IntegrationType { get; set; } = "TigerWings";
+    public string? LastTestAt { get; set; }
+    public string? LastTestStatus { get; set; }
+
+    public string ListLabel
+    {
+        get
+        {
+            var code = string.IsNullOrWhiteSpace(TenantCode) ? "?" : TenantCode;
+            var db = string.IsNullOrWhiteSpace(MssqlDatabase) ? "—" : MssqlDatabase;
+            var def = IsDefault ? " ★" : "";
+            return $"{Name} ({code}) · {db}{def}";
+        }
+    }
+}
+
 public static class FirmRegistry
 {
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -92,7 +130,7 @@ public static class FirmRegistry
 
     public static string SuggestCodeFromName(string? name)
     {
-        // RetailEX + web login Server Code: küçük harf (örn. marjan)
+        // RetailEX + web login Server Code: küçük harf (örn. logo2026)
         var raw = (name ?? "").Trim().ToLowerInvariant();
         if (string.IsNullOrEmpty(raw))
             return "firma";
@@ -140,9 +178,115 @@ public static class FirmRegistry
         SaveProfile(profile);
     }
 
+    public static List<LocalConnection> ListLocalConnections()
+    {
+        var list = new List<LocalConnection>();
+        if (!File.Exists(ConnectionsPath))
+            return list;
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(ConnectionsPath, Encoding.UTF8));
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("connections", out var arr)
+                || arr.ValueKind != JsonValueKind.Array)
+                return list;
+
+            foreach (var el in arr.EnumerateArray())
+            {
+                var c = ParseConnectionElement(el);
+                if (c is not null)
+                    list.Add(c);
+            }
+        }
+        catch
+        {
+            // bozuk dosya → boş
+        }
+        return list;
+    }
+
+    public static LocalConnection? GetDefaultConnection()
+    {
+        var all = ListLocalConnections();
+        return all.FirstOrDefault(c => c.IsDefault && c.IsActive)
+               ?? all.FirstOrDefault(c => c.IsActive)
+               ?? all.FirstOrDefault();
+    }
+
+    public static void SaveLocalConnections(IEnumerable<LocalConnection> connections)
+    {
+        Directory.CreateDirectory(DataDir);
+        var list = connections.ToList();
+        // Tek varsayılan
+        if (list.Count > 0 && !list.Any(c => c.IsDefault))
+            list[0].IsDefault = true;
+        var defaults = list.Where(c => c.IsDefault).ToList();
+        if (defaults.Count > 1)
+        {
+            for (var i = 1; i < defaults.Count; i++)
+                defaults[i].IsDefault = false;
+        }
+
+        var rows = new List<Dictionary<string, object?>>();
+        foreach (var c in list)
+        {
+            var code = NormalizeFirmCode(c.TenantCode);
+            if (code.Length < 2)
+                code = SuggestCodeFromName(c.Name);
+            c.TenantCode = code;
+            if (string.IsNullOrWhiteSpace(c.Id))
+                c.Id = Guid.NewGuid().ToString("D");
+            if (string.IsNullOrWhiteSpace(c.LogoUsername))
+                c.LogoUsername = DefaultLoginCredentials.LogoUsername;
+            if (string.IsNullOrEmpty(c.LogoPassword))
+                c.LogoPassword = DefaultLoginCredentials.LogoPassword;
+
+            rows.Add(new Dictionary<string, object?>
+            {
+                ["id"] = c.Id,
+                ["tenant_code"] = code,
+                ["name"] = string.IsNullOrWhiteSpace(c.Name) ? code : c.Name.Trim(),
+                ["firm_no"] = string.IsNullOrWhiteSpace(c.FirmNo) ? "001" : c.FirmNo.Trim(),
+                ["period"] = string.IsNullOrWhiteSpace(c.Period) ? "01" : c.Period.Trim(),
+                ["mssql_host"] = (c.MssqlHost ?? "").Trim(),
+                ["mssql_port"] = c.MssqlPort > 0 ? c.MssqlPort : 1433,
+                ["mssql_database"] = (c.MssqlDatabase ?? "").Trim(),
+                ["mssql_user"] = (c.MssqlUser ?? "").Trim(),
+                ["mssql_password"] = c.MssqlPassword ?? "",
+                ["mssql_driver"] = string.IsNullOrWhiteSpace(c.MssqlDriver)
+                    ? "ODBC Driver 17 for SQL Server"
+                    : c.MssqlDriver.Trim(),
+                ["mssql_encrypt"] = false,
+                ["mssql_trust_server_certificate"] = true,
+                ["logo_username"] = c.LogoUsername.Trim(),
+                ["logo_password"] = c.LogoPassword,
+                ["api_base_url"] = (c.ApiBaseUrl ?? "").Trim().TrimEnd('/'),
+                ["integration_type"] = string.IsNullOrWhiteSpace(c.IntegrationType)
+                    ? "TigerWings"
+                    : c.IntegrationType.Trim(),
+                ["is_active"] = c.IsActive,
+                ["is_default"] = c.IsDefault,
+                ["last_test_at"] = c.LastTestAt,
+                ["last_test_status"] = c.LastTestStatus,
+            });
+        }
+
+        var payload = new Dictionary<string, object?>
+        {
+            ["version"] = 1,
+            ["updated_at"] = DateTimeOffset.UtcNow.ToString("O"),
+            ["connections"] = rows,
+        };
+        File.WriteAllText(
+            ConnectionsPath,
+            JsonSerializer.Serialize(payload, JsonOpts),
+            new UTF8Encoding(false));
+    }
+
     /// <summary>
     /// API ConnectionStore ile uyumlu yerel JSON (şifreler düz metin — API legacy okur;
     /// üretimde API ilk açılışta şifreleyebilir).
+    /// Aynı tenant_code varsa günceller; yoksa ekler. Diğer dataset’ler korunur.
     /// </summary>
     public static void UpsertLocalConnection(
         string tenantCode,
@@ -156,81 +300,66 @@ public static class FirmRegistry
         string password,
         string driver,
         string? logoUsername = null,
-        string? logoPassword = null)
+        string? logoPassword = null,
+        string? id = null,
+        bool isDefault = true,
+        string? apiBaseUrl = null)
     {
-        Directory.CreateDirectory(DataDir);
         var code = NormalizeFirmCode(tenantCode);
-        var list = new List<Dictionary<string, object?>>();
+        var list = ListLocalConnections();
+        LocalConnection? existing = null;
+        if (!string.IsNullOrWhiteSpace(id))
+            existing = list.FirstOrDefault(c =>
+                string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase));
+        existing ??= list.FirstOrDefault(c =>
+            string.Equals(c.TenantCode, code, StringComparison.OrdinalIgnoreCase));
 
-        if (File.Exists(ConnectionsPath))
+        if (existing is null)
         {
-            try
-            {
-                using var doc = JsonDocument.Parse(File.ReadAllText(ConnectionsPath));
-                if (doc.RootElement.ValueKind == JsonValueKind.Object
-                    && doc.RootElement.TryGetProperty("connections", out var arr)
-                    && arr.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var el in arr.EnumerateArray())
-                    {
-                        var row = JsonSerializer.Deserialize<Dictionary<string, object?>>(
-                            el.GetRawText());
-                        if (row is null) continue;
-                        var existingCode = row.TryGetValue("tenant_code", out var tc)
-                            ? Convert.ToString(tc)?.ToUpperInvariant()
-                            : null;
-                        if (string.Equals(existingCode, code, StringComparison.OrdinalIgnoreCase))
-                            continue;
-                        list.Add(row);
-                    }
-                }
-            }
-            catch
-            {
-                // yeniden yaz
-            }
+            existing = new LocalConnection { Id = Guid.NewGuid().ToString("D") };
+            list.Add(existing);
         }
 
-        var logoUser = string.IsNullOrWhiteSpace(logoUsername)
+        existing.TenantCode = code;
+        existing.Name = string.IsNullOrWhiteSpace(name) ? code : name.Trim();
+        existing.FirmNo = string.IsNullOrWhiteSpace(firmNo) ? "001" : firmNo.Trim();
+        existing.Period = string.IsNullOrWhiteSpace(period) ? "01" : period.Trim();
+        existing.MssqlHost = host.Trim();
+        existing.MssqlPort = port > 0 ? port : 1433;
+        existing.MssqlDatabase = database.Trim();
+        existing.MssqlUser = user.Trim();
+        existing.MssqlPassword = password;
+        existing.MssqlDriver = string.IsNullOrWhiteSpace(driver)
+            ? "ODBC Driver 17 for SQL Server"
+            : driver.Trim();
+        existing.LogoUsername = string.IsNullOrWhiteSpace(logoUsername)
             ? DefaultLoginCredentials.LogoUsername
             : logoUsername.Trim();
-        var logoPass = string.IsNullOrEmpty(logoPassword)
+        existing.LogoPassword = string.IsNullOrEmpty(logoPassword)
             ? DefaultLoginCredentials.LogoPassword
             : logoPassword;
-
-        list.Add(new Dictionary<string, object?>
+        existing.ApiBaseUrl = (apiBaseUrl ?? "").Trim().TrimEnd('/');
+        existing.IsActive = true;
+        if (isDefault)
         {
-            ["id"] = Guid.NewGuid().ToString("D"),
-            ["tenant_code"] = code,
-            ["name"] = string.IsNullOrWhiteSpace(name) ? code : name.Trim(),
-            ["firm_no"] = string.IsNullOrWhiteSpace(firmNo) ? "001" : firmNo.Trim(),
-            ["period"] = string.IsNullOrWhiteSpace(period) ? "01" : period.Trim(),
-            ["mssql_host"] = host.Trim(),
-            ["mssql_port"] = port,
-            ["mssql_database"] = database.Trim(),
-            ["mssql_user"] = user.Trim(),
-            ["mssql_password"] = password,
-            ["mssql_driver"] = string.IsNullOrWhiteSpace(driver)
-                ? "ODBC Driver 17 for SQL Server"
-                : driver.Trim(),
-            ["mssql_encrypt"] = false,
-            ["mssql_trust_server_certificate"] = true,
-            ["logo_username"] = logoUser,
-            ["logo_password"] = logoPass,
-            ["is_active"] = true,
-            ["is_default"] = true,
-        });
-
-        var payload = new Dictionary<string, object?>
+            foreach (var c in list)
+                c.IsDefault = ReferenceEquals(c, existing);
+        }
+        else if (!list.Any(c => c.IsDefault))
         {
-            ["version"] = 1,
-            ["updated_at"] = DateTimeOffset.UtcNow.ToString("O"),
-            ["connections"] = list,
-        };
-        File.WriteAllText(
-            ConnectionsPath,
-            JsonSerializer.Serialize(payload, JsonOpts),
-            new UTF8Encoding(false));
+            existing.IsDefault = true;
+        }
+
+        SaveLocalConnections(list);
+    }
+
+    public static bool DeleteLocalConnection(string id)
+    {
+        var list = ListLocalConnections();
+        var n = list.RemoveAll(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase));
+        if (n == 0) return false;
+        SaveLocalConnections(list);
+        return true;
     }
 
     /// <summary>
@@ -240,38 +369,12 @@ public static class FirmRegistry
     {
         try
         {
-            if (!File.Exists(ConnectionsPath))
+            var preferred = GetDefaultConnection();
+            if (preferred is null) return null;
+            if (string.IsNullOrWhiteSpace(preferred.LogoUsername)
+                && string.IsNullOrEmpty(preferred.LogoPassword))
                 return null;
-            using var doc = JsonDocument.Parse(File.ReadAllText(ConnectionsPath));
-            if (doc.RootElement.ValueKind != JsonValueKind.Object
-                || !doc.RootElement.TryGetProperty("connections", out var arr)
-                || arr.ValueKind != JsonValueKind.Array)
-                return null;
-
-            JsonElement? preferred = null;
-            foreach (var el in arr.EnumerateArray())
-            {
-                preferred ??= el;
-                if (el.TryGetProperty("is_default", out var def)
-                    && def.ValueKind == JsonValueKind.True)
-                {
-                    preferred = el;
-                    break;
-                }
-            }
-            if (preferred is null)
-                return null;
-
-            var row = preferred.Value;
-            var user = row.TryGetProperty("logo_username", out var u)
-                ? u.GetString() ?? ""
-                : "";
-            var pass = row.TryGetProperty("logo_password", out var p)
-                ? p.GetString() ?? ""
-                : "";
-            if (string.IsNullOrWhiteSpace(user) && string.IsNullOrEmpty(pass))
-                return null;
-            return (user, pass);
+            return (preferred.LogoUsername, preferred.LogoPassword);
         }
         catch
         {
@@ -310,6 +413,88 @@ public static class FirmRegistry
         catch
         {
             // ignore
+        }
+    }
+
+    private static LocalConnection? ParseConnectionElement(JsonElement el)
+    {
+        try
+        {
+            string Str(string a, string? b = null)
+            {
+                if (el.TryGetProperty(a, out var v) && v.ValueKind == JsonValueKind.String)
+                    return v.GetString() ?? "";
+                if (b is not null && el.TryGetProperty(b, out var v2) && v2.ValueKind == JsonValueKind.String)
+                    return v2.GetString() ?? "";
+                return "";
+            }
+
+            int Int(string a, int fallback)
+            {
+                if (!el.TryGetProperty(a, out var v)) return fallback;
+                if (v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n)) return n;
+                if (v.ValueKind == JsonValueKind.String && int.TryParse(v.GetString(), out var p)) return p;
+                return fallback;
+            }
+
+            bool Bool(string a, bool fallback)
+            {
+                if (!el.TryGetProperty(a, out var v)) return fallback;
+                if (v.ValueKind == JsonValueKind.True) return true;
+                if (v.ValueKind == JsonValueKind.False) return false;
+                return fallback;
+            }
+
+            var code = NormalizeFirmCode(Str("tenant_code", "tenantCode"));
+            var name = Str("name");
+            var db = Str("mssql_database", "mssqlDatabase");
+            if (code.Length < 2 && string.IsNullOrWhiteSpace(db))
+                return null;
+            if (code.Length < 2)
+                code = SuggestCodeFromName(name.Length > 0 ? name : db);
+
+            return new LocalConnection
+            {
+                Id = Str("id").Length > 0 ? Str("id") : Guid.NewGuid().ToString("D"),
+                TenantCode = code,
+                Name = name.Length > 0 ? name : code,
+                FirmNo = Str("firm_no", "firmNo").Length > 0 ? Str("firm_no", "firmNo") : "001",
+                Period = Str("period").Length > 0 ? Str("period") : "01",
+                MssqlHost = Str("mssql_host", "mssqlHost").Length > 0
+                    ? Str("mssql_host", "mssqlHost")
+                    : "127.0.0.1",
+                MssqlPort = Int("mssql_port", 1433),
+                MssqlDatabase = db,
+                MssqlUser = Str("mssql_user", "mssqlUser").Length > 0
+                    ? Str("mssql_user", "mssqlUser")
+                    : "sa",
+                MssqlPassword = Str("mssql_password", "mssqlPassword"),
+                MssqlDriver = Str("mssql_driver", "mssqlDriver").Length > 0
+                    ? Str("mssql_driver", "mssqlDriver")
+                    : "ODBC Driver 17 for SQL Server",
+                LogoUsername = Str("logo_username", "logoUsername").Length > 0
+                    ? Str("logo_username", "logoUsername")
+                    : DefaultLoginCredentials.LogoUsername,
+                LogoPassword = Str("logo_password", "logoPassword").Length > 0
+                    ? Str("logo_password", "logoPassword")
+                    : DefaultLoginCredentials.LogoPassword,
+                ApiBaseUrl = Str("api_base_url", "apiBaseUrl"),
+                IntegrationType = Str("integration_type", "integrationType").Length > 0
+                    ? Str("integration_type", "integrationType")
+                    : "TigerWings",
+                IsActive = Bool("is_active", true),
+                IsDefault = Bool("is_default", false),
+                LastTestAt = string.IsNullOrWhiteSpace(Str("last_test_at", "lastTestAt"))
+                    ? null
+                    : Str("last_test_at", "lastTestAt"),
+                LastTestStatus = string.IsNullOrWhiteSpace(Str("last_test_status", "lastTestStatus"))
+                    ? null
+                    : Str("last_test_status", "lastTestStatus"),
+            };
+        }
+        catch
+        {
+            return null;
         }
     }
 }

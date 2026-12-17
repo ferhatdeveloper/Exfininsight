@@ -144,6 +144,16 @@ export interface LogoFirmChoice {
   connection_id?: string | null;
   is_default?: boolean;
   source?: string;
+  /** MSSQL database name (dataset) */
+  database?: string;
+  mssql_host?: string;
+  integration_type?: string;
+}
+
+const STORAGE_AVAILABLE_FIRMS = 'exfin_available_firms';
+
+export function firmChoiceKey(f: Pick<LogoFirmChoice, 'firm_code' | 'api_base_url'>): string {
+  return `${(f.firm_code || '').toLowerCase()}|${(f.api_base_url || '').trim().replace(/\/$/, '').toLowerCase()}`;
 }
 
 export interface LogoIdentifyResult {
@@ -280,6 +290,33 @@ export const authClient = {
     localStorage.removeItem(STORAGE_USER);
     localStorage.removeItem(STORAGE_TENANT);
     localStorage.removeItem(STORAGE_AUTH_SOURCE);
+    try {
+      sessionStorage.removeItem(STORAGE_AVAILABLE_FIRMS);
+    } catch {
+      /* ignore */
+    }
+  },
+
+  /** Login identify sonrası erişilebilir dataset / şube listesi (oturum içi). */
+  getAvailableFirms(): LogoFirmChoice[] {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = sessionStorage.getItem(STORAGE_AVAILABLE_FIRMS);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  },
+
+  setAvailableFirms(firms: LogoFirmChoice[]) {
+    if (typeof window === 'undefined') return;
+    try {
+      sessionStorage.setItem(STORAGE_AVAILABLE_FIRMS, JSON.stringify(firms));
+    } catch {
+      /* ignore */
+    }
   },
 
   getRememberedUsername(): string | null {
@@ -320,6 +357,13 @@ export const authClient = {
       const firms: LogoFirmChoice[] = Array.isArray(data.firms) ? data.firms : [];
       if (firms.length === 0) {
         return { success: false, error: 'Erişilebilir firma yok' };
+      }
+      if (typeof window !== 'undefined') {
+        try {
+          sessionStorage.setItem(STORAGE_AVAILABLE_FIRMS, JSON.stringify(firms));
+        } catch {
+          /* ignore */
+        }
       }
       return {
         success: true,
