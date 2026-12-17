@@ -268,6 +268,7 @@ export function ConnectionsHub() {
   // —— Users / license ——
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
+  const [usersError, setUsersError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [maxUsers, setMaxUsers] = useState<number | null>(null);
   const [permUser, setPermUser] = useState<ManagedUser | null>(null);
@@ -479,7 +480,12 @@ export function ConnectionsHub() {
     if (!admin) return;
     setUsersLoading(true);
     const res = await authClient.listUsers();
-    if (res.error) toast.error(res.error);
+    if (res.error) {
+      setUsersError(res.error);
+      toast.error(res.error);
+    } else {
+      setUsersError(null);
+    }
     setUsers(res.users);
     setUsersLoading(false);
   }, [admin]);
@@ -860,19 +866,36 @@ export function ConnectionsHub() {
     setSyncing(true);
     try {
       const logoRes = await exfinApi.listLogoUsers();
+      if (!logoRes.success) {
+        const err = String(logoRes.error || 'LOGO kullanıcıları alınamadı');
+        toast.error(err);
+        if (/connection not found/i.test(err)) {
+          await loadConnections();
+          toast.message(
+            'Hub / profil uyuşmazlığı — liste yenilendi. Doğru Hub’ı seçip tekrar deneyin.',
+          );
+        }
+        return;
+      }
       const remoteUsers = (logoRes.data as any)?.users || (logoRes as any)?.users;
       const result = await authClient.syncLogoUsers({
         users: Array.isArray(remoteUsers) ? remoteUsers : undefined,
         reset_passwords: resetPasswords,
       });
       if (result.error) {
-        toast.error(result.error);
+        const err = String(result.error);
+        toast.error(err);
+        if (/connection not found/i.test(err)) {
+          await loadConnections();
+        }
       } else {
         toast.success(
           `Sync: ${result.created || 0} yeni (pasif), ${result.updated || 0} güncellendi · şifre ${DEFAULT_PWD}`,
         );
         await loadUsers();
       }
+    } catch (e: any) {
+      toast.error(e?.message || 'Sync başarısız');
     } finally {
       setSyncing(false);
     }
@@ -1313,9 +1336,28 @@ export function ConnectionsHub() {
                 <Loader2 className="h-4 w-4 animate-spin" /> Yükleniyor…
               </div>
             ) : users.length === 0 ? (
-              <p className="text-sm text-slate-400">
-                Kullanıcı yok. LOGO sync ile oluşturun (varsayılan pasif).
-              </p>
+              <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/80 px-4 py-6 text-center">
+                <p className="text-sm text-slate-600">
+                  Kullanıcı yok. LOGO sync ile oluşturun (varsayılan pasif; ADMIN aktif gelir).
+                </p>
+                {usersError ? (
+                  <p className="mt-2 text-xs text-red-600">{usersError}</p>
+                ) : null}
+                <Button
+                  type="button"
+                  className="mt-3 bg-[#1e3a8a] text-white hover:bg-[#1e3a8a]/90"
+                  size="sm"
+                  disabled={syncing}
+                  onClick={() => void syncLogo(false)}
+                >
+                  {syncing ? (
+                    <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="mr-1 h-3.5 w-3.5" />
+                  )}
+                  LOGO kullanıcılarını çek
+                </Button>
+              </div>
             ) : (
               <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
                 <table className="w-full text-sm">

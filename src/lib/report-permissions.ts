@@ -26,7 +26,17 @@ export type ReportAccessItem = {
 };
 
 export function isReportAdmin(role?: string | null): boolean {
-  return !!role && ADMIN_ROLES.has(role);
+  if (role && ADMIN_ROLES.has(role)) return true;
+  // Logo Hub: klasik ADMIN hesabı (role henüz yükseltilmemiş eski oturum)
+  try {
+    const u = authClient.getUser();
+    if (u?.source === 'logo_hub' && String(u.logo_usercode || u.id || '').toUpperCase() === 'ADMIN') {
+      return true;
+    }
+  } catch {
+    /* ignore */
+  }
+  return false;
 }
 
 export function getCachedReportPermissions(): ReportPermissions {

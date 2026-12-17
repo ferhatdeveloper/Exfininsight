@@ -126,6 +126,12 @@ export default defineConfig({
         '/docs': exfinProxy,
         '/metrics': exfinProxy,
         '/health': exfinProxy,
+        // Auth gateway (remote BI → loopback AUTH_URL erişilemez)
+        '/__auth': {
+          target: process.env.AUTH_PROXY_TARGET || 'http://127.0.0.1:3012',
+          changeOrigin: true,
+          rewrite: (p: string) => p.replace(/^\/__auth/, ''),
+        },
         // RetailEX merkez (tenant_registry) — CORS bypass for login server code
         '/__retailex-api': {
           target: 'https://api.retailex.app',

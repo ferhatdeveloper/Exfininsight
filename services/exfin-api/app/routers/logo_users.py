@@ -16,7 +16,8 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/logo", tags=["logo-users"])
 
-# Ordered candidate queries — first success wins.
+# Ordered candidate queries — first success with rows wins.
+# L_USERS ACTIVE: bazı kurulumlarda 1=aktif, bazılarında 0=aktif → filtre gevşek.
 _USER_QUERIES: list[str] = [
     """
     SELECT TOP 500
@@ -24,8 +25,7 @@ _USER_QUERIES: list[str] = [
       LTRIM(RTRIM(CAST(ISNULL(NAME, CODE) AS nvarchar(200)))) AS name,
       LTRIM(RTRIM(CAST(ISNULL(EMAIL, '') AS nvarchar(200)))) AS email
     FROM L_USERS WITH (NOLOCK)
-    WHERE ISNULL(ACTIVE, 1) = 1
-      AND LTRIM(RTRIM(CAST(CODE AS nvarchar(64)))) <> ''
+    WHERE LTRIM(RTRIM(CAST(CODE AS nvarchar(64)))) <> ''
     ORDER BY CODE
     """,
     """
@@ -34,8 +34,7 @@ _USER_QUERIES: list[str] = [
       LTRIM(RTRIM(CAST(ISNULL(DEFINITION_, SPECODE) AS nvarchar(200)))) AS name,
       '' AS email
     FROM LG_SLSMAN WITH (NOLOCK)
-    WHERE ISNULL(ACTIVE, 0) = 0
-      AND LTRIM(RTRIM(CAST(SPECODE AS nvarchar(64)))) <> ''
+    WHERE LTRIM(RTRIM(CAST(SPECODE AS nvarchar(64)))) <> ''
     ORDER BY SPECODE
     """,
     """
@@ -46,6 +45,15 @@ _USER_QUERIES: list[str] = [
     FROM NRUSERS WITH (NOLOCK)
     WHERE LTRIM(RTRIM(CAST(NR AS nvarchar(64)))) <> ''
     ORDER BY NR
+    """,
+    """
+    SELECT TOP 500
+      LTRIM(RTRIM(CAST(CODE AS nvarchar(64)))) AS usercode,
+      LTRIM(RTRIM(CAST(ISNULL(NAME, CODE) AS nvarchar(200)))) AS name,
+      '' AS email
+    FROM L_CAPIUSER WITH (NOLOCK)
+    WHERE LTRIM(RTRIM(CAST(CODE AS nvarchar(64)))) <> ''
+    ORDER BY CODE
     """,
 ]
 
@@ -105,6 +113,7 @@ async def list_logo_users(
                     "count": len(users),
                     "source": "mssql",
                 }
+            # Tablo var ama boş — sonraki adaya geç (L_USERS boş, LG_SLSMAN dolu olabilir)
         except MssqlError as e:
             last_err = str(e)
             logger.info("logo users query skipped: %s", e)
@@ -117,7 +126,8 @@ async def list_logo_users(
     raise HTTPException(
         status_code=404,
         detail=(
-            "LOGO kullanıcı tablosu bulunamadı (L_USERS / LG_SLSMAN / NRUSERS). "
+            "LOGO kullanıcı tablosu bulunamadı veya boş "
+            "(L_USERS / LG_SLSMAN / NRUSERS / L_CAPIUSER). "
             f"Son hata: {last_err or 'bilinmiyor'}"
         ),
     )

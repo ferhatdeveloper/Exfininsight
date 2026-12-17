@@ -16,6 +16,7 @@ from app.realtime.poller import get_realtime_poller
 from app.routers import (
     ai,
     auth,
+    bi_users,
     companies,
     connections,
     database,
@@ -144,6 +145,7 @@ def create_app() -> FastAPI:
     if logo_object is not None:
         app.include_router(logo_object.router)
     app.include_router(logo_users.router)
+    app.include_router(bi_users.router)
     app.include_router(schema.router)
     app.include_router(ai.router)
 

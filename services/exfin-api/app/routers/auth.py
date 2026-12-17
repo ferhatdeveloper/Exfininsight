@@ -607,16 +607,57 @@ async def logo_login(
                 "active_seats": active_seat_count(firm_code),
             }
 
+    # Logo ADMIN (veya bağlantıdaki servis Logo kullanıcısı) → BI admin
+    is_logo_admin = username.strip().upper() == "ADMIN" or (
+        bool(conn.logo_username)
+        and username.strip().lower() == conn.logo_username.strip().lower()
+    )
+    jwt_role = "exfin_admin" if is_logo_admin else "exfin_user"
+    app_role = "tenant_admin" if is_logo_admin else "user"
+
+    # PG tenants.id — connection_id ile karıştırma (kullanıcı listesi boş kalmasın)
+    resolved_tenant_id = conn.tenant_id
+    if not resolved_tenant_id and settings.pg_url:
+        try:
+            import asyncpg  # type: ignore
+
+            pg = await asyncpg.connect(settings.pg_url)
+            try:
+                tid = await pg.fetchval(
+                    "SELECT id FROM tenants WHERE lower(code) = lower($1)",
+                    firm_code,
+                )
+                if not tid:
+                    tid = await pg.fetchval(
+                        """
+                        INSERT INTO tenants (code, name, status, logo_firm_no, default_period, plan)
+                        VALUES ($1, $2, 'active', $3, $4, 'standard')
+                        ON CONFLICT (code) DO UPDATE SET updated_at = NOW()
+                        RETURNING id
+                        """,
+                        firm_code,
+                        conn.name or firm_code,
+                        str(firm_no),
+                        str(period),
+                    )
+                if tid:
+                    resolved_tenant_id = str(tid)
+            finally:
+                await pg.close()
+        except Exception as e:  # noqa: BLE001
+            logger.warning("logo-login tenant resolve skipped: %s", e)
+
     secret = settings.jwt_secret or settings.api_key
     token = _issue_hs256(
         {
             "sub": username,
             "name": display_name,
-            "role": "exfin_user",
+            "role": jwt_role,
+            "app_role": app_role,
             "firm_code": firm_code,
             "firm_no": str(firm_no).zfill(3) if str(firm_no).isdigit() else str(firm_no),
             "period": str(period).zfill(2) if str(period).isdigit() else str(period),
-            "tenant_id": conn.tenant_id,
+            "tenant_id": resolved_tenant_id,
             "auth_method": auth_method,
             "api_base_url": getattr(conn, "api_base_url", "") or "",
             "iat": int(time.time()),
@@ -633,7 +674,8 @@ async def logo_login(
             "username": username,
             "name": display_name,
             "sub": username,
-            "role": "exfin_user",
+            "role": jwt_role,
+            "app_role": app_role,
             "firm_code": firm_code,
             "firm_no": str(firm_no),
         },
@@ -643,6 +685,7 @@ async def logo_login(
             "logo_firm_no": str(firm_no),
             "default_period": str(period),
             "connection_id": conn.id if conn.id != "env-fallback" else None,
+            "tenant_id": resolved_tenant_id,
             "api_base_url": getattr(conn, "api_base_url", "") or "",
         },
     }

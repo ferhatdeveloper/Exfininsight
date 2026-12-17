@@ -3,11 +3,18 @@ import cors from 'cors';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import pg from 'pg';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
 const { Pool } = pg;
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '2mb' }));
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, '../..');
 
 const PORT = Number(process.env.PORT || 3001);
 const JWT_SECRET = process.env.JWT_SECRET || 'exfin-dev-jwt-secret-change-me-in-production-32chars';
@@ -15,6 +22,78 @@ const LOGO_REST_URL = (process.env.LOGO_REST_URL || '').replace(/\/$/, '');
 const EXFIN_API_URL = (process.env.EXFIN_API_URL || '').replace(/\/$/, '');
 const MAX_CONCURRENT = Number(process.env.LOGO_MAX_CONCURRENT || 3);
 const CACHE_TTL_SEC = Number(process.env.QUERY_CACHE_TTL_SEC || 300);
+const NL_SQL_TABLE_LIMIT = Number(process.env.AI_NL_SQL_TABLE_LIMIT || 80);
+const NL_SQL_COLS_PER_TABLE = Number(process.env.AI_NL_SQL_COLS_PER_TABLE || 24);
+
+const OBJECT_CATALOG_CANDIDATES = [
+  path.join(REPO_ROOT, 'services/exfin-api/config/object/object_dll_catalog.json'),
+  path.join(REPO_ROOT, 'db/seed/logo_object/object_dll_catalog.json'),
+];
+
+const REST_CATALOG_CANDIDATES = [
+  path.join(REPO_ROOT, 'services/exfin-api/config/logo-rest/logo_rest_catalog.json'),
+  path.join(REPO_ROOT, 'db/seed/logo_rest/logo_rest_catalog.json'),
+];
+
+function loadJsonCatalog(candidates, fallbackTitle) {
+  for (const p of candidates) {
+    try {
+      if (fs.existsSync(p)) {
+        const data = JSON.parse(fs.readFileSync(p, 'utf8'));
+        data._loaded_from = p;
+        return data;
+      }
+    } catch {
+      /* try next */
+    }
+  }
+  return {
+    title: fallbackTitle,
+    error: 'catalog file not found',
+    policy: { nl_to_sql: 'Do not inject into report SQL prompts', primary_read: 'mssql' },
+  };
+}
+
+function loadObjectDllCatalog() {
+  return loadJsonCatalog(OBJECT_CATALOG_CANDIDATES, 'Logo Object DLL catalog');
+}
+
+function loadLogoRestCatalog() {
+  return loadJsonCatalog(REST_CATALOG_CANDIDATES, 'Logo REST catalog');
+}
+
+function scoreTableForQuery(table, queryText) {
+  const q = String(queryText || '').toLowerCase();
+  if (!q) return 0;
+  let score = 0;
+  const name = String(table.name || '').toLowerCase();
+  const mod = String(table.module || '').toLowerCase();
+  const desc = String(table.description_tr || '').toLowerCase();
+  const tokens = q.split(/[^a-z0-9çğıöşü_+]+/i).filter((t) => t.length >= 3);
+  for (const t of tokens) {
+    if (name.includes(t)) score += 8;
+    if (mod.includes(t)) score += 5;
+    if (desc.includes(t)) score += 3;
+  }
+  // domain hints
+  const hints = [
+    ['cari', 'clc', 'müşteri', 'musteri', 'borç', 'borc', 'alacak'],
+    ['stok', 'malzeme', 'item', 'ambar', 'envanter'],
+    ['fatura', 'invoice', 'satış', 'satis', 'alış', 'alis'],
+    ['sipariş', 'siparis', 'order'],
+    ['banka', 'havale'],
+    ['kasa', 'nakit'],
+    ['çek', 'cek', 'senet'],
+    ['muhasebe', 'mizan', 'hesap'],
+    ['üretim', 'uretim', 'reçete', 'recete'],
+  ];
+  for (const group of hints) {
+    if (group.some((h) => q.includes(h)) && group.some((h) => name.includes(h) || mod.includes(h) || desc.includes(h))) {
+      score += 6;
+    }
+  }
+  return score;
+}
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
@@ -74,11 +153,40 @@ function isAdminRole(appRole, jwtRole) {
 
 function requireAdmin(req, res) {
   const appRole = req.user.app_role || '';
+  const sub = String(req.user.sub || '').trim().toUpperCase();
+  // Hub JWT: Logo ADMIN hesabı
+  if (sub === 'ADMIN') return true;
   if (!isAdminRole(appRole, req.user.role)) {
     res.status(403).json({ error: 'Admin only' });
     return false;
   }
   return true;
+}
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Hub JWT tenant_id bazen connection_id olur — firm_code ile PG tenants çöz. */
+async function resolveTenantIdForRequest(req) {
+  const raw = String(req.user.tenant_id || '').trim();
+  if (raw && UUID_RE.test(raw)) {
+    const { rows } = await pool.query(`SELECT id FROM tenants WHERE id = $1::uuid`, [raw]);
+    if (rows[0]) return rows[0].id;
+  }
+  const code = normalizeFirmCode(
+    req.headers['x-tenant-code'] || req.headers['x-firm-code'] || req.user.firm_code || ''
+  );
+  if (!code) return null;
+  const existing = await loadTenantByCode(code);
+  if (existing) return existing.id;
+  const { rows } = await pool.query(
+    `INSERT INTO tenants (code, name, status, logo_firm_no, default_period, plan)
+     VALUES ($1, $2, 'active', $3, '01', 'standard')
+     ON CONFLICT (code) DO UPDATE SET updated_at = NOW()
+     RETURNING id`,
+    [code, code, req.user.firm_no || '001']
+  );
+  return rows[0]?.id || null;
 }
 
 function normalizeLogoEmail(usercode, email) {
@@ -437,7 +545,12 @@ app.post('/auth/register-tenant', async (req, res) => {
 /** Tenant admin: list users in own tenant */
 app.get('/auth/users', authMiddleware, async (req, res) => {
   if (!requireAdmin(req, res)) return;
-  const tenantId = req.user.tenant_id;
+  let tenantId = req.user.tenant_id;
+  try {
+    tenantId = (await resolveTenantIdForRequest(req)) || tenantId;
+  } catch (e) {
+    return res.status(500).json({ error: e.message || 'tenant resolve failed' });
+  }
   if (!tenantId) return res.status(400).json({ error: 'tenant_id missing in token' });
   try {
     await ensureTenantReportRoles(tenantId);
@@ -577,7 +690,12 @@ app.patch('/auth/users/:id', authMiddleware, async (req, res) => {
 /** Sync LOGO users → PG (new = inactive + password 142536) */
 app.post('/auth/users/sync-logo', authMiddleware, async (req, res) => {
   if (!requireAdmin(req, res)) return;
-  const tenantId = req.user.tenant_id;
+  let tenantId = req.user.tenant_id;
+  try {
+    tenantId = (await resolveTenantIdForRequest(req)) || tenantId;
+  } catch (e) {
+    return res.status(500).json({ error: e.message || 'tenant resolve failed' });
+  }
   if (!tenantId) return res.status(400).json({ error: 'tenant_id missing in token' });
 
   let logoUsers = Array.isArray(req.body?.users) ? req.body.users : null;
@@ -614,6 +732,20 @@ app.post('/auth/users/sync-logo', authMiddleware, async (req, res) => {
     }
   }
 
+  // Oturumdaki Logo kullanıcısını (ADMIN) listeye ekle
+  const sessionCode = String(req.user.sub || req.user.logo_usercode || '').trim();
+  if (sessionCode) {
+    const codes = new Set(
+      (logoUsers || []).map((u) => String(u.usercode || u.code || '').trim().toLowerCase())
+    );
+    if (!codes.has(sessionCode.toLowerCase())) {
+      logoUsers = [
+        { usercode: sessionCode, name: req.user.name || sessionCode, email: '' },
+        ...(logoUsers || []),
+      ];
+    }
+  }
+
   const passwordHash = await bcrypt.hash(DEFAULT_BI_PASSWORD, 10);
   let created = 0;
   let updated = 0;
@@ -628,6 +760,9 @@ app.post('/auth/users/sync-logo', authMiddleware, async (req, res) => {
     }
     const email = normalizeLogoEmail(code, u.email);
     const name = String(u.name || code).trim();
+    const isAdminCode = code.toUpperCase() === 'ADMIN';
+    const role = isAdminCode ? 'tenant_admin' : 'user';
+    const active = isAdminCode; // ADMIN aktif; diğerleri pasif
     try {
       const existing = await pool.query(
         `SELECT id, logo_usercode FROM users
@@ -639,9 +774,18 @@ app.post('/auth/users/sync-logo', authMiddleware, async (req, res) => {
         [tenantId, code, email]
       );
       if (existing.rows[0]) {
-        const sets = ['name = $1', 'logo_usercode = $2', "source = 'logo_sync'", 'updated_at = NOW()'];
+        const sets = [
+          'name = $1',
+          'logo_usercode = $2',
+          "source = 'logo_sync'",
+          'updated_at = NOW()',
+        ];
         const vals = [name, code];
         let n = 3;
+        if (isAdminCode) {
+          sets.push(`role = $${n++}`);
+          vals.push('tenant_admin');
+        }
         if (resetPasswords) {
           sets.push(`password_hash = $${n++}`);
           vals.push(passwordHash);
@@ -658,12 +802,17 @@ app.post('/auth/users/sync-logo', authMiddleware, async (req, res) => {
         const { rows } = await pool.query(
           `INSERT INTO users (
              email, password_hash, name, role, firm_no, tenant_id, is_active, logo_usercode, source
-           ) VALUES ($1, $2, $3, 'user', $4, $5, false, $6, 'logo_sync')
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'logo_sync')
            RETURNING id`,
-          [email, passwordHash, name, req.user.firm_no || '001', tenantId, code]
+          [email, passwordHash, name, role, req.user.firm_no || '001', tenantId, active, code]
         );
         created += 1;
-        results.push({ usercode: code, action: 'created', id: rows[0].id, is_active: false });
+        results.push({
+          usercode: code,
+          action: 'created',
+          id: rows[0].id,
+          is_active: active,
+        });
       }
     } catch (e) {
       skipped += 1;
@@ -971,7 +1120,97 @@ app.get('/logo/schema', authMiddleware, async (req, res) => {
     tables: tablesQ.rows,
     columns: columnsQ.rows,
     relations: relationsQ.rows,
+    source: 'postgres_logo_memory',
+    note:
+      'MSSQL tablo hafızası (ugurozpinar/Logo seed). Object: GET /logo/object-schema · REST: GET /logo/rest-schema',
   });
+});
+
+/** Object yazma şeması — NL→SQL birincil kaynak değil; write/hibrit AI context. */
+app.get('/logo/object-schema', authMiddleware, async (req, res) => {
+  const compact = String(req.query.compact ?? '1') !== '0';
+  const catalog = loadObjectDllCatalog();
+  if (EXFIN_API_URL) {
+    try {
+      const remote = await callLogo(
+        `/api/v1/logo/object/schema?compact=${compact ? 'true' : 'false'}`
+      ).catch(() => null);
+      if (remote?.catalog) {
+        return res.json({
+          source: 'exfin_api',
+          for_nl_to_sql: false,
+          catalog: remote.catalog,
+        });
+      }
+    } catch {
+      /* fall through to local file */
+    }
+  }
+  const payload = compact
+    ? {
+        title: catalog.title,
+        purpose: catalog.purpose,
+        policy: catalog.policy,
+        document_types_allowlist: catalog.document_types_allowlist,
+        create_document_payload: catalog.create_document_payload,
+        write_from_query: catalog.write_from_query,
+        script_api: catalog.script_api,
+        get_table: catalog.get_table,
+        endpoints: catalog.endpoints,
+        fixture_document_types: Object.keys(catalog.fixtures || {}),
+        _loaded_from: catalog._loaded_from,
+      }
+    : catalog;
+  res.json({ source: 'object_dll_catalog_file', for_nl_to_sql: false, catalog: payload });
+});
+
+/** Logo REST / Tiger REST catalog — NL→SQL birincil kaynak değil. */
+app.get('/logo/rest-schema', authMiddleware, async (req, res) => {
+  const compact = String(req.query.compact ?? '1') !== '0';
+  const catalog = loadLogoRestCatalog();
+  if (EXFIN_API_URL) {
+    try {
+      const remote = await callLogo(
+        `/api/v1/logo/rest/schema?compact=${compact ? 'true' : 'false'}`
+      ).catch(() => null);
+      if (remote?.catalog) {
+        return res.json({
+          source: 'exfin_api',
+          for_nl_to_sql: false,
+          catalog: remote.catalog,
+        });
+      }
+    } catch {
+      /* fall through */
+    }
+  }
+  const payload = compact
+    ? {
+        title: catalog.title,
+        purpose: catalog.purpose,
+        policy: catalog.policy,
+        upstream_service: catalog.upstream_service,
+        exfin_proxy: {
+          prefix: catalog.exfin_proxy?.prefix,
+          endpoints: (catalog.exfin_proxy?.endpoints || []).map((e) => ({
+            method: e.method,
+            path: e.path,
+          })),
+        },
+        crud_pattern: catalog.crud_pattern,
+        resources_sample: (catalog.resources || []).slice(0, 40).map((r) => ({
+          rest_path: r.rest_path,
+          xml_root: r.xml_root,
+          description_tr: r.description_tr,
+          path_pattern: r.path_pattern,
+        })),
+        resources_stats: catalog.resources_stats,
+        unknowns: catalog.unknowns,
+        attribution: catalog.attribution,
+        _loaded_from: catalog._loaded_from,
+      }
+    : catalog;
+  res.json({ source: 'logo_rest_catalog_file', for_nl_to_sql: false, catalog: payload });
 });
 
 app.post('/logo/schema/refresh', authMiddleware, async (req, res) => {
@@ -1117,12 +1356,19 @@ app.post('/ai/nl-to-sql', authMiddleware, async (req, res) => {
   const cfg = settings.rows[0];
   if (!cfg) return res.status(400).json({ error: 'No AI provider enabled' });
 
-  const tables = await pool.query(
+  // Logo GitHub / seed tablo hafızası — Object catalog NL→SQL prompt'una eklenmez
+  const tablesAll = await pool.query(
     module
-      ? 'SELECT name, module, description_tr, firm_period_pattern FROM logo_tables WHERE module = $1 ORDER BY sort_order LIMIT 20'
-      : 'SELECT name, module, description_tr, firm_period_pattern FROM logo_tables ORDER BY sort_order LIMIT 25',
+      ? 'SELECT name, module, description_tr, firm_period_pattern, sort_order FROM logo_tables WHERE module = $1 ORDER BY sort_order'
+      : 'SELECT name, module, description_tr, firm_period_pattern, sort_order FROM logo_tables ORDER BY sort_order',
     module ? [module] : []
   );
+  const ranked = [...tablesAll.rows]
+    .map((t) => ({ ...t, _score: scoreTableForQuery(t, query) }))
+    .sort((a, b) => b._score - a._score || (a.sort_order || 0) - (b.sort_order || 0));
+  const tables = {
+    rows: ranked.slice(0, Math.max(20, NL_SQL_TABLE_LIMIT)),
+  };
   const tableNames = tables.rows.map((t) => t.name);
   const columns = tableNames.length
     ? await pool.query(
@@ -1132,7 +1378,7 @@ app.post('/ai/nl-to-sql', authMiddleware, async (req, res) => {
       )
     : { rows: [] };
   const relations = await pool.query(
-    'SELECT from_table, from_column, to_table, to_column, description_tr FROM logo_relations LIMIT 40'
+    'SELECT from_table, from_column, to_table, to_column, description_tr FROM logo_relations LIMIT 80'
   );
   const catalog = await pool.query(
     `SELECT code, name, category, sql_template FROM logo_query_catalog
@@ -1143,24 +1389,40 @@ app.post('/ai/nl-to-sql', authMiddleware, async (req, res) => {
 
   const schemaText = tables.rows
     .map((t) => {
-      const cols = columns.rows
-        .filter((c) => c.table_name === t.name)
+      const allCols = columns.rows.filter((c) => c.table_name === t.name);
+      const preferred = [
+        ...allCols.filter((c) => c.is_pk || c.is_fk),
+        ...allCols.filter((c) => !c.is_pk && !c.is_fk),
+      ];
+      const seen = new Set();
+      const cols = preferred
+        .filter((c) => {
+          if (seen.has(c.column_name)) return false;
+          seen.add(c.column_name);
+          return true;
+        })
+        .slice(0, NL_SQL_COLS_PER_TABLE)
         .map((c) => `  - ${c.column_name} ${c.data_type || ''} ${c.description_tr || ''}`)
         .join('\n');
-      return `Table ${t.name} (${t.module}): ${t.description_tr}\nPattern: ${t.firm_period_pattern}\n${cols}`;
+      const more =
+        allCols.length > NL_SQL_COLS_PER_TABLE
+          ? `\n  … +${allCols.length - NL_SQL_COLS_PER_TABLE} kolon (tam liste: GET /logo/schema)`
+          : '';
+      return `Table ${t.name} (${t.module}): ${t.description_tr}\nPattern: ${t.firm_period_pattern}\n${cols}${more}`;
     })
     .join('\n\n');
 
   const system = `Sen LOGO ERP (Tiger/GO) uzmanı bir SQL asistanısın. MSSQL T-SQL üret.
 Kurallar:
 - Tablo adlarında firma/dönem: LG_{FirmNo}_{Period}_* veya LG_{FirmNo}_* kalıbını kullan.
-- Yalnızca verilen şema ve katalog bilgisine dayan.
+- Yalnızca verilen MSSQL şema (logo_tables/logo_columns) ve katalog bilgisine dayan.
+- Logo Object / COM belge tipleri SQL üretmez; Object yazma şeması bu prompt'ta yoktur.
 - JSON döndür: {"sql":"...","explanation":"...","confidence":0.0}
 Dil: ${language}`;
 
   const userPrompt = `Kullanıcı sorusu: ${query}
 
-ŞEMA HAFIZASI:
+ŞEMA HAFIZASI (Logo GitHub / Postgres logo_* seed):
 ${schemaText}
 
 İLİŞKİLER:

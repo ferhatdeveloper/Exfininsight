@@ -2,11 +2,21 @@
  * Auth against EXFIN Hub API (logo-identify / logo-login) + optional auth gateway.
  */
 
-const AUTH_URL = (import.meta.env.VITE_AUTH_URL || 'http://localhost:3001').replace(/\/$/, '');
+const AUTH_URL_RAW = (import.meta.env.VITE_AUTH_URL || 'http://localhost:3001').replace(/\/$/, '');
 const AUTH_BYPASS = String(import.meta.env.VITE_AUTH_BYPASS || 'false') === 'true';
 const BYPASS_FIRM_CODE = import.meta.env.VITE_BYPASS_FIRM_CODE || 'DEMO';
 const BYPASS_TENANT_ID =
   import.meta.env.VITE_BYPASS_TENANT_ID || '10000000-0000-0000-0000-000000000001';
+
+/** Remote BI sayfasında loopback AUTH_URL tarayıcıdan erişilemez → same-origin /__auth */
+function resolveAuthBase(): string {
+  const raw = AUTH_URL_RAW;
+  if (typeof window === 'undefined') return raw;
+  if (pageIsRemote() && isLoopbackApiUrl(raw)) {
+    return `${window.location.origin}/__auth`;
+  }
+  return raw;
+}
 
 function isLoopbackApiUrl(url: string): boolean {
   try {
@@ -216,8 +226,21 @@ function bypassTenant(): AuthTenant {
   };
 }
 
+function isLogoHubSession(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const u = JSON.parse(localStorage.getItem(STORAGE_USER) || 'null');
+    if (u?.source === 'logo_hub') return true;
+    return localStorage.getItem(STORAGE_AUTH_SOURCE) === 'logo_hub';
+  } catch {
+    return localStorage.getItem(STORAGE_AUTH_SOURCE) === 'logo_hub';
+  }
+}
+
 export const authClient = {
-  url: AUTH_URL,
+  get url() {
+    return resolveAuthBase();
+  },
   bypassEnabled: AUTH_BYPASS,
 
   getToken(): string | null {
@@ -410,22 +433,36 @@ export const authClient = {
         localStorage.setItem('exfin_client_api_url', apiUrl);
       }
 
+      const hubRole = data.user?.role || 'exfin_user';
+      const isAdminHub =
+        hubRole === 'exfin_admin' ||
+        data.user?.app_role === 'tenant_admin' ||
+        String(username || '').trim().toUpperCase() === 'ADMIN';
+      const pgTenantId =
+        data.tenant?.tenant_id ||
+        data.user?.tenant_id ||
+        undefined;
       const user: AuthUser = {
         id: data.user?.username || username,
         email: `${(data.user?.username || username).toLowerCase()}@logo.local`,
         name: data.user?.name || data.user?.username || username,
-        role: data.user?.role || 'exfin_user',
+        role: isAdminHub ? 'exfin_admin' : hubRole,
         firm_no: data.user?.firm_no || firm.firm_no || data.tenant?.logo_firm_no,
         firm_code: data.user?.firm_code || data.tenant?.code || firm.firm_code,
         tenant_name: data.tenant?.name || firm.name,
-        tenant_id: data.tenant?.connection_id || undefined,
+        // PG tenants.id — connection_id değil (kullanıcı listesi boş kalmasın)
+        tenant_id: pgTenantId,
         is_active: true,
         logo_usercode: data.user?.username || username,
         source: 'logo_hub',
-        report_permissions: { allowed_categories: [], allowed_report_ids: [], all_reports: true },
+        report_permissions: {
+          allowed_categories: [],
+          allowed_report_ids: [],
+          all_reports: isAdminHub,
+        },
       };
       const tenant: AuthTenant = {
-        id: data.tenant?.connection_id || user.firm_code || firm.firm_code,
+        id: pgTenantId || user.firm_code || firm.firm_code,
         code: data.tenant?.code || firm.firm_code,
         name: data.tenant?.name || firm.name,
         logo_firm_no: data.tenant?.logo_firm_no || firm.firm_no,
@@ -455,7 +492,7 @@ export const authClient = {
     }
 
     try {
-      const res = await fetch(`${AUTH_URL}/auth/login`, {
+      const res = await fetch(`${resolveAuthBase()}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ firm_code: firmCode, email, password }),
@@ -484,7 +521,7 @@ export const authClient = {
     default_period?: string;
   }): Promise<LoginResult> {
     try {
-      const res = await fetch(`${AUTH_URL}/auth/register-tenant`, {
+      const res = await fetch(`${resolveAuthBase()}/auth/register-tenant`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
@@ -520,10 +557,24 @@ export const authClient = {
       headers['X-Tenant-Code'] = tenant.code;
       headers['X-Firm-Code'] = tenant.code;
     }
-    return fetch(`${AUTH_URL}${path}`, { ...init, headers });
+    return fetch(`${resolveAuthBase()}${path}`, { ...init, headers });
   },
 
   async listUsers(): Promise<{ users: ManagedUser[]; error?: string }> {
+    // Hub oturumu: BI kullanıcıları Hub /api/v1/bi/users (AUTH_URL şart değil)
+    if (isLogoHubSession()) {
+      try {
+        const { exfinApi } = await import('@/lib/exfin-api');
+        const res = await exfinApi.listBiUsers();
+        if (!res.success) {
+          return { users: [], error: String(res.error || 'List failed') };
+        }
+        const users = (res.data as any)?.users || [];
+        return { users: Array.isArray(users) ? users : [] };
+      } catch (e: any) {
+        return { users: [], error: e.message || 'Network error' };
+      }
+    }
     try {
       const res = await this.authFetch('/auth/users');
       const data = await res.json();
@@ -567,6 +618,21 @@ export const authClient = {
       report_role_id?: string | null;
     },
   ): Promise<{ data: ManagedUser | null; error?: string }> {
+    if (isLogoHubSession()) {
+      try {
+        const { exfinApi } = await import('@/lib/exfin-api');
+        const res = await exfinApi.patchBiUser(id, {
+          is_active: patch.is_active,
+          name: patch.name,
+          reset_password: patch.reset_password,
+          report_role_id: patch.report_role_id,
+        });
+        if (!res.success) return { data: null, error: String(res.error || 'Update failed') };
+        return { data: (res.data as ManagedUser) || null };
+      } catch (e: any) {
+        return { data: null, error: e.message || 'Network error' };
+      }
+    }
     try {
       const res = await this.authFetch(`/auth/users/${id}`, {
         method: 'PATCH',
@@ -591,6 +657,18 @@ export const authClient = {
     error?: string;
     note?: string;
   }> {
+    if (isLogoHubSession()) {
+      try {
+        const { exfinApi } = await import('@/lib/exfin-api');
+        const res = await exfinApi.syncBiLogoUsers(opts);
+        if (!res.success) {
+          return { error: String(res.error || 'Sync failed') };
+        }
+        return (res.data as any) || { success: true };
+      } catch (e: any) {
+        return { error: e.message || 'Network error' };
+      }
+    }
     try {
       const res = await this.authFetch('/auth/users/sync-logo', {
         method: 'POST',
@@ -734,12 +812,16 @@ export const authClient = {
           return null;
         }
         const identity = await res.json();
+        const role =
+          identity.role ||
+          existing?.role ||
+          (String(identity.sub || '').toUpperCase() === 'ADMIN' ? 'exfin_admin' : 'exfin_user');
         const user: AuthUser = {
           ...existing,
           id: identity.sub || existing?.id || 'logo-user',
           email: existing?.email || `${(identity.sub || 'user').toLowerCase()}@logo.local`,
           name: identity.name || existing?.name || identity.sub,
-          role: identity.role || existing?.role || 'exfin_user',
+          role,
           firm_no: identity.firm_no || existing?.firm_no,
           firm_code: identity.firm_code || existing?.firm_code,
           tenant_id: identity.tenant_id || existing?.tenant_id,
@@ -750,7 +832,7 @@ export const authClient = {
             existing?.report_permissions || {
               allowed_categories: [],
               allowed_report_ids: [],
-              all_reports: true,
+              all_reports: role === 'exfin_admin',
             },
         };
         localStorage.setItem(STORAGE_USER, JSON.stringify(user));
@@ -762,7 +844,7 @@ export const authClient = {
     }
 
     try {
-      const res = await fetch(`${AUTH_URL}/auth/me`, {
+      const res = await fetch(`${resolveAuthBase()}/auth/me`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) {

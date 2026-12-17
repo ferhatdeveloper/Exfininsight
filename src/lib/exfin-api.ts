@@ -484,6 +484,25 @@ class ExfinApiClient {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
+    // Tenant / firma — multi-dataset Hub resolve (logo/users, bi/users, connections)
+    if (typeof window !== 'undefined') {
+      try {
+        const tenantRaw = localStorage.getItem('exfin_tenant');
+        const tenant = tenantRaw ? JSON.parse(tenantRaw) : null;
+        const code = String(tenant?.code || '').trim();
+        if (code) {
+          headers['X-Tenant-Code'] = code;
+          headers['X-Firm-Code'] = code;
+        }
+        const firmNo = String(tenant?.logo_firm_no || '').trim();
+        if (firmNo) headers['X-Firm-No'] = firmNo;
+        const period = String(tenant?.default_period || '').trim();
+        if (period) headers['X-Period'] = period;
+      } catch {
+        /* ignore */
+      }
+    }
+
     // Stale "unavailable" after /setup URL change — recheck once before fail-fast
     if (this.backendAvailable === false) {
       const ok = await this.recheckHealth();
@@ -1346,6 +1365,41 @@ class ExfinApiClient {
     ApiResponse<{ success: boolean; users: { usercode: string; name: string; email: string }[]; count: number }>
   > {
     return this.get('/logo/users');
+  }
+
+  /** BI users (Postgres) via Hub — logo_hub oturumu için auth gateway gerekmez */
+  async listBiUsers(): Promise<
+    ApiResponse<{ users: any[]; tenant_id?: string }>
+  > {
+    return this.get('/bi/users');
+  }
+
+  async syncBiLogoUsers(opts?: {
+    users?: { usercode: string; name?: string; email?: string }[];
+    reset_passwords?: boolean;
+  }): Promise<
+    ApiResponse<{
+      success?: boolean;
+      created?: number;
+      updated?: number;
+      skipped?: number;
+      note?: string;
+      error?: string;
+    }>
+  > {
+    return this.post('/bi/users/sync-logo', opts || {});
+  }
+
+  async patchBiUser(
+    id: string,
+    patch: {
+      is_active?: boolean;
+      name?: string;
+      reset_password?: boolean;
+      report_role_id?: string | null;
+    },
+  ): Promise<ApiResponse<any>> {
+    return this.patch(`/bi/users/${id}`, patch);
   }
 
   // ============================================
