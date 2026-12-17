@@ -1222,7 +1222,10 @@ class ExfinApiClient {
     return this.post('/connections/from-discovery', body);
   }
 
-  /** Opt-in Cloudflare Tunnel durumu (Hub API makinesi). */
+  /**
+   * Cloudflare Tunnel durumu (salt okunur).
+   * Tunnel WinForms Setup’ta açılır; web POST ile başlatılmaz.
+   */
   async getCloudflareTunnel(): Promise<
     ApiResponse<{
       success: boolean;
@@ -1237,27 +1240,6 @@ class ExfinApiClient {
     }>
   > {
     return this.get('/setup/cloudflare-tunnel');
-  }
-
-  /** Tunnel başlat / durdur; quick URL dönünce Hub listesine yazılabilir. */
-  async setCloudflareTunnel(body: {
-    enabled: boolean;
-    prefer_named?: boolean;
-    force_quick?: boolean;
-    api_port?: number;
-  }): Promise<
-    ApiResponse<{
-      success: boolean;
-      message?: string;
-      enabled?: boolean;
-      running?: boolean;
-      mode?: string;
-      public_url?: string;
-      local_url?: string;
-      error?: string;
-    }>
-  > {
-    return this.post('/setup/cloudflare-tunnel', body);
   }
 
   // ============================================

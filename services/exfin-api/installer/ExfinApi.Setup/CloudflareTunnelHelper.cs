@@ -5,11 +5,14 @@ using System.Text.RegularExpressions;
 namespace ExfinApi.Setup;
 
 /// <summary>
-/// Opt-in Cloudflare Tunnel: local API → public HTTPS.
-/// Named (*.lanly.app) tercih; yoksa cloudflared quick tunnel (*.trycloudflare.com).
+/// Opt-in Cloudflare Tunnel — yalnızca WinForms Setup / API makinesinde.
+/// Web tarayıcı cloudflared başlatamaz; PUBLIC_API_URL .env’e yazılır.
+/// Named (*.lanly.app) tercih; yoksa quick tunnel (Setup Process.Start).
 /// </summary>
 public static class CloudflareTunnelHelper
 {
+    public const string NssmServiceName = "ExfinCloudflared";
+
     private static readonly Regex TryCfUrl = new(
         @"https://[a-z0-9-]+\.trycloudflare\.com",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -145,6 +148,7 @@ public static class CloudflareTunnelHelper
                 return new Result { Ok = false, Error = err, Pid = proc.HasExited ? null : proc.Id };
             }
 
+            // Quick tunnel URL bu Process’e bağlı. Kalıcı hostname: named *.lanly.app.
             WriteState(
                 enabled: true,
                 mode: "quick",
@@ -162,8 +166,59 @@ public static class CloudflareTunnelHelper
         }
     }
 
+    private static string? FindNssm()
+    {
+        var candidates = new[]
+        {
+            Path.Combine(ServiceHelper.InstallDir, "nssm.exe"),
+            Path.Combine(ServiceHelper.InstallDir, "bin", "nssm.exe"),
+            FindOnPath("nssm.exe") ?? "",
+        };
+        return candidates.FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p));
+    }
+
+    private static void RunNssmQuiet(string nssm, string args)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = nssm,
+                Arguments = args,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+                WorkingDirectory = ServiceHelper.InstallDir,
+            };
+            using var p = Process.Start(psi);
+            if (p is null) return;
+            p.StandardOutput.ReadToEnd();
+            p.StandardError.ReadToEnd();
+            p.WaitForExit(30_000);
+        }
+        catch
+        {
+            /* ignore */
+        }
+    }
+
     public static void StopQuickTunnelQuiet()
     {
+        try
+        {
+            var nssm = FindNssm();
+            if (nssm is not null)
+            {
+                RunNssmQuiet(nssm, $"stop {NssmServiceName}");
+                RunNssmQuiet(nssm, $"remove {NssmServiceName} confirm");
+            }
+        }
+        catch
+        {
+            /* ignore */
+        }
+
         try
         {
             if (File.Exists(PidPath))

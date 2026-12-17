@@ -339,7 +339,14 @@ public sealed class MainForm : Form
                   ?? TryReadEnvValue("EXFIN_PUBLIC_API_URL")
                   ?? TryReadEnvValue("VITE_EXFIN_API_URL");
         if (!string.IsNullOrWhiteSpace(pub))
-            _publicApiUrl.Text = pub.Trim().TrimEnd('/');
+        {
+            var u = pub.Trim().TrimEnd('/');
+            _publicApiUrl.Text = u;
+            // Once tunnel URL kayitliysa opt-in'i hatirla (yeniden Kaydet'te ayni yolu dene)
+            if (u.Contains(".lanly.app", StringComparison.OrdinalIgnoreCase)
+                || u.Contains("trycloudflare.com", StringComparison.OrdinalIgnoreCase))
+                _cfTunnelExpose.Checked = true;
+        }
     }
 
     /// <summary>Merkez tenant_registry → form (ad, lisans, max_users, public URL, kilit).</summary>
@@ -1032,23 +1039,23 @@ public sealed class MainForm : Form
         svc.Controls.Add(_openFirewall);
 
         _cfTunnelExpose.Text =
-            "Public IP yok — Cloudflare Tunnel ile API'yi disa ac (lanly.app / quick tunnel)";
+            "Public IP yok — Cloudflare Tunnel ile API'yi disa ac (bu makinede cloudflared)";
         _cfTunnelExpose.Location = new Point(16, 128);
         _cfTunnelExpose.AutoSize = true;
-        _cfTunnelExpose.Checked = false; // opt-in
+        _cfTunnelExpose.Checked = false; // opt-in — web'den degil, yalnizca bu Setup
         UiTheme.StyleCheckBox(_cfTunnelExpose);
         svc.Controls.Add(_cfTunnelExpose);
 
         var tipUrl = ServiceHelper.FormatClientApiUrl(8000, _firmCode?.Text);
         var tip = UiTheme.CreateSectionHint(
-            $"Kurulum sonrasi BI istemci: VITE_EXFIN_API_URL={tipUrl}\n" +
-            "Tunnel tikliyse: once https://{{kod}}.lanly.app; olmazsa cloudflared quick tunnel (*.trycloudflare.com).",
+            "Public IP yoksa bu makinede Cloudflare Tunnel ile :8000 disa acilir.\n" +
+            $"Once https://{{kod}}.lanly.app; olmazsa cloudflared quick tunnel. BI: {tipUrl}",
             660);
         tip.Location = new Point(16, 160);
-        tip.Size = new Size(660, 44);
+        tip.Size = new Size(660, 48);
         svc.Controls.Add(tip);
 
-        svc.Size = new Size(700, 230);
+        svc.Size = new Size(700, 236);
         panel.Controls.Add(svc);
         page.Controls.Add(panel);
         return page;

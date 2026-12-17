@@ -231,8 +231,7 @@ export function ConnectionsHub() {
   const [hubUrls, setHubUrls] = useState<string[]>(loadHubUrlList);
   const [hubDraft, setHubDraft] = useState('');
   const [hubSwitching, setHubSwitching] = useState(false);
-  const [cfTunnelOn, setCfTunnelOn] = useState(false);
-  const [cfTunnelBusy, setCfTunnelBusy] = useState(false);
+  /** Setup’tan gelen public URL (salt okunur — tunnel web’den başlatılmaz). */
   const [cfTunnelInfo, setCfTunnelInfo] = useState<{
     mode?: string;
     public_url?: string;
@@ -358,15 +357,12 @@ export function ConnectionsHub() {
       const d = (res.data || res) as Record<string, unknown>;
       if (!res.success) {
         setCfTunnelInfo(null);
-        setCfTunnelOn(false);
         return;
       }
-      const url = String(d.public_url || '');
+      const url = String(d.public_url || d.named_hint || '').replace(/\/$/, '');
       const mode = String(d.mode || '');
-      const enabled = Boolean(d.enabled || d.running);
-      setCfTunnelOn(enabled);
       setCfTunnelInfo({
-        mode,
+        mode: mode || undefined,
         public_url: url || undefined,
         error: d.error ? String(d.error) : undefined,
       });
@@ -415,46 +411,6 @@ export function ConnectionsHub() {
     },
     [loadConnections, refreshCfTunnelStatus],
   );
-
-  const toggleCfTunnel = async (enabled: boolean) => {
-    setCfTunnelBusy(true);
-    try {
-      const res = await exfinApi.setCloudflareTunnel({
-        enabled,
-        prefer_named: true,
-        force_quick: false,
-      });
-      if (!res.success) {
-        toast.error(res.error || 'Tunnel işlemi başarısız');
-        await refreshCfTunnelStatus();
-        return;
-      }
-      const d = (res.data || res) as Record<string, unknown>;
-      const pub = String(d.public_url || '').replace(/\/$/, '');
-      setCfTunnelOn(Boolean(d.enabled || d.running || enabled));
-      setCfTunnelInfo({
-        mode: String(d.mode || ''),
-        public_url: pub || undefined,
-        error: d.error ? String(d.error) : undefined,
-      });
-      if (enabled && pub) {
-        const merged = [...new Set([pub, ...loadHubUrlList(), apiUrl].map(normalizeHubUrl).filter(Boolean))];
-        persistHubUrlList(merged);
-        setHubUrls(merged);
-        toast.success(
-          d.mode === 'named'
-            ? `Named tunnel: ${pub}`
-            : `Quick tunnel Hub listesine eklendi: ${pub}`,
-        );
-      } else if (!enabled) {
-        toast.success('Tunnel durduruldu');
-      } else {
-        toast.message(String(d.message || 'Tunnel isteği işlendi'));
-      }
-    } finally {
-      setCfTunnelBusy(false);
-    }
-  };
 
   const saveApiUrl = () => {
     void applyHubUrl(apiUrl, {
@@ -1532,26 +1488,24 @@ export function ConnectionsHub() {
                   </Button>
                 </div>
               </div>
-              <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-600">
-                <input
-                  type="checkbox"
-                  className="mt-0.5"
-                  checked={cfTunnelOn}
-                  disabled={cfTunnelBusy || hubSwitching}
-                  onChange={(e) => void toggleCfTunnel(e.target.checked)}
-                />
-                <span>
-                  Public IP yok — Cloudflare Tunnel ile API’yi dışa aç
-                  {cfTunnelInfo?.public_url ? (
-                    <>
-                      {' '}
-                      (
-                      <span className="font-mono">{cfTunnelInfo.public_url}</span>
-                      {cfTunnelInfo.mode ? ` · ${cfTunnelInfo.mode}` : ''})
-                    </>
-                  ) : null}
-                </span>
-              </label>
+              {cfTunnelInfo?.public_url ? (
+                <p className="text-xs text-slate-600">
+                  Public URL:{' '}
+                  <span className="font-mono text-slate-800">
+                    {cfTunnelInfo.public_url}
+                  </span>
+                  {cfTunnelInfo.mode ? ` · ${cfTunnelInfo.mode}` : ''}
+                  <span className="mt-0.5 block text-[11px] text-slate-500">
+                    Tunnel Windows sunucuda ExfinApi Setup ile açılır; web’den
+                    başlatılmaz.
+                  </span>
+                </p>
+              ) : (
+                <p className="text-[11px] text-slate-500">
+                  Public IP yoksa Cloudflare Tunnel’u Windows’ta ExfinApi Setup
+                  (API &amp; servis) üzerinden açın.
+                </p>
+              )}
               {cfTunnelInfo?.error ? (
                 <p className="text-xs text-amber-700">{cfTunnelInfo.error}</p>
               ) : null}
@@ -1744,29 +1698,22 @@ export function ConnectionsHub() {
                     Hub ekle
                   </Button>
                 </div>
-                <label className="flex cursor-pointer items-start gap-2 text-[11px] text-slate-600">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5"
-                    checked={cfTunnelOn}
-                    disabled={cfTunnelBusy || hubSwitching}
-                    onChange={(e) => void toggleCfTunnel(e.target.checked)}
-                  />
-                  <span>
-                    Public IP yok — Cloudflare Tunnel ile API’yi dışa aç
-                    {cfTunnelInfo?.public_url ? (
-                      <>
-                        {' '}
-                        ·{' '}
-                        <span className="font-mono text-slate-800">
-                          {cfTunnelInfo.public_url}
-                        </span>
-                        {cfTunnelInfo.mode ? ` (${cfTunnelInfo.mode})` : ''}
-                      </>
-                    ) : null}
-                    {cfTunnelBusy ? ' …' : null}
-                  </span>
-                </label>
+                {cfTunnelInfo?.public_url ? (
+                  <p className="text-[11px] text-slate-600">
+                    Public URL:{' '}
+                    <span className="font-mono text-slate-800">
+                      {cfTunnelInfo.public_url}
+                    </span>
+                    {cfTunnelInfo.mode ? ` (${cfTunnelInfo.mode})` : ''}
+                    <span className="mt-0.5 block text-slate-500">
+                      Setup’tan (Windows sunucu); web’den tunnel açılmaz.
+                    </span>
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-slate-500">
+                    Public IP yoksa tunnel’u ExfinApi Setup’tan açın.
+                  </p>
+                )}
                 {cfTunnelInfo?.error ? (
                   <p className="text-[11px] text-amber-700">{cfTunnelInfo.error}</p>
                 ) : null}
