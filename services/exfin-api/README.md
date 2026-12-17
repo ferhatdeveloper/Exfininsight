@@ -223,18 +223,22 @@ LOGO_OBJECT_READ_VIA_OBJECT=false  # Object ile okuma (önerilmez)
 LOGO_OBJECT_IDLE_POLICY=serialize  # serialize | reject | queue
 LOGO_OBJECT_MAX_CONCURRENT=1       # tek yazma varsayılan
 # LOGO_OBJECT_WRITE_QUEUE=exfin.object.writes
-# LOGO_OBJECT_DLL_PATH=C:\Logo\Objects\LogoObjects.dll
-# LOGO_OBJECT_PROGID=Logo.Object
+# LOGO_OBJECT_DLL_PATH=C:\LOGO\TIGERWINGS\LOBJECTS.dll
+# LOGO_OBJECT_PROGID=UnityObjects.UnityApplication
 # LOGO_OBJECT_CUSTOM_METHODS=NewDocument,Post,Apply
 ```
 
+Python COM bağlantı özeti: `docs/logo-object-python.md`  
+(regsvr32 / LOBJECTS.exe /RegServer / 32–64 bit).
+
 ### Nasıl açılır
 
-1. WinForms Setup → **3. Object DLL** → `Logo Object etkin` + DLL/EXE/ProgID  
-2. **Yazma: Object (opsiyonel)** tik → `LOGO_OBJECT_WRITE_ENABLED=true`  
-3. (Önerilmez) **Object ile okuma** → `LOGO_OBJECT_READ_VIA_OBJECT=true`  
-4. Idle: `serialize` + max 1 (veya `queue` + RabbitMQ)  
-5. Servisi yeniden başlat; `GET /api/v1/logo/object/status`
+1. WinForms Setup → **3. Object** → `Logo Object etkin` + DLL yolu  
+2. **DLL'i kaydet (regsvr32)** (yönetici) → ProgID: `UnityObjects.UnityApplication`  
+3. **Yazma: Object (opsiyonel)** tik → `LOGO_OBJECT_WRITE_ENABLED=true`  
+4. (Önerilmez) **Object ile okuma** → `LOGO_OBJECT_READ_VIA_OBJECT=true`  
+5. Idle: `serialize` + max 1 (veya `queue` + RabbitMQ)  
+6. Servisi yeniden başlat; `GET /api/v1/logo/object/status`
 
 **Okuma: MSSQL.** Açıkken bile havuz `/run` Object çağırmaz. Yazma kapalıyken `403`. **MSSQL DML açılmaz.**
 

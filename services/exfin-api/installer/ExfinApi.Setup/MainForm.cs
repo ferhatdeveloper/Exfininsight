@@ -26,6 +26,7 @@ public sealed class MainForm : Form
     private readonly Button _btnRefreshMerkez = new();
     private readonly Button _btnTestObject = new();
     private readonly Button _btnTestObjectTab = new();
+    private readonly Button _btnRegisterDll = new();
     private readonly Button _btnObjectLogs = new();
     private readonly TextBox _mssqlHost = new();
     private readonly TextBox _mssqlPort = new();
@@ -127,7 +128,7 @@ public sealed class MainForm : Form
         _mssqlPort.Text = "1433";
         _mssqlUser.Text = "sa";
         _driver.Text = "ODBC Driver 17 for SQL Server";
-        _progId.Text = "Logo.Object";
+        _progId.Text = "UnityObjects.UnityApplication";
         _apiPort.Text = "8000";
         _firm.Text = "001";
         _period.Text = "01";
@@ -301,8 +302,12 @@ public sealed class MainForm : Form
         SetIf(_apiPort, "API_PORT");
         SetIf(_firm, "DEFAULT_FIRM_NO");
         SetIf(_period, "DEFAULT_PERIOD");
-        SetIf(_dllPath, "LOGO_OBJECT_DLL_PATH");
-        SetIf(_exePath, "LOGO_OBJECT_EXE_PATH");
+        var dllRaw = TryReadEnvValue("LOGO_OBJECT_DLL_PATH");
+        if (!string.IsNullOrWhiteSpace(dllRaw))
+            _dllPath.Text = EnvWriter.NormalizeWindowsPath(dllRaw);
+        var exeRaw = TryReadEnvValue("LOGO_OBJECT_EXE_PATH");
+        if (!string.IsNullOrWhiteSpace(exeRaw))
+            _exePath.Text = EnvWriter.NormalizeWindowsPath(exeRaw);
         SetIf(_progId, "LOGO_OBJECT_PROGID");
         SetIf(_dokployWebhook, "DOKPLOY_WEBHOOK_URL");
         var ghTok = TryReadEnvValue("QUERIES_GITHUB_TOKEN");
@@ -504,7 +509,7 @@ public sealed class MainForm : Form
             {
                 var t = line.Trim();
                 if (t.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                    return t[prefix.Length..].Trim().Trim('"');
+                    return EnvWriter.Unquote(t[prefix.Length..]);
             }
         }
         catch
@@ -933,22 +938,30 @@ public sealed class MainForm : Form
 
         var paths = UiTheme.CreateGroup("DLL / EXE yolu");
         paths.Location = new Point(8, 272);
-        paths.Size = new Size(700, 250);
+        paths.Size = new Size(700, 300);
 
         var y = 28;
         y = AddPathField(paths, "DLL yolu", _dllPath, y, "DLL|*.dll|Tum|*.*", "Logo Object DLL secin");
         y = AddPathField(paths, "EXE yolu", _exePath, y, "EXE|*.exe|Tum|*.*", "Logo Object EXE secin");
         y = AddField(paths, "ProgID", _progId, y);
 
+        _btnRegisterDll.Text = "DLL'i kaydet (regsvr32)";
+        _btnRegisterDll.Location = new Point(134, y);
+        _btnRegisterDll.Size = new Size(200, 32);
+        UiTheme.StyleSecondaryButton(_btnRegisterDll);
+        _btnRegisterDll.Click += (_, _) => RegisterObjectDll();
+        paths.Controls.Add(_btnRegisterDll);
+
         _btnTestObjectTab.Text = "Object ile kontrol (Login)";
-        _btnTestObjectTab.Location = new Point(134, y);
-        _btnTestObjectTab.Size = new Size(220, 32);
+        _btnTestObjectTab.Location = new Point(344, y);
+        _btnTestObjectTab.Size = new Size(200, 32);
         UiTheme.StylePrimaryButton(_btnTestObjectTab);
         _btnTestObjectTab.Click += (_, _) => TestLogoObject();
         paths.Controls.Add(_btnTestObjectTab);
+        y += 40;
 
         _btnObjectLogs.Text = "Object loglarini goster";
-        _btnObjectLogs.Location = new Point(366, y);
+        _btnObjectLogs.Location = new Point(134, y);
         _btnObjectLogs.Size = new Size(200, 32);
         UiTheme.StyleSecondaryButton(_btnObjectLogs);
         _btnObjectLogs.Click += (_, _) =>
@@ -960,8 +973,8 @@ public sealed class MainForm : Form
         y += 40;
 
         var hint = UiTheme.CreateSectionHint(
-            "Firma sekmesindeki Logo kullanici/sifre + ProgID ile COM Login dener.\n" +
-            "Okuma her zaman MSSQL. Yazma tikliyse: /logo/object/documents.",
+            "80040154 / CLSID sifir → COM kayit yok. Yonetici → DLL kaydet (regsvr32 + LOBJECTS.exe).\n" +
+            "ProgID: UnityObjects.UnityApplication. Okuma = MSSQL; yazma = Object opt-in.",
             660);
         hint.Location = new Point(16, y + 4);
         hint.Size = new Size(660, 40);
@@ -1193,7 +1206,13 @@ public sealed class MainForm : Form
         {
             using var dlg = new OpenFileDialog { Title = title, Filter = filter };
             if (dlg.ShowDialog() == DialogResult.OK)
-                box.Text = dlg.FileName;
+                box.Text = EnvWriter.NormalizeWindowsPath(dlg.FileName);
+        };
+        box.Leave += (_, _) =>
+        {
+            var n = EnvWriter.NormalizeWindowsPath(box.Text);
+            if (!string.Equals(n, box.Text, StringComparison.Ordinal))
+                box.Text = n;
         };
 
         parent.Controls.Add(lbl);
@@ -1233,6 +1252,47 @@ public sealed class MainForm : Form
             ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
     }
 
+    private void RegisterObjectDll()
+    {
+        var dll = EnvWriter.NormalizeWindowsPath(_dllPath.Text);
+        _dllPath.Text = dll;
+        if (string.IsNullOrWhiteSpace(dll))
+        {
+            MessageBox.Show(
+                "Once DLL yolu secin (ornek: C:\\LOGO\\TIGERWINGS\\LOBJECTS.dll).",
+                "COM kayit",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            return;
+        }
+
+        _status.Text = "regsvr32 ile COM kayit deneniyor...";
+        Application.DoEvents();
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            var (ok, msg) = ServiceHelper.RegisterObjectDll(dll);
+            ServiceHelper.AppendLogoObjectLog(
+                ok, msg, op: "setup_regsvr32", progId: _progId.Text.Trim());
+            if (ok)
+            {
+                var found = ServiceHelper.FindRegisteredProgId(_progId.Text);
+                if (!string.IsNullOrWhiteSpace(found))
+                    _progId.Text = found;
+            }
+            _status.Text = TruncUi(msg, 120);
+            MessageBox.Show(
+                msg,
+                ok ? "COM kayit OK" : "COM kayit",
+                MessageBoxButtons.OK,
+                ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            Cursor = Cursors.Default;
+        }
+    }
+
     private void TestLogoObject()
     {
         if (!_objEnabled.Checked)
@@ -1254,9 +1314,37 @@ public sealed class MainForm : Form
             return;
         }
 
+        // Path normalize — cift escape UI/COM'u bozmasin
+        _dllPath.Text = EnvWriter.NormalizeWindowsPath(_dllPath.Text);
+        _exePath.Text = EnvWriter.NormalizeWindowsPath(_exePath.Text);
+
         var firmNo = string.IsNullOrWhiteSpace(_firm.Text) ? "001" : _firm.Text.Trim();
         var period = string.IsNullOrWhiteSpace(_period.Text) ? "01" : _period.Text.Trim();
-        var progId = string.IsNullOrWhiteSpace(_progId.Text) ? "Logo.Object" : _progId.Text.Trim();
+        var progId = string.IsNullOrWhiteSpace(_progId.Text)
+            ? "UnityObjects.UnityApplication"
+            : _progId.Text.Trim();
+
+        if (!ServiceHelper.IsProgIdRegistered(progId)
+            && ServiceHelper.FindRegisteredProgId(null) is null
+            && !string.IsNullOrWhiteSpace(_dllPath.Text))
+        {
+            var ask = MessageBox.Show(
+                "ProgID kayitli degil (80040154 / Class not registered riski).\n\n" +
+                "Yonetici Setup → «DLL'i kaydet (regsvr32)» calistirilsin mi?\n\n" +
+                "DLL: " + _dllPath.Text,
+                "COM kayit gerekli",
+                MessageBoxButtons.YesNoCancel,
+                MessageBoxIcon.Warning);
+            if (ask == DialogResult.Cancel)
+                return;
+            if (ask == DialogResult.Yes)
+            {
+                RegisterObjectDll();
+                progId = string.IsNullOrWhiteSpace(_progId.Text)
+                    ? "UnityObjects.UnityApplication"
+                    : _progId.Text.Trim();
+            }
+        }
 
         _status.Text = "Logo Object COM Login deneniyor...";
         Application.DoEvents();
@@ -1270,6 +1358,16 @@ public sealed class MainForm : Form
                 _logoPass.Text,
                 firmNo,
                 period);
+            // Basarili alternatif ProgID'yi forma yaz
+            if (ok && msg.Contains("ProgID=", StringComparison.OrdinalIgnoreCase))
+            {
+                var ix = msg.IndexOf("ProgID=", StringComparison.OrdinalIgnoreCase);
+                var rest = msg[(ix + 7)..];
+                var end = rest.IndexOfAny([' ', '\r', '\n']);
+                var usedPid = end > 0 ? rest[..end] : rest.Trim();
+                if (!string.IsNullOrWhiteSpace(usedPid))
+                    _progId.Text = usedPid.Trim();
+            }
             ServiceHelper.AppendLogoObjectLog(
                 ok,
                 msg,
@@ -1277,7 +1375,7 @@ public sealed class MainForm : Form
                 firmNo: firmNo,
                 period: period,
                 username: _logoUser.Text.Trim(),
-                progId: progId);
+                progId: _progId.Text.Trim());
             _status.Text = TruncUi(msg, 120);
             MessageBox.Show(
                 msg + (ok ? "" : "\n\nDetay: Object loglari (alt cubuk / Object sekmesi)."),
@@ -1368,6 +1466,8 @@ public sealed class MainForm : Form
                 return;
             }
 
+            _dllPath.Text = EnvWriter.NormalizeWindowsPath(_dllPath.Text);
+            _exePath.Text = EnvWriter.NormalizeWindowsPath(_exePath.Text);
             var dll = _dllPath.Text.Trim();
             if (string.IsNullOrEmpty(dll) && string.IsNullOrEmpty(_exePath.Text.Trim()))
             {
@@ -1469,9 +1569,11 @@ public sealed class MainForm : Form
             ["LOGO_OBJECT_IDLE_POLICY"] = _objIdlePolicy.SelectedItem?.ToString() ?? "serialize",
             ["LOGO_OBJECT_MAX_CONCURRENT"] = ((int)_objMaxConcurrent.Value).ToString(),
             ["LOGO_OBJECT_WRITE_QUEUE"] = "exfin.object.writes",
-            ["LOGO_OBJECT_DLL_PATH"] = _dllPath.Text.Trim(),
-            ["LOGO_OBJECT_EXE_PATH"] = _exePath.Text.Trim(),
-            ["LOGO_OBJECT_PROGID"] = string.IsNullOrWhiteSpace(_progId.Text) ? "Logo.Object" : _progId.Text.Trim(),
+            ["LOGO_OBJECT_DLL_PATH"] = EnvWriter.NormalizeWindowsPath(_dllPath.Text),
+            ["LOGO_OBJECT_EXE_PATH"] = EnvWriter.NormalizeWindowsPath(_exePath.Text),
+            ["LOGO_OBJECT_PROGID"] = string.IsNullOrWhiteSpace(_progId.Text)
+                ? "UnityObjects.UnityApplication"
+                : _progId.Text.Trim(),
             ["LOGO_OBJECT_MODE"] = "auto",
             ["LOGO_OBJECT_CUSTOM_METHODS"] = "",
             ["LOGO_OBJECT_USERNAME"] = logoUsername,

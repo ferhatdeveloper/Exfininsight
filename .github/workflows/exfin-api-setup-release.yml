@@ -3,8 +3,8 @@ name: EXFIN API Setup Release
 # Veri sunucusu NSIS + WinForms + ExfinApi.exe (self-contained) kurulum paketi
 #
 # Tetikleme:
-#   git tag api-setup-v1.0.3 && git push origin api-setup-v1.0.3
-#   Actions -> EXFIN API Setup Release -> Run workflow
+#   git tag api-setup-v1.0.34 && git push origin api-setup-v1.0.34
+#   Actions -> EXFIN API Setup Release -> Run workflow (version=1.0.34)
 #
 # Cikti:
 #   GitHub Release asset: EXFIN.InsightAPI-Setup-<version>.exe
@@ -16,9 +16,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Semver (tag api-setup-vX.Y.Z). Bos = package/default 1.0.0'
+        description: 'Semver (tag api-setup-vX.Y.Z). Bos = 1.0.34'
         required: false
-        default: '1.0.0'
+        default: '1.0.34'
       create_release:
         description: 'GitHub Release olustur / guncelle'
         type: boolean
@@ -47,7 +47,7 @@ jobs:
             $ref = "${{ github.ref_name }}"
             if ($ref -match '^api-setup-v(.+)$') { $v = $Matches[1] }
           }
-          if ([string]::IsNullOrWhiteSpace($v)) { $v = "1.0.0" }
+          if ([string]::IsNullOrWhiteSpace($v)) { $v = "1.0.34" }
           $v = $v.TrimStart('v')
           echo "PACKAGE_VERSION=$v" >> $env:GITHUB_ENV
           echo "RELEASE_TAG=api-setup-v$v" >> $env:GITHUB_ENV
@@ -177,9 +177,13 @@ jobs:
           - ``$env:ASSET_NAME`` - yonetici olarak calistirin
 
           ### Sonrasi
-          1. WinForms Setup: MSSQL + Object DLL yolu
-          2. Windows Service (ExfinApi.exe)
-          3. BI istemci: ``VITE_EXFIN_API_URL=http://<sunucu-ip>:8000``
+          1. WinForms Setup: MSSQL + Object (opsiyonel)
+          2. Object COM: **DLL kaydet (regsvr32)** + ``LOBJECTS.exe /RegServer`` (veya Logo REGISTER.BAT)
+          3. ProgID: ``UnityObjects.UnityApplication`` — 80040154 ise COM kayit yok
+          4. Windows Service (ExfinApi.exe, 64-bit — out-of-proc EXE kaydi onemli)
+          5. BI istemci: ``VITE_EXFIN_API_URL=http://<sunucu-ip>:8000``
+
+          Docs: ``docs/logo-object-python.md``
 
           Health: ``http://127.0.0.1:8000/api/v1/health``
 

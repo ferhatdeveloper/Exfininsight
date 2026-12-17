@@ -9,14 +9,19 @@ Opsiyonel Logo Object adaptörü.
 - Mac/Linux: import-safe; enabled olsa bile net hata döner
 
 Hook noktaları (Windows):
-  - COM: win32com.client.Dispatch(LOGO_OBJECT_PROGID)  örn. Logo.Object / UnityAppServer
+  - COM: win32com.client.Dispatch(LOGO_OBJECT_PROGID)
+    resmi: UnityObjects.UnityApplication (docs.logo); adaylar: Logo.Object, …
   - EXE: LOGO_OBJECT_EXE_PATH + JSON stdin/stdout protokolü (dokümante stub)
+
+Bitness: LOBJECTS.dll tipik 32-bit in-proc. 64-bit Python/ExfinApi için
+REGISTER.BAT / LOBJECTS.exe /RegServer (out-of-proc) gerekir.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import struct
 import subprocess
 import sys
 from contextlib import asynccontextmanager
@@ -72,6 +77,15 @@ DEFAULT_DOCUMENT_TYPES = frozenset(
         "BANKVOUCHERS",
         "DEMAND_SLIPS",
     }
+)
+
+# docs.logo CreateObject("UnityObjects.UnityApplication") — sirayla denenir
+PROGID_CANDIDATES = (
+    "UnityObjects.UnityApplication",
+    "Logo.Object",
+    "UnityAppServer",
+    "Logo.UnityObjects",
+    "UnityObjects.Application",
 )
 
 
@@ -170,6 +184,8 @@ class LogoObjectAdapter:
             "available": self.available,
             "mode": mode,
             "progid": self.settings.logo_object_progid,
+            "progid_candidates": list(PROGID_CANDIDATES),
+            "python_bits": struct.calcsize("P") * 8,
             "dll_path": getattr(self.settings, "logo_object_dll_path", "") or None,
             "exe_path": self.settings.logo_object_exe_path or None,
             "http_url": self.settings.logo_object_http_url or None,
@@ -350,22 +366,79 @@ if (Qry.OpenDirect()) {{
             )
         return name
 
-    def _ensure_com(self) -> Any:
-        if self._com is not None:
-            return self._com
+    def _progid_try_list(self, preferred: Optional[str] = None) -> list[str]:
+        """Preferred + bilinen adaylar (tekrarsiz)."""
+        out: list[str] = []
+        for pid in (
+            preferred,
+            self.settings.logo_object_progid,
+            *PROGID_CANDIDATES,
+        ):
+            s = (pid or "").strip()
+            if s and s not in out:
+                out.append(s)
+        return out or ["UnityObjects.UnityApplication"]
+
+    @staticmethod
+    def _com_dispatch_hint(err: BaseException, dll_path: str = "") -> str:
+        """80040154 / CLSID sifir — Turkce rehber (bitness + regsvr32)."""
+        msg = str(err)
+        low = msg.lower()
+        bits = struct.calcsize("P") * 8
+        lines = [f"Dispatch basarisiz ({bits}-bit Python): {msg}"]
+        if (
+            "80040154" in msg
+            or "class not registered" in low
+            or "invalid class string" in low
+        ):
+            lines.append(
+                "COM kayit yok (CLSID sifir / 80040154). "
+                "Yonetici Setup → DLL kaydet (regsvr32) veya Logo REGISTER.BAT; "
+                "LOBJECTS.exe /RegServer (64-bit ExfinApi icin onemli)."
+            )
+            lines.append("ProgID: UnityObjects.UnityApplication")
+            if bits == 64:
+                lines.append(
+                    "Not: LOBJECTS.dll tipik 32-bit in-proc; 64-bit surec "
+                    "out-of-proc LOBJECTS.exe kaydi ister (veya 32-bit Python)."
+                )
+            if dll_path:
+                lines.append(f"DLL: {dll_path}")
+        return " ".join(lines)
+
+    def _dispatch_com_progid(self, preferred: Optional[str] = None) -> tuple[Any, str]:
+        """Ilk basarili ProgID ile Dispatch; (com, used_progid)."""
         try:
             import win32com.client  # type: ignore
         except ImportError as e:
             raise LogoObjectDisabled(
-                "pywin32 not installed. pip install pywin32 (Windows)."
+                "pywin32 yok. pip install pywin32 (Windows). "
+                "Frozen ExfinApi: pywin32 gomulu olmali."
             ) from e
-        try:
-            self._com = win32com.client.Dispatch(self.settings.logo_object_progid)
-            logger.info("Logo Object COM: %s", self.settings.logo_object_progid)
-        except Exception as e:
-            raise LogoObjectDisabled(
-                f"Failed to Dispatch({self.settings.logo_object_progid}): {e}"
-            ) from e
+        dll = getattr(self.settings, "logo_object_dll_path", "") or ""
+        last: Optional[BaseException] = None
+        for pid in self._progid_try_list(preferred):
+            try:
+                com = win32com.client.Dispatch(pid)
+                logger.info("Logo Object COM: %s", pid)
+                return com, pid
+            except Exception as e:
+                last = e
+                logger.debug("Dispatch(%s) failed: %s", pid, e)
+        raise LogoObjectDisabled(
+            self._com_dispatch_hint(last or RuntimeError("Dispatch failed"), dll)
+        ) from last
+
+    def _ensure_com(self) -> Any:
+        if self._com is not None:
+            return self._com
+        self._com, used = self._dispatch_com_progid()
+        if used and used != (self.settings.logo_object_progid or "").strip():
+            logger.info(
+                "Logo Object ProgID fallback: %s → %s",
+                self.settings.logo_object_progid,
+                used,
+            )
         return self._com
 
     async def _run_http(
@@ -490,30 +563,16 @@ if (Qry.OpenDirect()) {{
             return {"ok": False, "error": err}
         firm = (firm_no or "001").strip() or "001"
         per = (period or "01").strip() or "01"
-        pid = (progid or self.settings.logo_object_progid or "Logo.Object").strip()
-        try:
-            import win32com.client  # type: ignore
-        except ImportError as e:
-            err = f"pywin32 yok: {e}"
-            log_object_event(
-                "ERROR",
-                err,
-                op="probe_login",
-                firm_no=firm,
-                period=per,
-                username=user,
-                progid=pid,
-                success=False,
-                error=err,
-                exc=e,
-            )
-            return {"ok": False, "error": err}
+        preferred = (
+            progid or self.settings.logo_object_progid or "UnityObjects.UnityApplication"
+        ).strip()
+        dll = getattr(self.settings, "logo_object_dll_path", "") or ""
         com = None
+        pid = preferred
         try:
-            com = win32com.client.Dispatch(pid)
-        except Exception as e:
-            dll = getattr(self.settings, "logo_object_dll_path", "") or ""
-            err = f"Dispatch {pid} basarisiz: {e}"
+            com, pid = self._dispatch_com_progid(preferred)
+        except LogoObjectDisabled as e:
+            err = str(e)
             log_object_event(
                 "ERROR",
                 err,
@@ -521,17 +580,18 @@ if (Qry.OpenDirect()) {{
                 firm_no=firm,
                 period=per,
                 username=user,
-                progid=pid,
+                progid=preferred,
                 success=False,
                 error=err,
-                detail={"dll_path": dll or None},
+                detail={"dll_path": dll or None, "python_bits": struct.calcsize("P") * 8},
                 exc=e,
             )
             return {
                 "ok": False,
                 "error": err,
-                "progid": pid,
+                "progid": preferred,
                 "dll_path": dll or None,
+                "python_bits": struct.calcsize("P") * 8,
             }
         used = None
         last_err = ""
@@ -547,11 +607,17 @@ if (Qry.OpenDirect()) {{
                     break
                 except TypeError:
                     try:
-                        raw = login_fn()
-                        used = login_name + "(noargs)"
+                        # docs.logo: Login(user, pass, firm) — 3 arg
+                        raw = login_fn(user, password, firm)
+                        used = login_name + "(3arg)"
                         break
-                    except Exception as e2:
-                        last_err = f"{login_name}: {e2}"
+                    except TypeError:
+                        try:
+                            raw = login_fn()
+                            used = login_name + "(noargs)"
+                            break
+                        except Exception as e2:
+                            last_err = f"{login_name}: {e2}"
                 except Exception as e:
                     last_err = f"{login_name}: {e}"
             if used is None:
@@ -622,21 +688,21 @@ if (Qry.OpenDirect()) {{
     def _com_login(self, com: Any, firm: str, per: str) -> None:
         from app.logo_object_log import log_object_event
 
+        user = self.settings.logo_object_username or ""
+        password = self.settings.logo_object_password or ""
         for login_name in ("Login", "Connect", "Open"):
             login_fn = getattr(com, login_name, None)
             if callable(login_fn):
                 try:
-                    login_fn(
-                        self.settings.logo_object_username or "",
-                        self.settings.logo_object_password or "",
-                        firm,
-                        per,
-                    )
+                    login_fn(user, password, firm, per)
                 except TypeError:
                     try:
-                        login_fn()
-                    except Exception:
-                        pass
+                        login_fn(user, password, firm)
+                    except TypeError:
+                        try:
+                            login_fn()
+                        except Exception:
+                            pass
                 except Exception as e:
                     logger.warning("Logo Object %s: %s", login_name, e)
                     log_object_event(
@@ -645,7 +711,7 @@ if (Qry.OpenDirect()) {{
                         op="com_login",
                         firm_no=firm,
                         period=per,
-                        username=self.settings.logo_object_username or "",
+                        username=user,
                         progid=self.settings.logo_object_progid or "",
                         success=False,
                         error=str(e),

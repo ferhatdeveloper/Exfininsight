@@ -22,7 +22,7 @@ mssql:
 logo_object:
   enabled: false
   exe_path: ""
-  progid: "Logo.Object"
+  progid: "UnityObjects.UnityApplication"
   mode: auto
   timeout_sec: 120
   firm_no: "001"

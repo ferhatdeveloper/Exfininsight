@@ -74,7 +74,7 @@ choco install nssm
 
 cd services\exfin-api\installer
 .\build.ps1
-.\build.ps1 -Version 1.0.15
+.\build.ps1 -Version 1.0.34
 ```
 
 Çıktı: `installer\output\EXFIN.InsightAPI-Setup-<version>.exe`
@@ -83,13 +83,16 @@ cd services\exfin-api\installer
 
 1. Setup EXE’yi **veri çekilecek Windows sunucuya** kopyala  
 2. Yönetici olarak çalıştır (NSIS)  
-3. WinForms: Firma adı → Merkez MSSQL → Kaydet ve kur (LocalSystem servis)  
+3. WinForms: Firma adı → Merkez MSSQL → (opsiyonel) **3. Object** → Kaydet ve kur  
+   - Object: DLL yolu + **DLL'i kaydet (regsvr32)** + ProgID `UnityObjects.UnityApplication`  
+   - Path çift-escape olmamalı (`C:\LOGO\...`); Setup 1.0.34+ normalize eder  
    - Firewall tik (varsayılan): inbound TCP API port (`ExfinApi`)  
    - Redis / RabbitMQ opsiyonel; Rabbit doluysa `ExfinApiWorker` (`ExfinApi.exe --worker`)  
    - Dokploy webhook opsiyonel: uzak query pool redeploy (SSH yok)  
 4. Login: Logo user/pass → firma/şube seç → JWT  
 5. Health: `http://127.0.0.1:8000/api/v1/health`  
-6. BI istemci `.env`: `VITE_EXFIN_API_URL=http://<sunucu-ip>:8000`
+6. BI istemci `.env`: `VITE_EXFIN_API_URL=http://<sunucu-ip>:8000`  
+7. Object COM özeti: `docs/logo-object-python.md`
 
 ### Uzak query pool (Dokploy)
 

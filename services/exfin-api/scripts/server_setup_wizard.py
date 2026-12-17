@@ -291,13 +291,13 @@ def run_cli() -> int:
     max_c = "1"
     dll = ""
     exe = ""
-    progid = "Logo.Object"
+    progid = "UnityObjects.UnityApplication"
     if obj_en:
-        dll = input("Object DLL tam yolu (örn. C:\\Logo\\Objects\\LogoObjects.dll): ").strip()
+        dll = input("Object DLL tam yolu (örn. C:\\LOGO\\TIGERWINGS\\LOBJECTS.dll): ").strip()
         if dll and not Path(dll).is_file():
             print(f"UYARI: DLL bulunamadı: {dll}")
         exe = input("Object EXE yolu (opsiyonel): ").strip()
-        progid = input("ProgID [Logo.Object]: ").strip() or "Logo.Object"
+        progid = input("ProgID [UnityObjects.UnityApplication]: ").strip() or "UnityObjects.UnityApplication"
         obj_write = input(
             "Yazma: Object (opsiyonel)? (MSSQL DML acilmaz) [y/N]: "
         ).strip().lower() in ("y", "yes", "e", "evet")
@@ -397,7 +397,7 @@ def run_gui() -> int:
     v_max_c = tk.StringVar(value="1")
     v_dll = tk.StringVar(value="")
     v_exe = tk.StringVar(value="")
-    v_progid = tk.StringVar(value="Logo.Object")
+    v_progid = tk.StringVar(value="UnityObjects.UnityApplication")
     v_firm = tk.StringVar(value="001")
     v_period = tk.StringVar(value="01")
     v_api_port = tk.StringVar(value="8000")
@@ -629,7 +629,7 @@ def run_gui() -> int:
             "LOGO_OBJECT_WRITE_QUEUE": "exfin.object.writes",
             "LOGO_OBJECT_DLL_PATH": dll,
             "LOGO_OBJECT_EXE_PATH": v_exe.get().strip(),
-            "LOGO_OBJECT_PROGID": v_progid.get().strip() or "Logo.Object",
+            "LOGO_OBJECT_PROGID": v_progid.get().strip() or "UnityObjects.UnityApplication",
             "LOGO_OBJECT_MODE": "auto",
             "LOGO_OBJECT_CUSTOM_METHODS": "",
             "DEFAULT_FIRM_NO": v_firm.get().strip() or "001",

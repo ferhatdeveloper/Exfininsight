@@ -639,8 +639,277 @@ try {{
     }
 
     /// <summary>
+    /// Bilinen Logo Object ProgID adaylari (sirayla denenir).
+    /// Resmi (docs.logo): UnityObjects.UnityApplication — CreateObject / win32com.
+    /// </summary>
+    public static readonly string[] LogoObjectProgIdCandidates =
+    {
+        "UnityObjects.UnityApplication",
+        "Logo.Object",
+        "UnityAppServer",
+        "Logo.UnityObjects",
+        "UnityObjects.Application",
+    };
+
+    /// <summary>ProgID kayitli mi? (CLSID sifir / 80040154 oncesi).</summary>
+    public static bool IsProgIdRegistered(string? progId)
+    {
+        var pid = string.IsNullOrWhiteSpace(progId)
+            ? "UnityObjects.UnityApplication"
+            : progId.Trim();
+        try
+        {
+            var t = Type.GetTypeFromProgID(pid, throwOnError: false);
+            return t is not null && t.GUID != Guid.Empty;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Ilk kayitli ProgID veya null.</summary>
+    public static string? FindRegisteredProgId(string? preferred)
+    {
+        var list = new List<string>();
+        if (!string.IsNullOrWhiteSpace(preferred))
+            list.Add(preferred.Trim());
+        foreach (var c in LogoObjectProgIdCandidates)
+        {
+            if (!list.Contains(c, StringComparer.OrdinalIgnoreCase))
+                list.Add(c);
+        }
+        foreach (var pid in list)
+        {
+            if (IsProgIdRegistered(pid))
+                return pid;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// PE Machine: 0x014C = x86 (32-bit), 0x8664 = x64. null = bilinmiyor.
+    /// Logo Tiger Wings LOBJECTS.dll tipik 32-bit COM.
+    /// </summary>
+    public static bool? IsPe32Bit(string dllPath)
+    {
+        try
+        {
+            using var fs = File.OpenRead(dllPath);
+            using var br = new BinaryReader(fs);
+            if (br.ReadUInt16() != 0x5A4D) return null; // MZ
+            fs.Seek(0x3C, SeekOrigin.Begin);
+            var peOffset = br.ReadInt32();
+            if (peOffset <= 0 || peOffset > fs.Length - 6) return null;
+            fs.Seek(peOffset, SeekOrigin.Begin);
+            if (br.ReadUInt32() != 0x00004550) return null; // PE\0\0
+            var machine = br.ReadUInt16();
+            return machine switch
+            {
+                0x014C => true,  // I386
+                0x8664 => false, // AMD64
+                _ => null,
+            };
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Ayni klasorde LOBJECTS.exe (Logo REGISTER.BAT out-of-proc kayit).
+    /// 64-bit ExfinApi icin DLL in-proc yerine EXE tercih edilir.
+    /// </summary>
+    public static string? FindLobjectsExeNear(string? dllOrExePath)
+    {
+        var path = EnvWriter.NormalizeWindowsPath(dllOrExePath);
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        try
+        {
+            if (path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(path))
+                return path;
+            var dir = Path.GetDirectoryName(path);
+            if (string.IsNullOrEmpty(dir)) return null;
+            foreach (var name in new[] { "LOBJECTS.exe", "LObjects.exe", "lobjects.exe" })
+            {
+                var cand = Path.Combine(dir, name);
+                if (File.Exists(cand)) return cand;
+            }
+        }
+        catch { /* ignore */ }
+        return null;
+    }
+
+    /// <summary>LOBJECTS.exe /RegServer — Logo REGISTER.BAT deseni.</summary>
+    public static (bool Ok, string Message) RegisterObjectExe(string? exePath)
+    {
+        var path = EnvWriter.NormalizeWindowsPath(exePath);
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            return (false, "LOBJECTS.exe bulunamadi.");
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = path,
+                Arguments = "/RegServer",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            using var p = Process.Start(psi);
+            if (p is null) return (false, "LOBJECTS.exe /RegServer baslatilamadi.");
+            p.StandardOutput.ReadToEnd();
+            p.StandardError.ReadToEnd();
+            if (!p.WaitForExit(60_000))
+            {
+                try { p.Kill(entireProcessTree: true); } catch { /* ignore */ }
+                return (false, "LOBJECTS.exe /RegServer zaman asimi.");
+            }
+            var found = FindRegisteredProgId("UnityObjects.UnityApplication");
+            if (p.ExitCode == 0 || found is not null)
+            {
+                return (true,
+                    "OK LOBJECTS.exe /RegServer" +
+                    (found is not null ? " — ProgID: " + found : "") +
+                    "\n" + path);
+            }
+            return (false, "LOBJECTS.exe /RegServer exit=" + p.ExitCode + "\n" + path);
+        }
+        catch (Exception ex)
+        {
+            return (false, "LOBJECTS.exe /RegServer hata: " + ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// regsvr32 ile Object DLL kaydi (+ yaninda LOBJECTS.exe /RegServer).
+    /// Setup requireAdministrator — elevated.
+    /// 32-bit DLL → SysWOW64\regsvr32; 64-bit → System32\regsvr32.
+    /// </summary>
+    public static (bool Ok, string Message) RegisterObjectDll(string? dllPath)
+    {
+        var path = EnvWriter.NormalizeWindowsPath(dllPath);
+        if (string.IsNullOrWhiteSpace(path))
+            return (false, "DLL yolu bos. Object sekmesinde LOBJECTS.dll secin.");
+        if (!File.Exists(path))
+            return (false, "DLL bulunamadi: " + path);
+
+        var notes = new List<string>();
+        string? lastFail = null;
+
+        // 1) LOBJECTS.exe out-of-proc (64-bit ExfinApi / pywin32 icin kritik)
+        var exeNear = FindLobjectsExeNear(path);
+        if (exeNear is not null)
+        {
+            var (exeOk, exeMsg) = RegisterObjectExe(exeNear);
+            notes.Add(exeMsg);
+            if (exeOk)
+            {
+                var foundExe = FindRegisteredProgId("UnityObjects.UnityApplication");
+                if (foundExe is not null)
+                    return (true, string.Join("\n", notes) + "\nProgID kayitli: " + foundExe);
+            }
+            else
+                lastFail = exeMsg;
+        }
+
+        // 2) DLL in-proc regsvr32
+        var win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        var sysWow64 = Path.Combine(win, "SysWOW64", "regsvr32.exe");
+        var system32 = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "regsvr32.exe");
+
+        var pe32 = IsPe32Bit(path);
+        var candidates = new List<string>();
+        if (pe32 == true)
+        {
+            if (File.Exists(sysWow64)) candidates.Add(sysWow64);
+            if (File.Exists(system32)) candidates.Add(system32);
+        }
+        else if (pe32 == false)
+        {
+            if (File.Exists(system32)) candidates.Add(system32);
+            if (File.Exists(sysWow64)) candidates.Add(sysWow64);
+        }
+        else
+        {
+            // Bilinmiyor: Logo tipik 32-bit once
+            if (File.Exists(sysWow64)) candidates.Add(sysWow64);
+            if (File.Exists(system32)) candidates.Add(system32);
+        }
+
+        if (candidates.Count == 0 && notes.Count == 0)
+            return (false, "regsvr32.exe bulunamadi (System32 / SysWOW64).");
+
+        foreach (var reg in candidates.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var bitLabel = reg.Contains("SysWOW64", StringComparison.OrdinalIgnoreCase) ? "32-bit" : "64-bit";
+                var psi = new ProcessStartInfo
+                {
+                    FileName = reg,
+                    Arguments = "/s \"" + path + "\"",
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true,
+                };
+                using var p = Process.Start(psi);
+                if (p is null)
+                {
+                    lastFail = "regsvr32 baslatilamadi: " + reg;
+                    continue;
+                }
+                p.StandardOutput.ReadToEnd();
+                p.StandardError.ReadToEnd();
+                if (!p.WaitForExit(60_000))
+                {
+                    try { p.Kill(entireProcessTree: true); } catch { /* ignore */ }
+                    lastFail = "regsvr32 zaman asimina ugradi (" + bitLabel + ").";
+                    continue;
+                }
+                if (p.ExitCode == 0)
+                {
+                    var found = FindRegisteredProgId("UnityObjects.UnityApplication");
+                    var progNote = found is not null
+                        ? " ProgID kayitli: " + found
+                        : " ProgID henuz cozulemedi — UnityObjects.UnityApplication deneyin.";
+                    notes.Add("OK COM kayit (" + bitLabel + " regsvr32).\n" + path + "\n" + progNote);
+                    return (true, string.Join("\n", notes));
+                }
+                lastFail =
+                    "regsvr32 exit=" + p.ExitCode + " (" + bitLabel + ").\n" +
+                    "Komut: \"" + reg + "\" /s \"" + path + "\"";
+            }
+            catch (Exception ex)
+            {
+                lastFail = "regsvr32 hata: " + ex.Message;
+            }
+        }
+
+        var foundAny = FindRegisteredProgId(null);
+        if (foundAny is not null)
+            return (true, string.Join("\n", notes) + "\nProgID kayitli: " + foundAny);
+
+        return (false,
+            (lastFail ?? "COM kayit basarisiz.") +
+            (notes.Count > 0 ? "\n\n" + string.Join("\n", notes) : "") +
+            "\n\nYonetici olarak Setup acin → «DLL'i kaydet (regsvr32)».\n" +
+            "Logo klasorunde REGISTER.BAT (Yonetici) tercih edilir.\n" +
+            "Elle (yonetici CMD):\n" +
+            "  %SystemRoot%\\SysWOW64\\regsvr32.exe \"" + path + "\"\n" +
+            (exeNear is not null
+                ? "  \"" + exeNear + "\" /RegServer\n"
+                : "") +
+            "veya:\n" +
+            "  %SystemRoot%\\System32\\regsvr32.exe \"" + path + "\"");
+    }
+
+    /// <summary>
     /// Logo Object COM Login(user, pass, firm, period) — Setup'ta kimlik dogrulama.
-    /// ProgID (ornek Logo.Object) gerekir; DLL yolu bilgilendirme / hata mesajinda kullanilir.
+    /// ProgID (ornek UnityObjects.UnityApplication) gerekir; DLL yolu bilgi / hata mesajinda.
     /// </summary>
     public static (bool Ok, string Message) TestLogoObject(
         string progId,
@@ -655,10 +924,45 @@ try {{
         if (string.IsNullOrEmpty(password))
             return (false, "Logo sifre bos — Object testi icin zorunlu.");
 
-        var pid = string.IsNullOrWhiteSpace(progId) ? "Logo.Object" : progId.Trim();
+        var pid = string.IsNullOrWhiteSpace(progId)
+            ? "UnityObjects.UnityApplication"
+            : progId.Trim();
         var firm = string.IsNullOrWhiteSpace(firmNo) ? "001" : firmNo.Trim();
         var per = string.IsNullOrWhiteSpace(period) ? "01" : period.Trim();
-        var dll = (dllPath ?? "").Trim();
+        var dll = EnvWriter.NormalizeWindowsPath(dllPath);
+
+        // Kayit yoksa erken Turkce rehber (CLSID sifir / 80040154)
+        if (!IsProgIdRegistered(pid))
+        {
+            var alt = FindRegisteredProgId(null);
+            if (alt is not null && !alt.Equals(pid, StringComparison.OrdinalIgnoreCase))
+            {
+                // Alternatif kayitli — testte onu dene
+                pid = alt;
+            }
+            else
+            {
+                var dllHint = string.IsNullOrWhiteSpace(dll)
+                    ? "Object sekmesinde LOBJECTS.dll yolunu girin."
+                    : File.Exists(dll)
+                        ? "DLL mevcut ama COM kayitli degil: " + dll
+                        : "DLL bulunamadi: " + dll;
+                var exeHint = FindLobjectsExeNear(dll);
+                return (false,
+                    "FAIL ProgID kayitli degil: " +
+                    (string.IsNullOrWhiteSpace(progId) ? pid : progId.Trim()) +
+                    " (CLSID yok / 80040154 Class not registered).\n\n" +
+                    dllHint + "\n\n" +
+                    "Yonetici olarak Setup acin → «DLL'i kaydet (regsvr32)».\n" +
+                    "Logo klasorunde REGISTER.BAT (Yonetici) veya:\n" +
+                    "  %SystemRoot%\\SysWOW64\\regsvr32.exe \"" +
+                    (string.IsNullOrWhiteSpace(dll) ? @"C:\LOGO\TIGERWINGS\LOBJECTS.dll" : dll) + "\"\n" +
+                    (exeHint is not null
+                        ? "  \"" + exeHint + "\" /RegServer\n"
+                        : "  LOBJECTS.exe /RegServer (DLL ile ayni klasor)\n") +
+                    "ProgID: UnityObjects.UnityApplication");
+            }
+        }
 
         // -Command 'script' string ifadesini echo eder (sahte OK); mutlaka -File .ps1
         var id = Guid.NewGuid().ToString("N");
@@ -666,9 +970,16 @@ try {{
         var ps1Path = Path.Combine(Path.GetTempPath(), "exfin-object-test-" + id + ".ps1");
         try
         {
+            var tryIds = new List<string> { pid };
+            foreach (var c in LogoObjectProgIdCandidates)
+            {
+                if (!tryIds.Contains(c, StringComparer.OrdinalIgnoreCase))
+                    tryIds.Add(c);
+            }
+
             var payload = System.Text.Json.JsonSerializer.Serialize(new
             {
-                progId = pid,
+                progIds = tryIds,
                 dllPath = dll,
                 username = username.Trim(),
                 password,
@@ -684,25 +995,36 @@ $jsonPath = '{jsonPath.Replace("'", "''")}'
 try {{
   if (-not (Test-Path -LiteralPath $jsonPath)) {{ Write-Output 'FAIL: test json yok'; exit 3 }}
   $p = Get-Content -LiteralPath $jsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
-  $progId = [string]$p.progId
+  $progIds = @($p.progIds | ForEach-Object {{ [string]$_ }})
   $dll = [string]$p.dllPath
   $user = [string]$p.username
   $pass = [string]$p.password
   $firm = [string]$p.firmNo
   $per = [string]$p.period
-  if ([string]::IsNullOrWhiteSpace($progId)) {{ $progId = 'Logo.Object' }}
+  if (-not $progIds -or $progIds.Count -eq 0) {{ $progIds = @('UnityObjects.UnityApplication') }}
   if ([string]::IsNullOrWhiteSpace($firm)) {{ $firm = '001' }}
   if ([string]::IsNullOrWhiteSpace($per)) {{ $per = '01' }}
   if ([string]::IsNullOrWhiteSpace($user)) {{ Write-Output 'FAIL: username bos'; exit 4 }}
 
   $com = $null
-  try {{
-    $com = New-Object -ComObject $progId
-  }} catch {{
+  $progId = $null
+  $dispatchErr = ''
+  foreach ($cand in $progIds) {{
+    if ([string]::IsNullOrWhiteSpace($cand)) {{ continue }}
+    try {{
+      $com = New-Object -ComObject $cand
+      $progId = $cand
+      break
+    }} catch {{
+      $dispatchErr = $_.Exception.Message
+    }}
+  }}
+  if ($null -eq $com) {{
     $hint = ''
     if ($dll -and -not (Test-Path -LiteralPath $dll)) {{ $hint = ' DLL bulunamadi: ' + $dll }}
-    elseif ($dll) {{ $hint = ' DLL mevcut; ProgID kayitli mi kontrol edin: ' + $dll }}
-    Write-Output ('FAIL Dispatch ' + $progId + ': ' + $_.Exception.Message + $hint)
+    elseif ($dll) {{ $hint = ' DLL mevcut; ProgID kayitli mi? Setup → DLL kaydet (regsvr32) veya LOBJECTS.exe /RegServer: ' + $dll }}
+    Write-Output ('FAIL Dispatch (80040154?): ' + $dispatchErr + $hint)
+    Write-Output 'Yonetici Setup → DLL kaydet. ProgID: UnityObjects.UnityApplication'
     exit 2
   }}
 
@@ -717,7 +1039,12 @@ try {{
       }} catch [System.Runtime.InteropServices.COMException] {{
         throw
       }} catch {{
-        try {{ $result = $com.$name(); $detail = 'parametresiz ' + $name }} catch {{ throw }}
+        try {{
+          $result = $com.$name($user, $pass, $firm)
+          $detail = '3arg ' + $name
+        }} catch {{
+          try {{ $result = $com.$name(); $detail = 'parametresiz ' + $name }} catch {{ throw }}
+        }}
       }}
       $used = $name
       $rv = if ($null -eq $result) {{ '(null)' }} else {{ [string]$result }}

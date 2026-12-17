@@ -122,7 +122,7 @@ class SetupPayload(BaseModel):
     logo_object_idle_policy: str = "serialize"
     logo_object_max_concurrent: int = 1
     logo_object_write_queue: str = "exfin.object.writes"
-    logo_object_progid: str = "Logo.Object"
+    logo_object_progid: str = "UnityObjects.UnityApplication"
     logo_object_dll_path: str = ""
     logo_object_exe_path: str = ""
     logo_object_mode: str = "auto"
@@ -166,7 +166,7 @@ class ObjectLoginTestPayload(BaseModel):
     password: str = ""
     firm_no: str = "001"
     period: str = "01"
-    progid: str = "Logo.Object"
+    progid: str = "UnityObjects.UnityApplication"
 
 
 def _bool_env(v: bool) -> str:
@@ -174,7 +174,7 @@ def _bool_env(v: bool) -> str:
 
 
 def _quote_env(value: str) -> str:
-    """Escape values that need quotes in .env."""
+    """Escape values that need quotes in .env (once). Pass already-normalized paths."""
     if value is None:
         return ""
     s = str(value)
@@ -184,6 +184,49 @@ def _quote_env(value: str) -> str:
         escaped = s.replace("\\", "\\\\").replace('"', '\\"')
         return f'"{escaped}"'
     return s
+
+
+def _unquote_env(raw: str) -> str:
+    """Strip surrounding quotes and unescape \\\\ → \\ , \\\" → \"."""
+    s = (raw or "").strip()
+    if not s:
+        return ""
+    if len(s) >= 2 and s[0] == '"' and s[-1] == '"':
+        inner = s[1:-1]
+        out: list[str] = []
+        i = 0
+        while i < len(inner):
+            if inner[i] == "\\" and i + 1 < len(inner) and inner[i + 1] in ("\\", '"'):
+                out.append(inner[i + 1])
+                i += 2
+                continue
+            out.append(inner[i])
+            i += 1
+        return "".join(out)
+    if len(s) >= 2 and s[0] == "'" and s[-1] == "'":
+        return s[1:-1]
+    return s
+
+
+def _normalize_windows_path(path: str) -> str:
+    """Collapse double-escaped paths (C:\\\\LOGO → C:\\LOGO). Restore UNC \\\\ prefix."""
+    s = _unquote_env(path).strip().replace("/", "\\")
+    if not s:
+        return ""
+    while "\\\\" in s:
+        s = s.replace("\\\\", "\\")
+    # UNC: \\\\server\\share → \\server\\share after collapse; restore leading \\
+    if len(s) >= 2 and s[0] == "\\" and s[1] not in ("\\", ":"):
+        s = "\\" + s
+    return s
+
+
+_PATH_ENV_KEYS = frozenset(
+    {
+        "LOGO_OBJECT_DLL_PATH",
+        "LOGO_OBJECT_EXE_PATH",
+    }
+)
 
 
 def _read_env_map(path: Path) -> dict[str, str]:
@@ -198,9 +241,9 @@ def _read_env_map(path: Path) -> dict[str, str]:
             continue
         key, _, val = raw.partition("=")
         key = key.strip()
-        val = val.strip()
-        if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
-            val = val[1:-1]
+        val = _unquote_env(val)
+        if key in _PATH_ENV_KEYS:
+            val = _normalize_windows_path(val)
         out[key] = val
     return out
 
@@ -276,9 +319,9 @@ def _payload_to_env(p: SetupPayload, settings: Settings) -> dict[str, str]:
             (p.logo_object_write_queue or "exfin.object.writes").strip()
             or "exfin.object.writes"
         ),
-        "LOGO_OBJECT_PROGID": p.logo_object_progid or "Logo.Object",
-        "LOGO_OBJECT_DLL_PATH": p.logo_object_dll_path,
-        "LOGO_OBJECT_EXE_PATH": p.logo_object_exe_path,
+        "LOGO_OBJECT_PROGID": p.logo_object_progid or "UnityObjects.UnityApplication",
+        "LOGO_OBJECT_DLL_PATH": _normalize_windows_path(p.logo_object_dll_path or ""),
+        "LOGO_OBJECT_EXE_PATH": _normalize_windows_path(p.logo_object_exe_path or ""),
         "LOGO_OBJECT_MODE": p.logo_object_mode or "auto",
         "LOGO_OBJECT_HTTP_URL": p.logo_object_http_url,
         "LOGO_OBJECT_HTTP_TOKEN": p.logo_object_http_token,
@@ -423,8 +466,10 @@ async def setup_apply(body: SetupPayload, settings: Settings = Depends(get_setti
                 status_code=400,
                 detail="Logo Object açık: LOGO_OBJECT_USERNAME ve LOGO_OBJECT_PASSWORD zorunlu",
             )
-        dll = (body.logo_object_dll_path or "").strip()
-        exe = (body.logo_object_exe_path or "").strip()
+        dll = _normalize_windows_path(body.logo_object_dll_path or "")
+        exe = _normalize_windows_path(body.logo_object_exe_path or "")
+        body.logo_object_dll_path = dll
+        body.logo_object_exe_path = exe
         mode = (body.logo_object_mode or "auto").lower()
         if mode in ("auto", "com", "exe") and not dll and not exe and mode != "http":
             if mode == "exe" and not exe:
@@ -571,15 +616,16 @@ async def setup_test_mssql(body: MssqlTestPayload):
 
 @router.post("/check-object-paths")
 async def setup_check_object_paths(body: ObjectPathCheck):
-    dll = (body.dll_path or "").strip()
-    exe = (body.exe_path or "").strip()
+    dll = _normalize_windows_path(body.dll_path or "")
+    exe = _normalize_windows_path(body.exe_path or "")
     return {
         "dll_path": dll,
         "dll_exists": bool(dll) and Path(dll).is_file(),
         "exe_path": exe,
         "exe_exists": bool(exe) and Path(exe).is_file(),
         "hint": (
-            r"Örnek DLL: C:\Logo\Objects\LogoObjects.dll veya Unity Object DLL yolu"
+            r"Örnek: C:\LOGO\TIGERWINGS\LOBJECTS.dll — 80040154 ise "
+            r"regsvr32 / LOBJECTS.exe /RegServer; ProgID=UnityObjects.UnityApplication"
         ),
     }
 

@@ -7,12 +7,73 @@ public static class EnvWriter
 {
     private static readonly Regex KeyLine = new(@"^([A-Za-z_][A-Za-z0-9_]*)=", RegexOptions.Compiled);
 
+    /// <summary>
+    /// .env yazimi: backslash / quote escape (dotenv kurallari).
+    /// Once normalize edilmis ham deger verilmeli — cift escape yapma.
+    /// </summary>
     public static string Quote(string? value)
     {
         var s = value ?? "";
         if (s.Length == 0) return "";
         if (s.IndexOfAny([' ', '#', '"', '\'', '\\', '\n', '=']) >= 0)
             return "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+        return s;
+    }
+
+    /// <summary>
+    /// .env satir degerini oku: cevre quote kaldir + \\ → \ , \" → "
+    /// (eski Setup yalnizca Trim('"') yapiyordu → UI'da C:\\LOGO... gorunuyordu).
+    /// </summary>
+    public static string Unquote(string? raw)
+    {
+        var s = (raw ?? "").Trim();
+        if (s.Length == 0) return "";
+
+        if (s.Length >= 2 && s[0] == '"' && s[^1] == '"')
+        {
+            var inner = s[1..^1];
+            var sb = new StringBuilder(inner.Length);
+            for (var i = 0; i < inner.Length; i++)
+            {
+                if (inner[i] == '\\' && i + 1 < inner.Length)
+                {
+                    var n = inner[i + 1];
+                    if (n is '\\' or '"')
+                    {
+                        sb.Append(n);
+                        i++;
+                        continue;
+                    }
+                }
+                sb.Append(inner[i]);
+            }
+            return sb.ToString();
+        }
+
+        if (s.Length >= 2 && s[0] == '\'' && s[^1] == '\'')
+            return s[1..^1];
+
+        return s;
+    }
+
+    /// <summary>
+    /// Bozuk .env / cift-escape path: C:\\\\LOGO → C:\LOGO.
+    /// UNC (\\server\share): collapse sonrasi tek \ kalirsa \\ geri yuklenir.
+    /// </summary>
+    public static string NormalizeWindowsPath(string? path)
+    {
+        var s = Unquote(path).Trim();
+        if (s.Length == 0) return "";
+
+        s = s.Replace('/', '\\');
+
+        while (s.Contains(@"\\", StringComparison.Ordinal))
+            s = s.Replace(@"\\", @"\", StringComparison.Ordinal);
+
+        // UNC: \\server\share collapse → \server\share — oneki geri koy
+        if (s.Length >= 2 && s[0] == '\\' && s[1] != '\\' && s[1] != ':')
+            s = @"\" + s;
+
         return s;
     }
 

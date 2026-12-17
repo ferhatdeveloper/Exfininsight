@@ -13,7 +13,7 @@ logo_rest:
 logo_object:
   # CRITICAL: false — pool run uses MSSQL only; Object never on /queries/*/run
   enabled: false
-  progid: Logo.Object
+  progid: UnityObjects.UnityApplication
 
 throttle:
   max_concurrent_logo_calls: 3

@@ -22,7 +22,14 @@
     "http",
     "stub"
   ],
-  "com_progid_default": "Logo.Object",
+  "com_progid_default": "UnityObjects.UnityApplication",
+  "com_progid_candidates": [
+    "UnityObjects.UnityApplication",
+    "Logo.Object",
+    "UnityAppServer",
+    "Logo.UnityObjects",
+    "UnityObjects.Application"
+  ],
   "read_operations": [
     "get_object",
     "get_table",

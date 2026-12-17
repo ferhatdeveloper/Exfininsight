@@ -233,7 +233,7 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("LOGO_OBJECT_DLL_PATH", "OBJECT_DLL_PATH"),
     )
     logo_object_exe_path: str = ""
-    logo_object_progid: str = "Logo.Object"
+    logo_object_progid: str = "UnityObjects.UnityApplication"
     logo_object_mode: str = Field(
         default="auto",
         validation_alias=AliasChoices("LOGO_OBJECT_MODE", "OBJECT_DESIGNER_MODE"),
@@ -269,6 +269,21 @@ class Settings(BaseSettings):
     service_description: str = (
         "EXFIN API — LOGO MSSQL / opsiyonel Logo Object"
     )
+
+    @field_validator("logo_object_dll_path", "logo_object_exe_path", mode="before")
+    @classmethod
+    def normalize_object_paths(cls, v: Any) -> Any:
+        """Cift-escape .env path: C:\\\\LOGO → C:\\LOGO; UNC oneki restore."""
+        if not isinstance(v, str):
+            return v
+        s = v.strip().replace("/", "\\")
+        if not s:
+            return ""
+        while "\\\\" in s:
+            s = s.replace("\\\\", "\\")
+        if len(s) >= 2 and s[0] == "\\" and s[1] not in ("\\", ":"):
+            s = "\\" + s
+        return s
 
     @field_validator(
         "logo_rest_base_url",
