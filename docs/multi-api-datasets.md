@@ -93,7 +93,9 @@ Topoloji: Hub API + yerel DATA bir makinede; ikinci DATA başka makinede.
 
 ## Sürüm / kurulum paketi
 
-WinForms Setup sürümü: `ExfinApi.Setup.csproj` → örn. `1.0.31`.  
-GitHub Release: tag `api-setup-v1.0.31` (veya kullandığınız semver) → workflow `EXFIN API Setup Release` → asset `EXFIN.InsightAPI-Setup-<version>.exe`.
+WinForms Setup sürümü: `ExfinApi.Setup.csproj` → örn. `1.0.32`.  
+GitHub Release: tag `api-setup-v1.0.32` (veya kullandığınız semver) → workflow `EXFIN API Setup Release` → asset `EXFIN.InsightAPI-Setup-<version>.exe`.
 
-Kullanıcı şu an eski sürüm kuruyorsa: yeni özellikleri almak için **yeni tag + GHA** ile EXE üretin (`1.0.31`+).
+Kullanıcı şu an eski sürüm kuruyorsa: yeni özellikleri almak için **yeni tag + GHA** ile EXE üretin (`1.0.32`+).
+
+Cloudflare Tunnel opt-in yalnızca Setup (Windows sunucu) üzerindedir; web Entegrasyonlar’da salt okunur Public URL gösterilir.

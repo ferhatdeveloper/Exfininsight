@@ -1,4 +1,6 @@
 -- LOGO Tiger/GO schema memory seed (structure only — no ERP row data)
+-- NOT: Tam ugurozpinar/Logo import için 010_ugurozpinar_full_tables.sql çalıştırın
+--      (script: scripts/import_logo_schema_from_github.py). Bu dosya curated çekirdek.
 
 INSERT INTO logo_tables (name, module, description_tr, firm_period_pattern, is_period_table, sort_order) VALUES
   ('LG_CLCARD', 'cari', 'Cari hesap kartları', 'LG_{firm}_CLCARD', false, 10),

@@ -1,0 +1,258 @@
+{
+  "title": "LG_CLFLINE TRCODE / MODULENR map",
+  "attribution": "ugurozpinar/Logo Tablo Açıklamaları (https://github.com/ugurozpinar/Logo)",
+  "rows": [
+    {
+      "trcode": 31,
+      "modulenr": 4,
+      "name_tr": "Satınalma Faturası",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 34,
+      "modulenr": 4,
+      "name_tr": "Alınan Hizmet Faturası",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 36,
+      "modulenr": 4,
+      "name_tr": "Satınalma İade Faturası",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 43,
+      "modulenr": 4,
+      "name_tr": "Satınalma Fiyat Farkı Faturası",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 56,
+      "modulenr": 4,
+      "name_tr": "Müstahsil Makbuzu",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 38,
+      "modulenr": 4,
+      "name_tr": "Toptan Satış Faturası",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 37,
+      "modulenr": 4,
+      "name_tr": "Perakende Satış Faturası",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 32,
+      "modulenr": 4,
+      "name_tr": "Perakende Satış İade Faturası",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 33,
+      "modulenr": 4,
+      "name_tr": "Toptan Satış İade Faturası",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 39,
+      "modulenr": 4,
+      "name_tr": "Verilen Hizmet Faturası",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 44,
+      "modulenr": 4,
+      "name_tr": "Satış Fiyat Farkı Faturası",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 1,
+      "modulenr": 5,
+      "name_tr": "Nakit Tahsilat",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 2,
+      "modulenr": 5,
+      "name_tr": "Nakit Ödeme",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 3,
+      "modulenr": 5,
+      "name_tr": "Borç Dekontu",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 4,
+      "modulenr": 5,
+      "name_tr": "Alacak Dekontu",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 5,
+      "modulenr": 5,
+      "name_tr": "Virman Fişi",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 14,
+      "modulenr": 5,
+      "name_tr": "Açılış Fişi",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 41,
+      "modulenr": 4,
+      "name_tr": "Verilen Vade Farkı Faturası",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 42,
+      "modulenr": 4,
+      "name_tr": "Alınan Vade Farkı Faturası",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 45,
+      "modulenr": 5,
+      "name_tr": "Verilen Serbest Meslek Makbuzu",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 46,
+      "modulenr": 5,
+      "name_tr": "Alınan Serbest Meslek Makbuzu",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 70,
+      "modulenr": 5,
+      "name_tr": "Kredi Kart Fişi",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 71,
+      "modulenr": 5,
+      "name_tr": "Kredi Kart İade Fişi",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 72,
+      "modulenr": 5,
+      "name_tr": "Firma Kredi Kart Fişi",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 73,
+      "modulenr": 5,
+      "name_tr": "Firma Kredi Kart İade Fişi",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 61,
+      "modulenr": 6,
+      "name_tr": "Çek Girişi",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 62,
+      "modulenr": 6,
+      "name_tr": "Senet Girişi",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 63,
+      "modulenr": 6,
+      "name_tr": "Çek Çıkış",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 64,
+      "modulenr": 6,
+      "name_tr": "Senet Çıkış",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 3,
+      "modulenr": 61,
+      "name_tr": "Müşteriye İade Edilen Çek",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 1,
+      "modulenr": 10,
+      "name_tr": "Kasa Nakit Tahsilat",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 2,
+      "modulenr": 10,
+      "name_tr": "Kasa Nakit Ödeme",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 20,
+      "modulenr": 7,
+      "name_tr": "Gelen Havale",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 21,
+      "modulenr": 7,
+      "name_tr": "Gönderilen Havale",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 81,
+      "modulenr": 3,
+      "name_tr": "Alınan Sipariş",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    },
+    {
+      "trcode": 82,
+      "modulenr": 3,
+      "name_tr": "Verilen Sipariş",
+      "table": "LG_CLFLINE",
+      "source": "ugurozpinar/Logo"
+    }
+  ]
+}
