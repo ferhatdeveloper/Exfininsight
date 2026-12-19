@@ -52,6 +52,7 @@ import { ZamanAnaliziSheet } from '@/app/components/dashboard/ZamanAnaliziSheet'
 import { IkiTarihKasaSheet } from '@/app/components/dashboard/IkiTarihKasaSheet';
 import { KasaOzetSheet } from '@/app/components/dashboard/KasaOzetSheet';
 import { InsightReportSheet } from '@/app/components/dashboard/InsightReportSheet';
+import { ReportAnalyticsLoading } from '@/app/components/reports/ReportAnalyticsLoading';
 import {
   isMindAgingQuery,
   isMindInventoryQuery,
@@ -106,7 +107,7 @@ function safeFileName(name: unknown): string {
   return String(name || 'rapor').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'rapor';
 }
 
-const btnFlat = 'h-8 rounded-sm shadow-none text-xs font-medium border-slate-200';
+const btnFlat = 'h-7 rounded-sm shadow-none text-xs font-medium border-slate-200';
 
 const PANE_DEFS: { id: ViewerPane; labelKey: string; fallback: string; icon: typeof LayoutGrid }[] = [
   { id: 'sheet', labelKey: 'reports.viewer.analysis', fallback: 'Analiz', icon: LayoutGrid },
@@ -469,29 +470,27 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
           : 'flex flex-col h-full min-h-[70vh] corp-page bg-slate-50'
       }
     >
-      {/* Mobil: 2 satır (başlık+aksiyon · tarih+pane). Masaüstü biraz daha açık. */}
-      <div className="corp-header px-2 sm:px-3 py-1.5 shrink-0 space-y-1.5">
+      {/* 2 satır: başlık+aksiyon · araçlar (pane/export/meta). CSV ayrı şerit yok. */}
+      <div className="corp-header px-2 sm:px-3 py-1 shrink-0 space-y-1">
         <div className="flex items-center gap-1 min-w-0">
           {onBack ? (
             <Button
               variant="outline"
               size="sm"
-              className={`${btnFlat} h-8 w-8 p-0 shrink-0`}
+              className={`${btnFlat} w-7 p-0 shrink-0`}
               onClick={onBack}
               title={tf('reports.viewer.backEsc', 'Geri (Esc)')}
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="h-3.5 w-3.5" />
             </Button>
           ) : null}
           <div className="min-w-0 flex-1 px-0.5">
-            <h2 className="text-[13px] sm:text-sm font-semibold text-slate-900 leading-snug truncate">
+            <h2
+              className="text-[13px] font-semibold text-slate-900 leading-tight truncate"
+              title={reportDesc || reportTitle}
+            >
               {reportTitle}
             </h2>
-            {reportDesc ? (
-              <p className="hidden sm:block text-[11px] text-slate-500 truncate">
-                {reportDesc}
-              </p>
-            ) : null}
           </div>
 
           <Button
@@ -499,7 +498,7 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
             disabled={loading}
             size="sm"
             variant="outline"
-            className={`${btnFlat} h-8 w-8 md:w-auto md:px-2.5 p-0 md:gap-1 shrink-0`}
+            className={`${btnFlat} w-7 md:w-auto md:px-2 p-0 md:gap-1 shrink-0`}
             title={tf('reports.viewer.refresh', 'Yenile')}
             aria-label={tf('reports.viewer.refresh', 'Yenile')}
           >
@@ -511,12 +510,11 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
             <span className="hidden md:inline">{tf('reports.viewer.refresh', 'Yenile')}</span>
           </Button>
 
-          {/* md+: sık kullanılanlar */}
           <div className="hidden md:flex items-center gap-0.5 shrink-0">
             <Button
               variant="outline"
               size="sm"
-              className={`${btnFlat} h-8 w-8 p-0`}
+              className={`${btnFlat} w-7 p-0`}
               onClick={() => setImmersive((v) => !v)}
               title={immersive ? tf('reports.viewer.showMenu', 'Menüyü göster') : tf('reports.viewer.fullscreen', 'Tam ekran')}
             >
@@ -526,7 +524,7 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
               <Button
                 variant="outline"
                 size="sm"
-                className={`${btnFlat} h-8 w-8 p-0`}
+                className={`${btnFlat} w-7 p-0`}
                 onClick={togglePin}
                 title={pinned ? tf('reports.viewer.pinRemove', 'Panelden çıkar') : tf('reports.viewer.pinAdd', 'Panele ekle')}
               >
@@ -537,7 +535,7 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
               <Button
                 variant="outline"
                 size="sm"
-                className={`${btnFlat} h-8 w-8 p-0`}
+                className={`${btnFlat} w-7 p-0`}
                 onClick={() => setIsAIChatOpen(true)}
                 title={tf('reports.viewer.aiComment', 'AI yorum')}
               >
@@ -551,11 +549,11 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
               <Button
                 variant="outline"
                 size="sm"
-                className={`${btnFlat} h-8 w-8 p-0 shrink-0`}
+                className={`${btnFlat} w-7 p-0 shrink-0`}
                 title={tf('reports.viewer.more', 'Daha fazla')}
                 aria-label={tf('reports.viewer.more', 'Daha fazla')}
               >
-                <MoreHorizontal className="h-4 w-4" />
+                <MoreHorizontal className="h-3.5 w-3.5" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
@@ -607,32 +605,36 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
           </DropdownMenu>
         </div>
 
-        {/* Tarih (kompakt) + Analiz/SQL/Yapı + meta */}
-        <div className="flex items-center gap-1.5 min-w-0 overflow-x-auto overscroll-x-contain [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {/* Tarih satırı (ayrı) · Analiz/SQL/Yapı · CSV/Excel/Paylaş · meta */}
+        <div className="flex flex-col gap-1 min-w-0">
           {needsDates ? (
-            <div className="inline-flex items-center gap-0.5 border border-slate-200 bg-white h-8 px-1 shrink-0">
-              <CalendarRange className="w-3.5 h-3.5 text-slate-500 shrink-0 ml-0.5" />
-              <Input
-                id="report-date-from"
-                type="date"
-                value={localFrom}
-                onChange={(e) => onDateFromChange(e.target.value)}
-                className="h-7 w-[7.25rem] border-0 shadow-none bg-transparent px-0.5 text-[11px] rounded-none focus-visible:ring-0"
-                aria-label={tf('reports.viewer.dateFrom', 'Başlangıç')}
-              />
-              <span className="text-slate-300 text-[10px] shrink-0">–</span>
-              <Input
-                id="report-date-to"
-                type="date"
-                value={localTo}
-                min={localFrom}
-                onChange={(e) => onDateToChange(e.target.value)}
-                className="h-7 w-[7.25rem] border-0 shadow-none bg-transparent px-0.5 text-[11px] rounded-none focus-visible:ring-0"
-                aria-label={tf('reports.viewer.dateTo', 'Bitiş')}
-              />
+            <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+              <div className="inline-flex items-center gap-1 border border-slate-200 bg-white h-7 px-1.5 shrink-0">
+                <CalendarRange className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden />
+                <Input
+                  id="report-date-from"
+                  type="date"
+                  value={localFrom}
+                  onChange={(e) => onDateFromChange(e.target.value)}
+                  className="h-6 min-w-[8.5rem] w-[8.5rem] sm:min-w-[9rem] sm:w-[9rem] border-0 shadow-none bg-transparent px-1 text-[11px] rounded-none focus-visible:ring-0 shrink-0"
+                  aria-label={tf('reports.viewer.dateFrom', 'Başlangıç')}
+                />
+                <span className="text-slate-300 text-[10px] shrink-0 select-none" aria-hidden>
+                  –
+                </span>
+                <Input
+                  id="report-date-to"
+                  type="date"
+                  value={localTo}
+                  min={localFrom}
+                  onChange={(e) => onDateToChange(e.target.value)}
+                  className="h-6 min-w-[8.5rem] w-[8.5rem] sm:min-w-[9rem] sm:w-[9rem] border-0 shadow-none bg-transparent px-1 text-[11px] rounded-none focus-visible:ring-0 shrink-0"
+                  aria-label={tf('reports.viewer.dateTo', 'Bitiş')}
+                />
+              </div>
               <Button
                 size="sm"
-                className="h-7 px-2 text-[11px] rounded-sm shadow-none shrink-0"
+                className="h-7 px-2.5 text-[11px] rounded-sm shadow-none shrink-0"
                 onClick={() => void executeReport()}
                 disabled={loading || !localFrom || !localTo}
               >
@@ -641,115 +643,121 @@ export function ReportViewer({ report, onBack, defaultImmersive = false }: Repor
             </div>
           ) : null}
 
-          <div className="inline-flex items-stretch border border-slate-200 bg-white shrink-0" role="tablist">
-            {panes.map(({ id, label, icon: Icon }, i) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={viewerPane === id}
-                onClick={() => setViewerPane(id)}
-                className={`inline-flex items-center gap-1 px-2 h-8 text-[11px] font-medium whitespace-nowrap ${
-                  i > 0 ? 'border-l border-slate-200' : ''
-                } ${
-                  viewerPane === id
-                    ? 'bg-slate-800 text-white'
-                    : 'text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5 shrink-0" />
-                {label}
-              </button>
-            ))}
-          </div>
+          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+            <div className="inline-flex items-stretch border border-slate-200 bg-white shrink-0" role="tablist">
+              {panes.map(({ id, label, icon: Icon }, i) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={viewerPane === id}
+                  onClick={() => setViewerPane(id)}
+                  className={`inline-flex items-center gap-1 px-1.5 sm:px-2 h-7 text-[11px] font-medium whitespace-nowrap ${
+                    i > 0 ? 'border-l border-slate-200' : ''
+                  } ${
+                    viewerPane === id
+                      ? 'bg-slate-800 text-white'
+                      : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span className="hidden min-[380px]:inline">{label}</span>
+                </button>
+              ))}
+            </div>
 
-          {result ? (
-            <div className="ml-auto flex items-center gap-1.5 text-[11px] text-slate-500 shrink-0 pl-1">
-              {loading ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
-              <span className="inline-flex items-center gap-0.5 tabular-nums hidden xs:inline sm:inline">
-                <Clock className="h-3 w-3" />
-                {result.executionTime}ms
-              </span>
-              <span
-                className="inline-flex items-center gap-0.5 tabular-nums"
-                title={
-                  result.complete
-                    ? `${result.totalCount.toLocaleString('tr-TR')} satır (tümü)`
-                    : `Yüklenen ${result.rowCount.toLocaleString('tr-TR')} / toplam ${result.totalCount.toLocaleString('tr-TR')}`
-                }
-              >
-                <CheckCircle2
-                  className={`h-3 w-3 ${result.complete ? 'text-emerald-600' : 'text-amber-500'}`}
-                />
-                {result.complete
-                  ? `${result.totalCount.toLocaleString('tr-TR')} (tümü)`
-                  : `${result.rowCount.toLocaleString('tr-TR')}/${result.totalCount.toLocaleString('tr-TR')}`}
-              </span>
-            </div>
-          ) : loading && loadProgress ? (
-            <div className="ml-auto flex items-center gap-1.5 text-[11px] text-slate-500 shrink-0 pl-1 tabular-nums">
-              <Loader2 className="h-3 w-3 animate-spin" />
-              {loadProgress.total != null
-                ? `${loadProgress.loaded.toLocaleString('tr-TR')} / ${loadProgress.total.toLocaleString('tr-TR')}`
-                : `${loadProgress.loaded.toLocaleString('tr-TR')}…`}
-            </div>
-          ) : null}
-        </div>
+            {result ? (
+              <div className="inline-flex items-stretch border border-slate-200 bg-white shrink-0">
+                <button
+                  type="button"
+                  onClick={exportToCSV}
+                  className="inline-flex items-center gap-1 px-1.5 sm:px-2 h-7 text-[11px] text-slate-700 hover:bg-slate-50 border-r border-slate-200"
+                  title="CSV"
+                >
+                  <FileDown className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={exportToExcel}
+                  className="inline-flex items-center gap-1 px-1.5 sm:px-2 h-7 text-[11px] text-slate-700 hover:bg-slate-50 border-r border-slate-200"
+                  title="Excel"
+                >
+                  <FileDown className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Excel</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard
+                      ?.writeText(window.location.href)
+                      .then(() => toast.success(tf('reports.viewer.linkCopied', 'Bağlantı kopyalandı')))
+                      .catch(() => undefined);
+                  }}
+                  className="inline-flex items-center gap-1 px-1.5 sm:px-2 h-7 text-[11px] text-slate-700 hover:bg-slate-50"
+                  title={t('common.share')}
+                >
+                  <Share2 className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">{t('common.share')}</span>
+                </button>
+              </div>
+            ) : null}
 
-        {/* Masaüstü: CSV/Excel şeridi */}
-        {result ? (
-          <div className="hidden md:flex items-center gap-1.5">
-            <div className="inline-flex items-stretch border border-slate-200 bg-white">
-              <button
-                type="button"
-                onClick={exportToCSV}
-                className="flex items-center gap-1 px-2.5 h-8 text-xs text-slate-700 hover:bg-slate-50 border-r border-slate-200"
-              >
-                <FileDown className="h-3.5 w-3.5" />
-                CSV
-              </button>
-              <button
-                type="button"
-                onClick={exportToExcel}
-                className="flex items-center gap-1 px-2.5 h-8 text-xs text-slate-700 hover:bg-slate-50 border-r border-slate-200"
-              >
-                <FileDown className="h-3.5 w-3.5" />
-                Excel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  void navigator.clipboard
-                    ?.writeText(window.location.href)
-                    .then(() => toast.success(tf('reports.viewer.linkCopied', 'Bağlantı kopyalandı')))
-                    .catch(() => undefined);
-                }}
-                className="flex items-center gap-1 px-2.5 h-8 text-xs text-slate-700 hover:bg-slate-50"
-              >
-                <Share2 className="h-3.5 w-3.5" />
-                {t('common.share')}
-              </button>
-            </div>
             {report?.category ? (
-              <Badge variant="outline" className="rounded-sm font-normal text-[11px]">
+              <Badge
+                variant="outline"
+                className="hidden md:inline-flex rounded-sm font-normal text-[10px] h-5 px-1.5"
+              >
                 {report.category}
               </Badge>
             ) : null}
+
+            {result ? (
+              <div className="ml-auto flex items-center gap-1 text-[10px] sm:text-[11px] text-slate-500 shrink-0 pl-1">
+                {loading ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+                <span className="inline-flex items-center gap-0.5 tabular-nums hidden sm:inline">
+                  <Clock className="h-3 w-3" />
+                  {result.executionTime}ms
+                </span>
+                <span
+                  className="inline-flex items-center gap-0.5 tabular-nums"
+                  title={
+                    result.complete
+                      ? `${result.totalCount.toLocaleString('tr-TR')} satır (tümü)`
+                      : `Yüklenen ${result.rowCount.toLocaleString('tr-TR')} / toplam ${result.totalCount.toLocaleString('tr-TR')}`
+                  }
+                >
+                  <CheckCircle2
+                    className={`h-3 w-3 ${result.complete ? 'text-emerald-600' : 'text-amber-500'}`}
+                  />
+                  {result.complete
+                    ? `${result.totalCount.toLocaleString('tr-TR')} (tümü)`
+                    : `${result.rowCount.toLocaleString('tr-TR')}/${result.totalCount.toLocaleString('tr-TR')}`}
+                </span>
+              </div>
+            ) : loading && loadProgress ? (
+              <div className="ml-auto flex items-center gap-1 text-[11px] text-slate-500 shrink-0 pl-1 tabular-nums">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                {loadProgress.total != null
+                  ? `${loadProgress.loaded.toLocaleString('tr-TR')} / ${loadProgress.total.toLocaleString('tr-TR')}`
+                  : `${loadProgress.loaded.toLocaleString('tr-TR')}…`}
+              </div>
+            ) : null}
           </div>
-        ) : null}
+        </div>
       </div>
 
       <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
         {loading && !result && (
-          <div className="flex items-center justify-center min-h-[40vh] h-full">
-            <div className="text-center space-y-4 px-4">
-              <Loader2 className="h-12 w-12 animate-spin mx-auto text-slate-600" />
-              <div>
-                <p className="font-medium">{t('reports.executing')}...</p>
-                <p className="text-sm text-muted-foreground">{t('common.pleaseWait')}</p>
-              </div>
-            </div>
-          </div>
+          <ReportAnalyticsLoading
+            progressLabel={
+              loadProgress
+                ? loadProgress.total != null
+                  ? `${loadProgress.loaded.toLocaleString('tr-TR')} / ${loadProgress.total.toLocaleString('tr-TR')}`
+                  : `${loadProgress.loaded.toLocaleString('tr-TR')}…`
+                : null
+            }
+          />
         )}
 
         {error && !result && !loading && (
