@@ -2,6 +2,8 @@
  * Auth against EXFIN Hub API (logo-identify / logo-login) + optional auth gateway.
  */
 
+import { shouldUseInsightSameOrigin } from '@/lib/bi-host';
+
 const AUTH_URL_RAW = (import.meta.env.VITE_AUTH_URL || 'http://localhost:3001').replace(/\/$/, '');
 const AUTH_BYPASS = String(import.meta.env.VITE_AUTH_BYPASS || 'false') === 'true';
 const BYPASS_FIRM_CODE = import.meta.env.VITE_BYPASS_FIRM_CODE || 'DEMO';
@@ -33,45 +35,45 @@ function pageIsRemote(): boolean {
   return h !== 'localhost' && h !== '127.0.0.1' && h !== '::1';
 }
 
-/** Hub API base — same resolution as exfin-api client (env / localStorage / same-origin). */
+/**
+ * Hub API base — env / localStorage / override.
+ * Public HTTPS Hub URL olduğu gibi kalır. Insight BI host’unda same-origin `/api`
+ * + cookie (`exfin_hub_host` / `exfin_upstream`) kullanılır; cookie yokken
+ * varsayılan tenant yoktur (proxy 401). Hub, Server Code → merkez tenant_registry
+ * → exfin_api_url ile çözülür.
+ */
 export function resolveHubApiBase(override?: string): string {
-  const rewrite = (url: string): string => {
-    // Lazy import avoided: inline BI same-origin rewrite
+  const rewritePrivateOnly = (url: string): string => {
     if (!url || typeof window === 'undefined') return url;
-    const page = window.location.hostname;
-    const isBi =
-      page === 'insight.lanly.app' ||
-      page === 'exfin.lanly.app' ||
-      page === 'localhost' ||
-      page === '127.0.0.1' ||
-      Boolean(import.meta.env.DEV);
-    if (!isBi) return url;
     try {
-      if (new URL(url).hostname === page) return url;
+      const u = new URL(url);
+      const host = u.hostname;
+      const page = window.location.hostname;
+      if (shouldUseInsightSameOrigin(page)) {
+        if (host === page) return url.replace(/\/$/, '');
+        document.cookie = `exfin_upstream=${encodeURIComponent(url.replace(/\/$/, ''))}; Path=/; Max-Age=604800; SameSite=Lax`;
+        document.cookie = `exfin_hub_host=${encodeURIComponent(host)}; Path=/; Max-Age=604800; SameSite=Lax`;
+        return '';
+      }
+      return url.replace(/\/$/, '');
     } catch {
       return url;
     }
-    try {
-      document.cookie = `exfin_upstream=${encodeURIComponent(url)}; Path=/; Max-Age=604800; SameSite=Lax`;
-    } catch {
-      /* ignore */
-    }
-    return '';
   };
 
   const fromOverride = (override || '').replace(/\/$/, '');
   if (fromOverride && !(pageIsRemote() && isLoopbackApiUrl(fromOverride))) {
-    return rewrite(fromOverride);
+    return rewritePrivateOnly(fromOverride);
   }
   if (typeof window !== 'undefined') {
     const fromClient = (localStorage.getItem('exfin_client_api_url') || '').replace(/\/$/, '');
     if (fromClient && !(pageIsRemote() && isLoopbackApiUrl(fromClient))) {
-      return rewrite(fromClient);
+      return rewritePrivateOnly(fromClient);
     }
   }
   const fromEnv = (import.meta.env.VITE_EXFIN_API_URL || '').replace(/\/$/, '');
   if (fromEnv && !(pageIsRemote() && isLoopbackApiUrl(fromEnv))) {
-    return rewrite(fromEnv);
+    return rewritePrivateOnly(fromEnv);
   }
   if (typeof window !== 'undefined') return '';
   return 'http://127.0.0.1:8000';
@@ -135,6 +137,9 @@ export interface AuthTenant {
   logo_firm_no?: string;
   default_period?: string;
   plan?: string;
+  connection_id?: string | null;
+  /** Merkez Server Code (nikhal / marjan) — Hub izolasyonu */
+  server_code?: string | null;
 }
 
 export interface LoginResult {
@@ -194,7 +199,13 @@ function syncApiToken(token: string | null) {
 
 function hubErrorMessage(data: any, fallback: string): string {
   if (!data) return fallback;
-  if (typeof data.detail === 'string') return data.detail;
+  if (typeof data.detail === 'string') {
+    // Yanlış upstream (ör. FMK Quant :8000) FastAPI "Not Found" döner — Hub URL kontrolü iste
+    if (/^not found$/i.test(data.detail.trim())) {
+      return 'Hub API bulunamadı (yanlış URL veya ExfinApi kapalı). Server Code / Hub URL kontrol edin.';
+    }
+    return data.detail;
+  }
   if (Array.isArray(data.detail) && data.detail[0]?.msg) return String(data.detail[0].msg);
   if (typeof data.error === 'string') return data.error;
   return fallback;
@@ -313,6 +324,9 @@ export const authClient = {
     localStorage.removeItem(STORAGE_USER);
     localStorage.removeItem(STORAGE_TENANT);
     localStorage.removeItem(STORAGE_AUTH_SOURCE);
+    localStorage.removeItem('exfin_connection_id');
+    localStorage.removeItem('exfin_firm_no');
+    localStorage.removeItem('exfin_period');
     try {
       sessionStorage.removeItem(STORAGE_AVAILABLE_FIRMS);
     } catch {
@@ -421,6 +435,7 @@ export const authClient = {
           password,
           firm_no: firm.firm_no || undefined,
           period: firm.period || undefined,
+          connection_id: firm.connection_id || undefined,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -428,9 +443,32 @@ export const authClient = {
         return { success: false, error: hubErrorMessage(data, 'Bağlantı başarısız') };
       }
 
+      // Boş api_base_url ile Hub URL’yi silme — önceki Server Code bağını koru
       const apiUrl = (data.tenant?.api_base_url || targetBase || '').replace(/\/$/, '');
-      if (apiUrl && typeof window !== 'undefined') {
+      if (apiUrl && typeof window !== 'undefined' && /^https?:\/\//i.test(apiUrl)) {
         localStorage.setItem('exfin_client_api_url', apiUrl);
+      }
+
+      const serverCode =
+        (typeof window !== 'undefined'
+          ? (localStorage.getItem('exfin_server_code') || '').trim()
+          : '') || null;
+      const connectionId =
+        data.tenant?.connection_id || firm.connection_id || null;
+      if (connectionId && typeof window !== 'undefined') {
+        localStorage.setItem('exfin_connection_id', String(connectionId));
+      }
+      if (data.user?.firm_no || firm.firm_no) {
+        localStorage.setItem(
+          'exfin_firm_no',
+          String(data.user?.firm_no || firm.firm_no || ''),
+        );
+      }
+      if (data.tenant?.default_period || firm.period) {
+        localStorage.setItem(
+          'exfin_period',
+          String(data.tenant?.default_period || firm.period || ''),
+        );
       }
 
       const hubRole = data.user?.role || 'exfin_user';
@@ -442,13 +480,26 @@ export const authClient = {
         data.tenant?.tenant_id ||
         data.user?.tenant_id ||
         undefined;
+      const resolvedFirmCode = String(
+        data.user?.firm_code || data.tenant?.code || firm.firm_code || '',
+      ).trim();
+      // Yanlış Hub sızıntısı: Server Code=nikhal iken JWT firm_code=marjan (veya tersi)
+      const fc = resolvedFirmCode.toLowerCase();
+      const sc = (serverCode || '').toLowerCase();
+      if (sc && fc && sc !== fc && (fc === 'marjan' || fc === 'nikhal')) {
+        this.clearSession();
+        return {
+          success: false,
+          error: `Oturum firması (${resolvedFirmCode}) seçilen Server Code (${serverCode}) ile uyuşmuyor. Çıkış yapıp doğru Hub ile yeniden giriş yapın.`,
+        };
+      }
       const user: AuthUser = {
         id: data.user?.username || username,
         email: `${(data.user?.username || username).toLowerCase()}@logo.local`,
         name: data.user?.name || data.user?.username || username,
         role: isAdminHub ? 'exfin_admin' : hubRole,
         firm_no: data.user?.firm_no || firm.firm_no || data.tenant?.logo_firm_no,
-        firm_code: data.user?.firm_code || data.tenant?.code || firm.firm_code,
+        firm_code: resolvedFirmCode || firm.firm_code,
         tenant_name: data.tenant?.name || firm.name,
         // PG tenants.id — connection_id değil (kullanıcı listesi boş kalmasın)
         tenant_id: pgTenantId,
@@ -467,6 +518,8 @@ export const authClient = {
         name: data.tenant?.name || firm.name,
         logo_firm_no: data.tenant?.logo_firm_no || firm.firm_no,
         default_period: data.tenant?.default_period || firm.period,
+        connection_id: connectionId,
+        server_code: serverCode,
       };
 
       this.setSession(data.access_token, user, tenant);

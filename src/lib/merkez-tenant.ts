@@ -3,6 +3,8 @@
  * Kaynak: https://api.retailex.app/merkez (PostgREST).
  */
 
+import { shouldProxyRetailexMerkez, shouldUseInsightSameOrigin } from '@/lib/bi-host';
+
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -120,21 +122,14 @@ function stripApiSuffix(url: string): string {
 
 /**
  * api.retailex.app CORS yalnızca retailex.app origin’ine açık.
- * Dev / insight.lanly.app (Vite tunnel) → same-origin `/__retailex-api` proxy.
+ * Dev / insight.lanly.app / insight.retailex.app → same-origin `/__retailex-api` proxy.
  */
 function rewriteMerkezUrlForBrowser(url: string): string {
   if (typeof window === 'undefined') return url;
   try {
     const u = new URL(url);
     if (u.hostname !== RETAILEX_API_HOST) return url;
-    const host = window.location.hostname;
-    const useProxy =
-      Boolean(import.meta.env.DEV) ||
-      host === 'localhost' ||
-      host === '127.0.0.1' ||
-      host.endsWith('.lanly.app') ||
-      host.endsWith('.trycloudflare.com');
-    if (!useProxy) return url;
+    if (!shouldProxyRetailexMerkez(window.location.hostname)) return url;
     return `${window.location.origin}${VITE_API_PROXY_PREFIX}${u.pathname}${u.search}${u.hash}`;
   } catch {
     return url;
@@ -207,33 +202,54 @@ export function setExfinUpstreamCookie(hubApiBase: string): void {
   const base = normalizeBaseUrl(hubApiBase);
   if (!base) {
     document.cookie = 'exfin_upstream=; Path=/; Max-Age=0; SameSite=Lax';
+    document.cookie = 'exfin_hub_host=; Path=/; Max-Age=0; SameSite=Lax';
     return;
   }
   document.cookie = `exfin_upstream=${encodeURIComponent(base)}; Path=/; Max-Age=604800; SameSite=Lax`;
+  try {
+    const host = new URL(base).hostname;
+    if (host) {
+      document.cookie = `exfin_hub_host=${encodeURIComponent(host)}; Path=/; Max-Age=604800; SameSite=Lax`;
+    }
+  } catch {
+    /* ignore */
+  }
 }
 
 /**
- * insight.lanly.app / localhost üzerinde doğrudan firma API (CORS) yerine
- * same-origin proxy kullan. Gerçek URL localStorage + cookie’de kalır.
+ * BI host (lanly tunnel / insight.retailex.app): same-origin + cookie.
+ * Hub CORS çoğu kurulumda BI origin’ine ACAO vermez; cookie nginx/Vite seçer.
  */
 export function browserFacingHubApiBase(hubApiBase: string): string {
   const base = normalizeBaseUrl(hubApiBase);
   if (!base || typeof window === 'undefined') return base;
   const page = window.location.hostname;
-  const isBiHost =
-    page === 'insight.lanly.app' ||
-    page === 'exfin.lanly.app' ||
-    page === 'localhost' ||
-    page === '127.0.0.1' ||
-    Boolean(import.meta.env.DEV);
-  if (!isBiHost) return base;
+  if (shouldUseInsightSameOrigin(page)) {
+    try {
+      if (new URL(base).hostname === page) return base;
+    } catch {
+      return base;
+    }
+    setExfinUpstreamCookie(base);
+    return '';
+  }
   try {
-    if (new URL(base).hostname === page) return base;
+    const host = new URL(base).hostname;
+    const isPrivate =
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      /^10\./.test(host) ||
+      /^192\.168\./.test(host) ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host);
+    if (!isPrivate) {
+      setExfinUpstreamCookie(base);
+      return base;
+    }
   } catch {
     return base;
   }
-  setExfinUpstreamCookie(base);
-  return '';
+  return base;
 }
 
 export function persistResolvedServer(resolved: ResolvedServer): void {
@@ -256,5 +272,157 @@ export function clearStoredServer(): void {
   localStorage.removeItem(STORAGE_SERVER_NAME);
   // Hub override’ı server ile birlikte temizle (env/same-origin kalır)
   localStorage.removeItem('exfin_client_api_url');
+  localStorage.removeItem('exfin_connection_id');
+  localStorage.removeItem('exfin_firm_no');
+  localStorage.removeItem('exfin_period');
   setExfinUpstreamCookie('');
+}
+
+export type HubProbeResult = {
+  ok: boolean;
+  /** Tarayıcıda kullanılacak Hub tabanı (absolute veya '' = same-origin) */
+  browserHubBase: string;
+  service?: string;
+  tenantCode?: string;
+  error?: string;
+};
+
+async function fetchJson(url: string, timeoutMs = 12000): Promise<{ ok: boolean; status: number; data: any }> {
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const data = await res.json().catch(() => null);
+  return { ok: res.ok, status: res.status, data };
+}
+
+function isExfinApiPayload(data: any): boolean {
+  const svc = String(data?.service || data?.info?.title || '').toLowerCase();
+  if (svc.includes('exfin')) return true;
+  // setup/status: current.tenant_code + mssql_configured
+  if (data && typeof data === 'object' && ('mssql_configured' in data || data?.current?.tenant_code)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Server Code çözüldükten sonra Hub’ın gerçekten ExfinApi olduğunu ve
+ * tenant_code’un Server Code ile örtüştüğünü doğrula.
+ *
+ * insight same-origin proxy cookie yoksa 401 döner; varsayılan Hub yoktur.
+ * tenant_code Server Code ile örtüşmezse sessizce yanlış veri dönmesin diye reddeder.
+ */
+export async function probeAndBindHub(resolved: ResolvedServer): Promise<HubProbeResult> {
+  const expect = String(resolved.code || '')
+    .trim()
+    .toLowerCase();
+  const absolute = normalizeBaseUrl(resolved.hubApiBase);
+
+  if (!absolute) {
+    return {
+      ok: false,
+      browserHubBase: '',
+      error:
+        'Bu Server Code için merkezde Hub URL (exfin_api_url) yok. Setup / tenant_registry kaydını kontrol edin.',
+    };
+  }
+
+  persistResolvedServer(resolved);
+
+  // 1) Doğrudan Hub (CORS uygunsa) — gerçek hedef
+  let directTenant = '';
+  let directService = '';
+  let directOk = false;
+  try {
+    const health = await fetchJson(`${absolute}/health`);
+    const status = await fetchJson(`${absolute}/api/v1/setup/status`);
+    if (health.ok && isExfinApiPayload(health.data)) {
+      directService = String(health.data?.service || 'exfin-api');
+      directOk = true;
+    }
+    if (status.ok && status.data) {
+      directTenant = String(status.data?.current?.tenant_code || '').trim().toLowerCase();
+      if (!directOk && isExfinApiPayload(status.data)) {
+        directOk = true;
+        directService = 'exfin-api';
+      }
+    }
+    if (health.ok && health.data && !isExfinApiPayload(health.data)) {
+      const title = String(health.data?.service || health.data?.title || 'bilinmeyen');
+      return {
+        ok: false,
+        browserHubBase: '',
+        service: title,
+        error: `${absolute} Exfin Hub değil (${title}). Tunnel / Dokploy hedefini ExfinApi’ye bağlayın.`,
+      };
+    }
+  } catch {
+    /* CORS veya ağ — same-origin’e düş */
+  }
+
+  if (directOk) {
+    if (directTenant && expect && directTenant !== expect) {
+      return {
+        ok: false,
+        browserHubBase: '',
+        service: directService,
+        tenantCode: directTenant,
+        error: `Hub tenant_code=${directTenant}, seçilen Server Code=${expect}. Merkez exfin_api_url yanlış Hub’a işaret ediyor olabilir.`,
+      };
+    }
+    // Absolute URL kullan (same-origin rewrite yanlış Hub’a sızmasın)
+    localStorage.setItem('exfin_client_api_url', absolute);
+    setExfinUpstreamCookie(absolute);
+    return {
+      ok: true,
+      browserHubBase: absolute,
+      service: directService || 'exfin-api',
+      tenantCode: directTenant || expect,
+    };
+  }
+
+  // 2) Same-origin /api (cookie ile) — yalnızca tenant_code Server Code ile eşleşirse
+  setExfinUpstreamCookie(absolute);
+  try {
+    const pageOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+    const status = await fetchJson(`${pageOrigin}/api/v1/setup/status`);
+    const viaTenant = String(status.data?.current?.tenant_code || '')
+      .trim()
+      .toLowerCase();
+    if (!status.ok || !isExfinApiPayload(status.data)) {
+      return {
+        ok: false,
+        browserHubBase: '',
+        error: `${absolute} erişilemedi ve same-origin proxy Exfin Hub döndürmedi. Hub URL / tunnel kontrol edin.`,
+      };
+    }
+    if (viaTenant && expect && viaTenant !== expect) {
+      return {
+        ok: false,
+        browserHubBase: '',
+        service: 'exfin-api',
+        tenantCode: viaTenant,
+        error:
+          `Server Code=${expect} seçildi ama BI proxy hâlâ ${viaTenant} Hub’ına gidiyor ` +
+          `(cookie yönlendirmesi yok / varsayılan upstream). ` +
+          `${absolute} adresinde ExfinApi çalışmalı ve insight proxy bu Host’a yönlenmeli.`,
+      };
+    }
+    // Proxy doğru tenant’ı gösteriyor — same-origin kullan
+    return {
+      ok: true,
+      browserHubBase: browserFacingHubApiBase(absolute),
+      service: 'exfin-api',
+      tenantCode: viaTenant || expect,
+    };
+  } catch (e: unknown) {
+    const msg = e instanceof Error ? e.message : String(e);
+    return {
+      ok: false,
+      browserHubBase: '',
+      error: `Hub doğrulanamadı (${msg}). ${absolute}`,
+    };
+  }
 }

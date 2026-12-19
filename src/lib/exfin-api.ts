@@ -10,6 +10,7 @@ import {
   getQuerySqlOverride,
   isPoolQueryNotFoundError,
 } from '@/lib/query-sql-overrides';
+import { shouldUseInsightSameOrigin } from '@/lib/bi-host';
 
 function isLoopbackApiUrl(url: string): boolean {
   try {
@@ -27,27 +28,23 @@ function pageIsRemote(): boolean {
   return h !== 'localhost' && h !== '127.0.0.1' && h !== '::1';
 }
 
+/** Yalnızca loopback / özel LAN → same-origin proxy. Public Hub URL’yi koru. */
 function rewriteBiSameOrigin(url: string): string {
   if (!url || typeof window === 'undefined') return url;
-  const page = window.location.hostname;
-  const isBi =
-    page === 'insight.lanly.app' ||
-    page === 'exfin.lanly.app' ||
-    page === 'localhost' ||
-    page === '127.0.0.1' ||
-    Boolean(import.meta.env.DEV);
-  if (!isBi) return url;
   try {
-    if (new URL(url).hostname === page) return url;
+    const u = new URL(url);
+    const host = u.hostname;
+    const page = window.location.hostname;
+    if (shouldUseInsightSameOrigin(page)) {
+      if (host === page) return url.replace(/\/$/, '');
+      document.cookie = `exfin_upstream=${encodeURIComponent(url.replace(/\/$/, ''))}; Path=/; Max-Age=604800; SameSite=Lax`;
+      document.cookie = `exfin_hub_host=${encodeURIComponent(host)}; Path=/; Max-Age=604800; SameSite=Lax`;
+      return '';
+    }
+    return url.replace(/\/$/, '');
   } catch {
     return url;
   }
-  try {
-    document.cookie = `exfin_upstream=${encodeURIComponent(url)}; Path=/; Max-Age=604800; SameSite=Lax`;
-  } catch {
-    /* ignore */
-  }
-  return '';
 }
 
 function resolveExfinApiBase(): string {
@@ -494,10 +491,16 @@ class ExfinApiClient {
           headers['X-Tenant-Code'] = code;
           headers['X-Firm-Code'] = code;
         }
-        const firmNo = String(tenant?.logo_firm_no || '').trim();
+        const firmNo = String(tenant?.logo_firm_no || localStorage.getItem('exfin_firm_no') || '').trim();
         if (firmNo) headers['X-Firm-No'] = firmNo;
-        const period = String(tenant?.default_period || '').trim();
+        const period = String(
+          tenant?.default_period || localStorage.getItem('exfin_period') || '',
+        ).trim();
         if (period) headers['X-Period'] = period;
+        const connectionId = String(
+          tenant?.connection_id || localStorage.getItem('exfin_connection_id') || '',
+        ).trim();
+        if (connectionId) headers['X-Connection-Id'] = connectionId;
       } catch {
         /* ignore */
       }

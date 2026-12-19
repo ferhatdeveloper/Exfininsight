@@ -73,6 +73,7 @@ export default defineConfig({
       workbox: {
         // App shell + static assets; never cache API responses as long-lived
         navigateFallback: '/index.html',
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,webmanifest}'],
         runtimeCaching: [
           {
@@ -98,28 +99,51 @@ export default defineConfig({
   // Local BI client → remote EXFIN API (avoids browser CORS on :8000)
   server: {
     // Cloudflare Tunnel / trycloudflare.com Host header
-    allowedHosts: ['.trycloudflare.com', '.lanly.app'],
+    allowedHosts: ['.trycloudflare.com', '.lanly.app', '.retailex.app'],
     proxy: (() => {
-      const fallback =
-        process.env.EXFIN_API_PROXY_TARGET || 'https://marjan.lanly.app';
+      // Hub yalnızca cookie’den (Server Code → merkez tenant_registry → exfin_api_url).
+      // Cookie yoksa varsayılan tenant yok — 401.
+      // İsteğe bağlı EXFIN_API_PROXY_TARGET yalnızca açıkça set edilirse (yerel dev).
+      const envTarget = String(process.env.EXFIN_API_PROXY_TARGET || '')
+        .trim()
+        .replace(/\/$/, '');
+      const optionalFallback = /^https?:\/\//i.test(envTarget) ? envTarget : '';
+      const placeholder = 'http://127.0.0.1:9';
       const upstreamFromCookie = (cookieHeader?: string) => {
         const raw = String(cookieHeader || '');
         const m = raw.match(/(?:^|;\s*)exfin_upstream=([^;]+)/);
-        if (!m?.[1]) return fallback;
-        try {
-          const u = decodeURIComponent(m[1]).replace(/\/$/, '');
-          if (/^https?:\/\//i.test(u)) return u;
-        } catch {
-          /* ignore */
+        if (m?.[1]) {
+          try {
+            const u = decodeURIComponent(m[1]).replace(/\/$/, '');
+            if (/^https?:\/\//i.test(u)) return u;
+          } catch {
+            /* ignore */
+          }
         }
-        return fallback;
+        return optionalFallback;
       };
       const exfinProxy = {
-        target: fallback,
+        target: optionalFallback || placeholder,
         changeOrigin: true,
         secure: true,
         router: (req: { headers: { cookie?: string } }) =>
-          upstreamFromCookie(req.headers.cookie),
+          upstreamFromCookie(req.headers.cookie) || placeholder,
+        bypass(
+          req: { headers: { cookie?: string }; url?: string },
+          res?: { statusCode: number; setHeader: (k: string, v: string) => void; end: (b: string) => void },
+        ) {
+          if (upstreamFromCookie(req.headers.cookie)) return;
+          if (res) {
+            res.statusCode = 401;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(
+              JSON.stringify({
+                detail: 'Hub cookie yok. Server Code ile giriş yapın.',
+              }),
+            );
+          }
+          return req.url;
+        },
       };
       return {
         '/api': exfinProxy,
