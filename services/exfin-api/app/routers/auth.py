@@ -30,6 +30,10 @@ class LogoLoginRequest(BaseModel):
     password: str = Field(..., description="Logo / MSSQL kullanıcı şifresi")
     firm_no: Optional[str] = None
     period: Optional[str] = None
+    connection_id: Optional[str] = Field(
+        default=None,
+        description="firm_connections / logo_connections id — tenant_code ile zorunlu eşleşir",
+    )
 
 
 class LogoIdentifyRequest(BaseModel):
@@ -555,12 +559,19 @@ async def logo_login(
         tenant_code=firm_code,
         firm_no=body.firm_no,
         period=body.period,
+        connection_id=body.connection_id,
         allow_env_fallback=settings.allow_env_connection_fallback,
     )
     if not conn or not conn.mssql_ready:
         raise HTTPException(
             status_code=401,
             detail="Firma baglantisi bulunamadi — once Setup ile merkez DB kaydedin",
+        )
+    # connection_id gönderildiyse tenant_code ile zorunlu eşleşsin
+    if body.connection_id and conn.tenant_code and _norm_code(conn.tenant_code) != firm_code:
+        raise HTTPException(
+            status_code=401,
+            detail="connection_id tenant_code ile uyusmuyor",
         )
 
     firm_no = body.firm_no or conn.firm_no or settings.default_firm_no
@@ -658,6 +669,7 @@ async def logo_login(
             "firm_no": str(firm_no).zfill(3) if str(firm_no).isdigit() else str(firm_no),
             "period": str(period).zfill(2) if str(period).isdigit() else str(period),
             "tenant_id": resolved_tenant_id,
+            "connection_id": conn.id if conn.id != "env-fallback" else None,
             "auth_method": auth_method,
             "api_base_url": getattr(conn, "api_base_url", "") or "",
             "iat": int(time.time()),

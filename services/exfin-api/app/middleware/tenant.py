@@ -26,6 +26,7 @@ async def get_tenant(
     x_firm_code: Optional[str] = Header(default=None, alias="X-Firm-Code"),
     x_firm_no: Optional[str] = Header(default=None, alias="X-Firm-No"),
     x_period: Optional[str] = Header(default=None, alias="X-Period"),
+    x_connection_id: Optional[str] = Header(default=None, alias="X-Connection-Id"),
 ) -> TenantContext:
     claims = identity.get("claims") or {}
     firm_code = (
@@ -47,11 +48,18 @@ async def get_tenant(
         or claims.get("firm_no")
     )
     header_period = x_period or request.query_params.get("period")
+    header_connection_id = (
+        x_connection_id
+        or request.query_params.get("connection_id")
+        or claims.get("connection_id")
+        or identity.get("connection_id")
+    )
 
     conn = await store.resolve(
         tenant_code=firm_code or None,
         firm_no=str(header_firm_no) if header_firm_no else None,
         period=str(header_period) if header_period else None,
+        connection_id=str(header_connection_id) if header_connection_id else None,
         allow_env_fallback=settings.allow_env_connection_fallback,
     )
 

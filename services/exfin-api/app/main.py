@@ -113,6 +113,7 @@ def create_app() -> FastAPI:
             CORSMiddleware,
             allow_origin_regex=(
                 r"https://([a-zA-Z0-9-]+\.)*lanly\.app"
+                r"|https://([a-zA-Z0-9-]+\.)*retailex\.app"
                 r"|http://(localhost|127\.0\.0\.1)(:\d+)?"
             ),
             allow_credentials=True,

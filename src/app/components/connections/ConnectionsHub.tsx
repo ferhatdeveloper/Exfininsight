@@ -48,6 +48,7 @@ import {
   type ReportRole,
 } from '@/lib/auth-client';
 import { isReportAdmin } from '@/lib/report-permissions';
+import { shouldUseInsightSameOrigin } from '@/lib/bi-host';
 import {
   markLocalSetupCompleted,
   saveSetupDraft,
@@ -148,12 +149,7 @@ function hubDisplayLabel(stored: string): string {
   if (!base) return 'same-origin /api (insight proxy)';
   if (typeof window === 'undefined') return base;
   const page = window.location.hostname;
-  const isBi =
-    page === 'insight.lanly.app' ||
-    page === 'exfin.lanly.app' ||
-    page === 'localhost' ||
-    page === '127.0.0.1' ||
-    Boolean(import.meta.env.DEV);
+  const isBi = shouldUseInsightSameOrigin(page);
   if (!isBi) return base;
   try {
     if (new URL(base).hostname === page) return base;

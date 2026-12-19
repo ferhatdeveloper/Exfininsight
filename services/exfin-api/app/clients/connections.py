@@ -794,9 +794,24 @@ class ConnectionStore:
         tenant_code: Optional[str] = None,
         firm_no: Optional[str] = None,
         period: Optional[str] = None,
+        connection_id: Optional[str] = None,
         allow_env_fallback: bool = True,
     ) -> Optional[FirmConnection]:
         code = (tenant_code or "").strip().upper()
+        cid = str(connection_id or "").strip()
+
+        # connection_id öncelikli — yanlış default / başka tenant sızmasın
+        if cid:
+            by_id = await self.get_by_id(cid)
+            if by_id and by_id.mssql_ready:
+                if code and by_id.tenant_code and by_id.tenant_code.upper() != code:
+                    return None
+                if firm_no:
+                    by_id.firm_no = str(firm_no)
+                if period:
+                    by_id.period = _norm_period(period)
+                return by_id
+
         if code:
             found = await self.get_by_tenant_code(code)
             if found and found.mssql_ready:

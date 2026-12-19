@@ -4,7 +4,22 @@
 
 import { authClient } from '@/lib/auth-client';
 
-const POSTGREST_URL = (import.meta.env.VITE_POSTGREST_URL || 'http://localhost:3000').replace(/\/$/, '');
+const POSTGREST_URL_RAW = (import.meta.env.VITE_POSTGREST_URL || 'http://localhost:3000').replace(/\/$/, '');
+
+function resolvePostgrestUrl(): string {
+  if (typeof window === 'undefined') return POSTGREST_URL_RAW;
+  try {
+    const u = new URL(POSTGREST_URL_RAW);
+    const loopback = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
+    const remote = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
+    if (remote && loopback) return `${window.location.origin}/__postgrest`;
+  } catch {
+    /* ignore */
+  }
+  return POSTGREST_URL_RAW;
+}
+
+const POSTGREST_URL = typeof window === 'undefined' ? POSTGREST_URL_RAW : resolvePostgrestUrl();
 
 export type PostgrestError = { message: string; details?: string; code?: string };
 

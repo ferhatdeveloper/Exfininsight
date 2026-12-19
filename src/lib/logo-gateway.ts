@@ -7,13 +7,26 @@ import { authClient } from './auth-client';
 import { logoRestClient } from './logo-rest-client';
 import { postgrest } from './postgrest-client';
 
-const AUTH_URL = (import.meta.env.VITE_AUTH_URL || 'http://localhost:3001').replace(/\/$/, '');
+const AUTH_URL_RAW = (import.meta.env.VITE_AUTH_URL || 'http://localhost:3001').replace(/\/$/, '');
 const EXFIN_API_URL = (import.meta.env.VITE_EXFIN_API_URL || '').replace(/\/$/, '');
+
+function resolveGatewayAuthUrl(): string {
+  if (typeof window === 'undefined') return AUTH_URL_RAW;
+  try {
+    const u = new URL(AUTH_URL_RAW);
+    const loopback = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
+    const remote = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
+    if (remote && loopback) return `${window.location.origin}/__auth`;
+  } catch {
+    /* ignore */
+  }
+  return AUTH_URL_RAW;
+}
 
 async function gatewayFetch<T>(path: string, options: RequestInit = {}): Promise<{ ok: boolean; data?: T; error?: string }> {
   const token = authClient.getToken();
   try {
-    const res = await fetch(`${AUTH_URL}${path}`, {
+    const res = await fetch(`${resolveGatewayAuthUrl()}${path}`, {
       ...options,
       headers: {
         'Content-Type': 'application/json',
