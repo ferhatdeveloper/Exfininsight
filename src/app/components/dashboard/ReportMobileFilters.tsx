@@ -49,7 +49,7 @@ export function ReportMobileFilterTrigger({
       variant="outline"
       size="sm"
       className={[
-        'md:hidden h-8 gap-1.5 text-xs rounded-sm shadow-none shrink-0',
+        'md:hidden h-7 gap-1 text-[11px] rounded-sm shadow-none shrink-0',
         className,
       ].join(' ')}
       onClick={onClick}

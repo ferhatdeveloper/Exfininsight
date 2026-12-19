@@ -6,11 +6,24 @@ import {
   Activity,
   AppWindow,
   ArrowUpDown,
+  BarChart3,
+  BookOpen,
+  Briefcase,
+  ClipboardList,
+  Factory,
   FileBarChart2,
-  Filter,
   LayoutDashboard,
+  LayoutGrid,
+  Package,
   Plus,
   Search,
+  ShoppingBag,
+  ShoppingCart,
+  Star,
+  TrendingUp,
+  Users,
+  Wallet,
+  type LucideIcon,
 } from 'lucide-react';
 import {
   Select,
@@ -21,7 +34,12 @@ import {
 } from '@/app/components/ui/select';
 import { ErpReportsGallerySection } from './ErpReportsGallerySection';
 import { PreparedPanelsHub } from './PreparedPanelsHub';
-import type { ErpDashboardGroup } from '@/lib/erp-dashboard-groups';
+import {
+  buildErpDashboardGroups,
+  erpGroupsForGallery,
+  mergeLogoReports,
+  type ErpDashboardGroup,
+} from '@/lib/erp-dashboard-groups';
 import type { DashboardPin } from '@/lib/dashboard-pins';
 import {
   MIND_HUB_APPS,
@@ -30,7 +48,18 @@ import {
   type MindHubApp,
   type MindHubSheet,
 } from '@/lib/mind-hub-apps';
-import { LOGO_REPORTS, type LOGOReport } from '@/data/logo-reports';
+import {
+  ACCOUNTING_REPORT_GROUP,
+  ANALIZ_REPORT_GROUP,
+  CUSTOM_REPORT_GROUP,
+  EXECUTIVE_REPORT_GROUP,
+  LOGO_CATEGORIES,
+  LOGO_REPORTS,
+  type LOGOReport,
+} from '@/data/logo-reports';
+import { exfinApi } from '@/lib/exfin-api';
+import { filterReportsByPermissions, getCachedReportPermissions } from '@/lib/report-permissions';
+import { useTenantCountry } from '@/hooks/useTenantCountry';
 import { useI18n } from '@/i18n';
 import { cn } from '@/lib/utils';
 
@@ -65,7 +94,29 @@ type SuggestItem = {
   open: () => void;
 };
 
+/** Personal + ERP kategori seçimi */
+type NavId =
+  | 'work'
+  | 'favorites'
+  | 'prepared'
+  | `erp:${string}`;
+
 const SUGGEST_LIMIT = 10;
+const EXFIN_NAVY = '#1e3a8a';
+
+const CATEGORY_ICONS: Record<string, LucideIcon> = {
+  TrendingUp,
+  Users,
+  Package,
+  ShoppingCart,
+  ShoppingBag,
+  Wallet,
+  BookOpen,
+  Factory,
+  ClipboardList,
+  BarChart3,
+  BadgePlus: Plus,
+};
 
 function norm(s: string): string {
   return s.trim().toLocaleLowerCase('tr');
@@ -97,6 +148,22 @@ function KindIcon({ kind }: { kind: SuggestKind }) {
   return <FileBarChart2 className="w-3.5 h-3.5 shrink-0 text-slate-500" />;
 }
 
+function resolveErpGroup(
+  groups: ErpDashboardGroup[],
+  catName: string,
+  catId: string,
+): ErpDashboardGroup | undefined {
+  const byKey = groups.find((g) => g.key === catName || g.key === catId || g.name === catName);
+  if (byKey) return byKey;
+  if (catId === 'yonetici' || catName === 'Yönetici') {
+    return groups.find((g) => g.isExecutive || g.key === EXECUTIVE_REPORT_GROUP.id);
+  }
+  if (catId === 'muhasebe' || catName === 'Muhasebe') {
+    return groups.find((g) => g.isAccounting || g.key === ACCOUNTING_REPORT_GROUP.id);
+  }
+  return undefined;
+}
+
 export function DashboardGallery({
   dashboards,
   onSelectDashboard,
@@ -115,20 +182,59 @@ export function DashboardGallery({
   showErpReports = true,
 }: DashboardGalleryProps) {
   const { language, catalog } = useI18n();
+  const { country } = useTenantCountry();
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterCategory, setFilterCategory] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'recent' | 'name' | 'favorite'>('recent');
+  const [nav, setNav] = useState<NavId>('work');
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
+  const [poolReports, setPoolReports] = useState<LOGOReport[]>([]);
   const searchWrapRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await exfinApi.listQueries();
+        if (cancelled) return;
+        if (res.success && res.data?.data) {
+          setPoolReports(
+            res.data.data.map((q) => ({
+              id: q.id,
+              code: q.code || q.id,
+              name: q.name,
+              category: q.category || 'Havuz',
+              table: q.table_name || '',
+              description: q.description_tr || q.name,
+              sqlTemplate: q.sql_template || '',
+              parameters: q.parameters || [],
+            })),
+          );
+        }
+      } catch {
+        if (!cancelled) setPoolReports([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const erpGroups = useMemo(() => {
+    const perms = getCachedReportPermissions();
+    const allowed = filterReportsByPermissions(poolReports, perms);
+    const merged = mergeLogoReports(allowed);
+    return erpGroupsForGallery(buildErpDashboardGroups(merged));
+  }, [poolReports, country]);
 
   const filteredDashboards = dashboards
     .filter((d) => {
       const matchesSearch =
+        !searchQuery ||
         d.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         d.description.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesCategory = filterCategory === 'all' || d.category === filterCategory;
-      return matchesSearch && matchesCategory;
+      return matchesSearch;
     })
     .sort((a, b) => {
       if (sortBy === 'favorite') {
@@ -299,14 +405,11 @@ export function DashboardGallery({
     return () => document.removeEventListener('mousedown', onDoc);
   }, []);
 
-  const pickSuggestion = useCallback(
-    (item: SuggestItem) => {
-      setSuggestOpen(false);
-      setSearchQuery('');
-      item.open();
-    },
-    [],
-  );
+  const pickSuggestion = useCallback((item: SuggestItem) => {
+    setSuggestOpen(false);
+    setSearchQuery('');
+    item.open();
+  }, []);
 
   const onSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Escape') {
@@ -340,161 +443,368 @@ export function DashboardGallery({
 
   const showSuggest = suggestOpen && norm(searchQuery).length >= 1;
 
-  return (
-    <div className="flex flex-col h-full corp-page">
-      <div className="corp-header px-3 sm:px-4 py-2 sm:py-2.5 space-y-2">
-        {/* Satır 1: yalnızca başlık + meta */}
-        <div className="min-w-0">
-          <h1 className="text-[15px] sm:text-base font-semibold text-slate-900 tracking-tight truncate leading-tight">
-            Dashboard&apos;larım
-          </h1>
-          <p className="text-[11px] text-slate-500 tabular-nums leading-tight mt-0.5">
-            {dashboards.length} panel
-            {favoriteCount > 0 ? ` · ${favoriteCount} favori` : ''}
-          </p>
-        </div>
+  const personalItems: Array<{ id: NavId; label: string; Icon: LucideIcon; count?: number }> = [
+    { id: 'work', label: 'Work', Icon: Briefcase },
+    { id: 'favorites', label: 'Favoriler', Icon: Star, count: favoriteCount || undefined },
+    {
+      id: 'prepared',
+      label: 'Hazır paneller',
+      Icon: LayoutGrid,
+      count: visibleMindHubApps(MIND_HUB_APPS).length || undefined,
+    },
+  ];
 
-        {/* Satır 2: [Ara flex-1] [filtreler] [Canlı panel] [+ Yeni] */}
-        <div className="flex flex-col lg:flex-row lg:items-center gap-2 min-w-0">
-          <div className="relative w-full lg:flex-1 min-w-0" ref={searchWrapRef}>
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none z-10" />
-            <Input
-              placeholder="Ara…"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setSuggestOpen(true);
-              }}
-              onFocus={() => setSuggestOpen(true)}
-              onKeyDown={onSearchKeyDown}
-              role="combobox"
-              aria-expanded={showSuggest}
-              aria-autocomplete="list"
-              aria-controls="dashboard-search-suggest"
-              className="h-9 sm:h-8 pl-8 text-sm rounded-sm border-slate-200 w-full"
-            />
-            {showSuggest ? (
-              <div
-                id="dashboard-search-suggest"
-                role="listbox"
-                className="absolute left-0 right-0 top-[calc(100%+4px)] z-40 max-h-[min(60vh,320px)] overflow-auto rounded-sm border border-slate-200 bg-white shadow-md"
-              >
-                {suggestions.length === 0 ? (
-                  <div className="px-3 py-2.5 text-[12px] text-slate-500">Sonuç yok</div>
-                ) : (
-                  suggestions.map((item, idx) => (
-                    <button
-                      key={item.key}
-                      type="button"
-                      role="option"
-                      aria-selected={idx === activeIdx}
-                      className={cn(
-                        'w-full flex items-start gap-2 px-2.5 py-2 text-left transition-colors border-b border-slate-100 last:border-b-0',
-                        idx === activeIdx ? 'bg-slate-100' : 'hover:bg-slate-50',
-                      )}
-                      onMouseEnter={() => setActiveIdx(idx)}
-                      onClick={() => pickSuggestion(item)}
-                    >
-                      <span className="mt-0.5">
-                        <KindIcon kind={item.kind} />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[13px] font-medium text-slate-900 leading-snug truncate">
-                          {item.title}
-                        </span>
-                        <span className="block text-[11px] text-slate-500 truncate mt-0.5">
-                          {kindLabel(item.kind)}
-                          {item.subtitle ? ` · ${item.subtitle}` : ''}
-                        </span>
-                      </span>
-                    </button>
-                  ))
+  const categoryNav = useMemo(() => {
+    const items: Array<{
+      id: NavId;
+      label: string;
+      Icon: LucideIcon;
+      group?: ErpDashboardGroup;
+      count?: number;
+    }> = [];
+
+    for (const cat of LOGO_CATEGORIES) {
+      const group = resolveErpGroup(erpGroups, cat.name, cat.id);
+      const Icon = CATEGORY_ICONS[cat.icon] || FileBarChart2;
+      items.push({
+        id: `erp:${cat.id}`,
+        label: catalog.reportCategoryName(language, cat.name, cat.name),
+        Icon,
+        group,
+        count: group?.reports.length,
+      });
+    }
+
+    const analiz = erpGroups.find((g) => g.isAnaliz || g.key === ANALIZ_REPORT_GROUP.id);
+    if (analiz) {
+      items.push({
+        id: `erp:${ANALIZ_REPORT_GROUP.id}`,
+        label: catalog.erpGroupName(language, analiz.key, analiz.name),
+        Icon: BarChart3,
+        group: analiz,
+        count: analiz.reports.length,
+      });
+    }
+
+    const custom = erpGroups.find((g) => g.isCustom || g.key === CUSTOM_REPORT_GROUP.id);
+    if (custom && custom.reports.length > 0) {
+      items.push({
+        id: `erp:${CUSTOM_REPORT_GROUP.id}`,
+        label: catalog.erpGroupName(language, custom.key, custom.name),
+        Icon: Plus,
+        group: custom,
+        count: custom.reports.length,
+      });
+    }
+
+    return items;
+  }, [erpGroups, catalog, language]);
+
+  const focusErpKey = nav.startsWith('erp:') ? nav.slice(4) : null;
+  const showPrepared =
+    nav === 'work' || nav === 'favorites' || nav === 'prepared';
+  const preparedSection =
+    nav === 'favorites' ? 'favorites' : nav === 'prepared' ? 'prepared' : 'work';
+  const showErp =
+    showErpReports &&
+    onOpenErpGroup &&
+    (nav === 'work' || Boolean(focusErpKey));
+
+  const contentTitle = useMemo(() => {
+    if (nav === 'favorites') return 'Favoriler';
+    if (nav === 'prepared') return 'Hazır paneller';
+    if (focusErpKey) {
+      const hit = categoryNav.find((c) => c.id === nav);
+      return hit?.label || 'ERP raporları';
+    }
+    return 'Dashboard’larım';
+  }, [nav, focusErpKey, categoryNav]);
+
+  const selectNav = (id: NavId) => {
+    setNav(id);
+    contentRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const renderSearch = (opts?: { mobile?: boolean }) => (
+    <div
+      className="relative w-full"
+      ref={opts?.mobile ? undefined : searchWrapRef}
+    >
+      <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none z-10" />
+      <Input
+        placeholder="Ara…"
+        value={searchQuery}
+        onChange={(e) => {
+          setSearchQuery(e.target.value);
+          setSuggestOpen(true);
+        }}
+        onFocus={() => setSuggestOpen(true)}
+        onKeyDown={onSearchKeyDown}
+        role="combobox"
+        aria-expanded={showSuggest}
+        aria-autocomplete="list"
+        aria-controls="dashboard-search-suggest"
+        className="h-8 pl-7 text-[12px] rounded-sm border-slate-200 w-full bg-white shadow-none"
+      />
+      {showSuggest ? (
+        <div
+          id="dashboard-search-suggest"
+          role="listbox"
+          className="absolute left-0 right-0 top-[calc(100%+4px)] z-50 max-h-[min(50vh,280px)] overflow-auto rounded-sm border border-slate-200 bg-white shadow-md"
+        >
+          {suggestions.length === 0 ? (
+            <div className="px-2.5 py-2 text-[11px] text-slate-500">Sonuç yok</div>
+          ) : (
+            suggestions.map((item, idx) => (
+              <button
+                key={item.key}
+                type="button"
+                role="option"
+                aria-selected={idx === activeIdx}
+                className={cn(
+                  'w-full flex items-start gap-2 px-2 py-1.5 text-left transition-colors border-b border-slate-100 last:border-b-0',
+                  idx === activeIdx ? 'bg-slate-100' : 'hover:bg-slate-50',
                 )}
-              </div>
-            ) : null}
+                onMouseEnter={() => setActiveIdx(idx)}
+                onClick={() => pickSuggestion(item)}
+              >
+                <span className="mt-0.5">
+                  <KindIcon kind={item.kind} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[12px] font-medium text-slate-900 leading-snug truncate">
+                    {item.title}
+                  </span>
+                  <span className="block text-[10px] text-slate-500 truncate mt-0.5">
+                    {kindLabel(item.kind)}
+                    {item.subtitle ? ` · ${item.subtitle}` : ''}
+                  </span>
+                </span>
+              </button>
+            ))
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+
+  const NavButton = ({
+    id,
+    label,
+    Icon,
+    count,
+  }: {
+    id: NavId;
+    label: string;
+    Icon: LucideIcon;
+    count?: number;
+  }) => {
+    const active = nav === id;
+    return (
+      <button
+        type="button"
+        onClick={() => selectNav(id)}
+        className={cn(
+          'relative flex items-center gap-2 px-2 py-1.5 text-left text-[12px] rounded-sm transition-colors w-full',
+          active
+            ? 'bg-slate-100 text-slate-900 font-semibold'
+            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
+        )}
+      >
+        {active ? (
+          <span
+            className="absolute left-0 top-1 bottom-1 w-[2px] rounded-sm"
+            style={{ backgroundColor: EXFIN_NAVY }}
+            aria-hidden
+          />
+        ) : null}
+        <Icon className={cn('w-3.5 h-3.5 shrink-0', active ? 'text-[#1e3a8a]' : 'text-slate-400')} />
+        <span className="min-w-0 truncate flex-1">{label}</span>
+        {typeof count === 'number' && count > 0 ? (
+          <span className="text-[10px] text-slate-400 tabular-nums">{count}</span>
+        ) : null}
+      </button>
+    );
+  };
+
+  return (
+    <div className="flex h-full min-h-0 corp-page">
+      {/* Sol rail — masaüstü: üstten alta tam yükseklik; arama + kategoriler */}
+      <aside
+        className="hidden md:flex w-[200px] lg:w-[220px] shrink-0 flex-col border-r border-slate-200 bg-[#f1f5f9] min-h-0"
+        aria-label="Kategoriler"
+      >
+        <div className="shrink-0 px-2.5 pt-2.5 pb-2 border-b border-slate-200/80 space-y-2">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500 px-0.5">
+            Ara
+          </div>
+          {renderSearch()}
+        </div>
+
+        <div className="flex-1 min-h-0 overflow-y-auto px-1.5 py-2 space-y-3 [scrollbar-width:thin]">
+          <div>
+            <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+              Personal
+            </div>
+            <div className="flex flex-col gap-0.5">
+              {personalItems.map((item) => (
+                <NavButton key={item.id} {...item} />
+              ))}
+            </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 lg:shrink-0 w-full lg:w-auto">
-            <Select value={filterCategory} onValueChange={setFilterCategory}>
-              <SelectTrigger
-                className="h-8 flex-1 lg:flex-none lg:w-[11.5rem] min-w-0 text-sm rounded-sm border-slate-200 gap-1.5 [&>span]:truncate"
-                aria-label="Kategori filtresi"
-              >
-                <Filter className="w-3.5 h-3.5 shrink-0 text-slate-500" />
-                <SelectValue placeholder="Kategori" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Tüm kategoriler</SelectItem>
-                <SelectItem value="sales">Satış</SelectItem>
-                <SelectItem value="inventory">Stok</SelectItem>
-                <SelectItem value="finance">Finans</SelectItem>
-                <SelectItem value="customer">Müşteri</SelectItem>
-                <SelectItem value="custom">Özel</SelectItem>
-              </SelectContent>
-            </Select>
+          {showErpReports ? (
+            <div>
+              <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+                Kategoriler
+              </div>
+              <div className="flex flex-col gap-0.5">
+                {categoryNav.map((item) => (
+                  <NavButton
+                    key={item.id}
+                    id={item.id}
+                    label={item.label}
+                    Icon={item.Icon}
+                    count={item.count}
+                  />
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </div>
 
-            <Select value={sortBy} onValueChange={(v) => setSortBy(v as typeof sortBy)}>
-              <SelectTrigger
-                className="h-8 flex-1 lg:flex-none lg:w-[10.5rem] min-w-0 text-sm rounded-sm border-slate-200 gap-1.5 [&>span]:truncate"
-                aria-label="Sıralama"
-              >
-                <ArrowUpDown className="w-3.5 h-3.5 shrink-0 text-slate-500" />
-                <SelectValue placeholder="Sırala" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="recent">Son güncelleme</SelectItem>
-                <SelectItem value="name">İsim</SelectItem>
-                <SelectItem value="favorite">Favoriler</SelectItem>
-              </SelectContent>
-            </Select>
+        <div className="shrink-0 border-t border-slate-200 px-2.5 py-2">
+          <Button
+            onClick={onCreateNew}
+            size="sm"
+            className="h-8 w-full gap-1.5 rounded-sm text-[12px] bg-[#1e3a8a] hover:bg-[#1e3a8a]/90"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Yeni panel
+          </Button>
+        </div>
+      </aside>
 
-            {onOpenOperational ? (
+      {/* Sağ içerik — üst araç çubuğu + altta dolan grid */}
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+        <div className="corp-header shrink-0 pl-1.5 pr-2.5 sm:pr-3 py-1.5 sm:py-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <div className="min-w-0 mr-auto">
+              <h1 className="text-[14px] sm:text-[15px] font-semibold text-slate-900 tracking-tight truncate leading-tight">
+                {contentTitle}
+              </h1>
+              <p className="text-[11px] text-slate-500 tabular-nums leading-tight mt-0.5">
+                {dashboards.length} panel
+                {favoriteCount > 0 ? ` · ${favoriteCount} favori` : ''}
+                {erpGroups.length > 0 ? ` · ${erpGroups.length} kategori` : ''}
+              </p>
+            </div>
+
+            {/* Mobil: arama üstte (masaüstünde solda) */}
+            <div className="w-full md:hidden order-last">{renderSearch({ mobile: true })}</div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <Select value={sortBy} onValueChange={(v) => setSortBy(v as typeof sortBy)}>
+                <SelectTrigger
+                  className="h-8 w-[9.5rem] min-w-0 text-[12px] rounded-sm border-slate-200 gap-1 [&>span]:truncate hidden sm:flex"
+                  aria-label="Sıralama"
+                >
+                  <ArrowUpDown className="w-3.5 h-3.5 shrink-0 text-slate-500" />
+                  <SelectValue placeholder="Sırala" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="recent">Son güncelleme</SelectItem>
+                  <SelectItem value="name">İsim</SelectItem>
+                  <SelectItem value="favorite">Favoriler</SelectItem>
+                </SelectContent>
+              </Select>
+
+              {onOpenOperational ? (
+                <Button
+                  onClick={onOpenOperational}
+                  variant="outline"
+                  size="sm"
+                  className="h-8 w-8 p-0 xl:w-auto xl:px-2.5 xl:gap-1.5 rounded-sm border-slate-300 text-slate-700 shrink-0"
+                  aria-label="Canlı panel"
+                  title="Canlı panel"
+                >
+                  <Activity className="w-3.5 h-3.5" />
+                  <span className="hidden xl:inline">Canlı panel</span>
+                </Button>
+              ) : null}
               <Button
-                onClick={onOpenOperational}
-                variant="outline"
+                onClick={onCreateNew}
                 size="sm"
-                className="h-8 w-8 p-0 xl:w-auto xl:px-2.5 xl:gap-1.5 rounded-sm border-slate-300 text-slate-700 shrink-0"
-                aria-label="Canlı panel"
-                title="Canlı panel"
+                className="h-8 w-8 p-0 sm:w-auto sm:px-2.5 sm:gap-1.5 rounded-sm shrink-0 md:hidden"
+                aria-label="Yeni panel"
+                title="Yeni panel"
               >
-                <Activity className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">Canlı panel</span>
+                <Plus className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Yeni</span>
               </Button>
+            </div>
+          </div>
+
+          {/* Mobil kategori şeridi */}
+          {showErpReports ? (
+            <div className="md:hidden flex gap-1 overflow-x-auto pt-2 pb-0.5 [scrollbar-width:none]">
+              {[...personalItems, ...categoryNav.slice(0, 8)].map((item) => {
+                const active = nav === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => selectNav(item.id)}
+                    className={cn(
+                      'shrink-0 px-2 py-1 text-[11px] rounded-sm border transition-colors',
+                      active
+                        ? 'border-[#1e3a8a] bg-[#1e3a8a]/[0.08] text-[#1e3a8a] font-semibold'
+                        : 'border-slate-200 text-slate-600 bg-white',
+                    )}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+        </div>
+
+        <div ref={contentRef} className="flex-1 min-h-0 overflow-y-auto py-2 pr-2 pl-1.5 sm:py-2.5 sm:pr-2.5 sm:pl-1.5">
+          <div className="w-full min-h-full flex flex-col gap-3 pb-6">
+            {showPrepared && onOpenPreparedApp ? (
+              <PreparedPanelsHub
+                dashboards={filteredDashboards}
+                searchQuery={searchQuery}
+                section={preparedSection}
+                onOpenApp={onOpenPreparedApp}
+                onOpenDashboard={onSelectDashboard}
+                onOpenSheet={onOpenPreparedSheet}
+                onCreateNew={onCreateNew}
+                onToggleDashboardFavorite={onToggleFavorite}
+              />
             ) : null}
-            <Button
-              onClick={onCreateNew}
-              size="sm"
-              className="h-8 w-8 p-0 sm:w-auto sm:px-2.5 sm:gap-1.5 rounded-sm shrink-0"
-              aria-label="Yeni panel"
-              title="Yeni panel"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Yeni</span>
-            </Button>
+
+            {showErp ? (
+              <ErpReportsGallerySection
+                onOpenGroup={onOpenErpGroup!}
+                onOpenPin={onOpenErpPin}
+                onBrowseAllReports={onBrowseErpReports}
+                focusCategoryId={focusErpKey}
+                hideQuickFilters={Boolean(focusErpKey)}
+                groupsOverride={erpGroups}
+              />
+            ) : null}
+
+            {/* Alt dolgu — içerik az olsa bile alt alan boş kalmasın hissi */}
+            <div className="mt-auto pt-4 border-t border-slate-200/80">
+              <p className="text-[10px] text-slate-400 tabular-nums">
+                EXFIN Insight · {contentTitle}
+                {searchQuery ? ` · “${searchQuery}”` : ''}
+              </p>
+            </div>
           </div>
         </div>
-      </div>
-
-      <div className="flex-1 overflow-auto p-3 sm:p-4">
-        {onOpenPreparedApp ? (
-          <PreparedPanelsHub
-            dashboards={filteredDashboards}
-            searchQuery={searchQuery}
-            onOpenApp={onOpenPreparedApp}
-            onOpenDashboard={onSelectDashboard}
-            onOpenSheet={onOpenPreparedSheet}
-            onCreateNew={onCreateNew}
-            onToggleDashboardFavorite={onToggleFavorite}
-          />
-        ) : null}
-
-        {showErpReports && onOpenErpGroup ? (
-          <ErpReportsGallerySection
-            onOpenGroup={onOpenErpGroup}
-            onOpenPin={onOpenErpPin}
-            onBrowseAllReports={onBrowseErpReports}
-          />
-        ) : null}
       </div>
     </div>
   );

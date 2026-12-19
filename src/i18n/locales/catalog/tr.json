@@ -133,187 +133,187 @@
       "description": "FisMaliyet — stok fiş/satır maliyet (PRICE*AMOUNT) özeti; tam maliyet motoru değil"
     },
     "logo-063": {
-      "name": "Cari bazlı aylık satış satırları",
+      "name": "Cari Bazlı Aylık Satış Satırları",
       "description": "Cari, stok, satış elemanı ve ay bazında satış/iade satırları"
     },
     "logo-064": {
-      "name": "Aylık satış ve kâr satırları",
+      "name": "Aylık Satış Ve Kâr Satırları",
       "description": "Satış/iade satırlarında net tutar, maliyet ve kâr"
     },
     "logo-065": {
-      "name": "Alınan hizmet fatura detayı",
+      "name": "Alınan Hizmet Fatura Detayı",
       "description": "Alınan hizmet fatura satırları — cari, proje, muhasebe, ambar"
     },
     "logo-066": {
-      "name": "Ambar stok miktar ve değer",
+      "name": "Ambar Stok Miktar Ve Değer",
       "description": "Ambar bazında eldeki miktar, ortalama ve toplam değer"
     },
     "logo-067": {
-      "name": "Cari bazlı satış hareketleri",
+      "name": "Cari Bazlı Satış Hareketleri",
       "description": "Cari + stok + ambar + satış elemanı bazında satış özeti"
     },
     "logo-068": {
-      "name": "Ambarlar arası transfer hareketleri",
+      "name": "Ambarlar Arası Transfer Hareketleri",
       "description": "Ambar transfer fişleri — çıkış/giriş ambar ve miktar"
     },
     "logo-069": {
-      "name": "Satış elemanı tahsilat durumu",
+      "name": "Satış Elemanı Tahsilat Durumu",
       "description": "Satış elemanı bazında son fatura, son tahsilat ve toplam borç"
     },
     "logo-070": {
-      "name": "Cari son durum özeti",
+      "name": "Cari Son Durum Özeti",
       "description": "Son hareket, son satış faturası, son tahsilat ve dönem bakiyesi"
     },
     "logo-071": {
-      "name": "Cari ve muhasebe bakiye karşılaştırması",
+      "name": "Cari Ve Muhasebe Bakiye Karşılaştırması",
       "description": "Cari borç/alacak ile bağlı muhasebe hesabı bakiyesini karşılaştırır"
     },
     "logo-072": {
-      "name": "Yönetici dönem KPI özeti",
+      "name": "Yönetici Dönem KPI Özeti",
       "description": "Satış, iade, net ciro, tahmini kâr ve açık alacak — tek satır özet"
     },
     "logo-073": {
-      "name": "Yönetici aylık satış ve kâr",
+      "name": "Yönetici Aylık Satış Ve Kâr",
       "description": "Ay bazında net ciro, iade ve tahmini kâr"
     },
     "logo-074": {
-      "name": "Yönetici top cari satış",
+      "name": "Yönetici Top Cari Satış",
       "description": "Net ciroya göre en yüksek 50 cari"
     },
     "logo-075": {
-      "name": "Yönetici stok grup satış",
+      "name": "Yönetici Stok Grup Satış",
       "description": "Stok grubu bazında net ciro ve kâr"
     },
     "logo-076": {
-      "name": "Yönetici satış elemanı performans",
+      "name": "Yönetici Satış Elemanı Performans",
       "description": "Satış elemanı bazında net ciro, iade ve fatura adedi"
     },
     "logo-077": {
-      "name": "Yönetici açık alacak özeti",
+      "name": "Yönetici Açık Alacak Özeti",
       "description": "Pozitif bakiyeli cariler — en yüksek alacaklar"
     },
     "logo-078": {
-      "name": "Yönetici ambar stok değeri",
+      "name": "Yönetici Ambar Stok Değeri",
       "description": "Ambar bazında eldeki miktar ve stok değeri"
     },
     "logo-079": {
-      "name": "Mizan (hesap bakiyeleri)",
+      "name": "Mizan (Hesap Bakiyeleri)",
       "description": "Hesap kodu bazında borç/alacak ve bakiye (EMFLINE DEBIT/CREDIT)"
     },
     "logo-080": {
-      "name": "Bilanço özeti (hesap sınıfı)",
+      "name": "Bilanço Özeti (Hesap Sınıfı)",
       "description": "1–5 sınıf hesaplar — varlık / kaynak özeti"
     },
     "logo-081": {
-      "name": "Gelir tablosu özeti",
+      "name": "Gelir Tablosu Özeti",
       "description": "6–7 sınıf gelir/gider hesap özeti"
     },
     "logo-082": {
-      "name": "Muhasebe hesap bakiyeleri",
+      "name": "Muhasebe Hesap Bakiyeleri",
       "description": "Hesap planı + dönem borç/alacak/bakiye"
     },
     "logo-083": {
-      "name": "Dönem karşılaştırma (aylık satış)",
+      "name": "Dönem Karşılaştırma (Aylık Satış)",
       "description": "Ay bazında net ciro — dönem karşılaştırma"
     },
     "logo-084": {
-      "name": "Kasa bakiyeleri",
+      "name": "Kasa Bakiyeleri",
       "description": "Kasa kartı bazında SIGN/AMOUNT bakiyesi"
     },
     "logo-085": {
-      "name": "Çek/senet vade yaşlandırma",
+      "name": "Çek/Senet Vade Yaşlandırma",
       "description": "Portföy çek/senet — vade dilimleri"
     },
     "logo-086": {
-      "name": "Banka bakiyeleri (SIGN/AMOUNT)",
+      "name": "Banka Bakiyeleri (SIGN/AMOUNT)",
       "description": "Banka hesap bakiyeleri — BNFLINE SIGN/AMOUNT şeması"
     },
     "logo-087": {
-      "name": "Borç Yaşlandırma (Mind AGING)",
+      "name": "Borç Yaşlandırma (Mind Aging)",
       "description": "Mind AGING REPORT — Customer/Branch/Salesman + TODAY…31-45 gün bucket’ları (IQD)"
     },
     "logo-088": {
-      "name": "INVENTORY REPORT (Mind)",
+      "name": "Inventory Report (Mind)",
       "description": "Mind INVENTORY — LOCATION × ton, ambar özet, ürün pivot (SPECODE2/3/5); TON≈ONHAND/1000"
     },
     "logo-089": {
-      "name": "Bölgesel satış (ürün × bölge)",
+      "name": "Bölgesel Satış (Ürün × Bölge)",
       "description": "Ürün bazında bölge net ciro — Merkez / Duhok / Zakho"
     },
     "logo-090": {
-      "name": "Plasiyer performans (nokta / ürün / kâr)",
+      "name": "Plasiyer Performans (Nokta / Ürün / Kâr)",
       "description": "Plasiyer — farklı nokta, farklı ürün, brüt kâr"
     },
     "logo-091": {
-      "name": "Plasiyer ürün satış",
+      "name": "Plasiyer Ürün Satış",
       "description": "Ürün × plasiyer × bölge net ciro"
     },
     "logo-092": {
-      "name": "Banka durum (şube / döviz)",
+      "name": "Banka Durum (Şube / Döviz)",
       "description": "Banka hesap bakiyeleri — şube, hesap türü, döviz"
     },
     "logo-093": {
-      "name": "Banka hareket dökümü",
+      "name": "Banka Hareket Dökümü",
       "description": "Banka işlem satırları — tarih, tür, hesap, tutar"
     },
     "logo-094": {
-      "name": "Borç alacak (bölgeli)",
+      "name": "Borç Alacak (Bölgeli)",
       "description": "Cari borç/alacak, bölge, son tahsilat"
     },
     "logo-095": {
-      "name": "Kasa ekstresi (satıcılı)",
+      "name": "Kasa Ekstresi (Satıcılı)",
       "description": "Kasa hareketleri — yetki kodu, tahsilat/ödeme"
     },
     "logo-096": {
-      "name": "Satış detay kârlılık",
+      "name": "Satış Detay Kârlılık",
       "description": "Ürün × cari × ambar × plasiyer — maliyet, kâr, oran"
     },
     "logo-097": {
-      "name": "Stok değer ve aylık satış",
+      "name": "Stok Değer Ve Aylık Satış",
       "description": "Ambar stok değeri + Ocak–Aralık satış miktarları"
     },
     "logo-098": {
-      "name": "Müşteri bazında aylık satışlar",
+      "name": "Müşteri Bazında Aylık Satışlar",
       "description": "Cari aylık satış pivotu + borç bakiyesi"
     },
     "logo-099": {
-      "name": "Plasiyer hedef analizi",
+      "name": "Plasiyer Hedef Analizi",
       "description": "Gerçek tutar/miktar; hedef SPECODE sayısal ise başarı %"
     },
     "logo-100": {
-      "name": "Kasa Analizi (genel durum)",
+      "name": "Kasa Analizi (Genel Durum)",
       "description": "Qlik Kasa Analizi — kasa/hareket/yıl-ay; Borç · Alacak · Bakiye"
     },
     "logo-101": {
-      "name": "Kasa iki tarih arası genel durum",
+      "name": "Kasa İki Tarih Arası Genel Durum",
       "description": "Dönem başı / dönem içi / dönem sonu bakiye — kasa kartları"
     },
     "logo-102": {
-      "name": "KDV özeti (satış / alış / iade)",
+      "name": "KDV Özeti (Satış / Alış / İade)",
       "description": "Dönem satış ve alış KDV matrahı / tutarı — beyanname ön hazırlık"
     },
     "logo-103": {
-      "name": "KDV hesap bakiyeleri (191 / 391)",
+      "name": "KDV Hesap Bakiyeleri (191 / 391)",
       "description": "İndirilecek / hesaplanan KDV hesapları — dönem borç/alacak/bakiye"
     },
     "logo-104": {
-      "name": "Cari risk aşımı",
+      "name": "Cari Risk Aşımı",
       "description": "DBSLIMIT1 dolu cariler — bakiye, kalan limit, aşım tutarı"
     },
     "logo-105": {
-      "name": "Nakit pozisyon (kasa + banka)",
+      "name": "Nakit Pozisyon (Kasa + Banka)",
       "description": "Kasa ve banka bakiyeleri tek listede — nakit pozisyon özeti"
     },
     "logo-106": {
-      "name": "Stok maliyet özeti (grup)",
+      "name": "Stok Maliyet Özeti (Grup)",
       "description": "Stok grubu bazında eldeki miktar, ortalama değer ve stok değeri"
     },
     "logo-107": {
-      "name": "Muavin özet (yoğun hesaplar)",
+      "name": "Muavin Özet (Yoğun Hesaplar)",
       "description": "Dönemde en yoğun hareket gören muhasebe hesapları — dönem sonu kontrol"
     },
     "logo-108": {
-      "name": "Dönem kârlılık KPI",
+      "name": "Dönem Kârlılık KPI",
       "description": "Net ciro, çıkış maliyeti, brüt kâr ve kâr oranı — tek satır KPI"
     },
     "logo-109": {
@@ -321,99 +321,99 @@
       "description": "Mind TAHSİLAT RAPORU — müşteri / plasiyer+lokasyon / günlük; IQD+USD"
     },
     "logo-114": {
-      "name": "Vade planı (alacak dilimleri)",
+      "name": "Vade Planı (Alacak Dilimleri)",
       "description": "Açık vade satırları — cari, vade, kalan, dilim; borç bakiyeli cariler"
     },
     "logo-115": {
-      "name": "Banka mutabakat özeti",
+      "name": "Banka Mutabakat Özeti",
       "description": "Banka hesap bazında tarih aralığı borç/alacak/net ve fiş sayısı"
     },
     "logo-116": {
-      "name": "Satış iade analizi",
+      "name": "Satış İade Analizi",
       "description": "Satış iade TRCODE 2/3 — cari, stok, plasiyer, ay; miktar/tutar"
     },
     "logo-117": {
-      "name": "Ödeme listesi",
+      "name": "Ödeme Listesi",
       "description": "Cari ödemeler TRCODE 2/21 — cari, tutar, tarih, döviz"
     },
     "logo-110": {
-      "name": "Çek/senet portföy detay",
+      "name": "Çek/Senet Portföy Detay",
       "description": "Portföy çek/senet satır listesi — cari, vade günü, Türkçe durum (logo-085 özetinden detaylı)"
     },
     "logo-111": {
-      "name": "Dövizli cari ekstre",
+      "name": "Dövizli Cari Ekstre",
       "description": "CLFLINE + CLCARD dövizli ekstre — SIGN/AMOUNT, kur, TRNET, CURCODE"
     },
     "logo-112": {
-      "name": "Açık sipariş durum",
+      "name": "Açık Sipariş Durum",
       "description": "Açık sipariş satırları — miktar, sevk, kalan; STATUS açık ve kalan > 0"
     },
     "logo-113": {
-      "name": "Sipariş sevk / fatura bağlantısı",
+      "name": "Sipariş Sevk / Fatura Bağlantısı",
       "description": "Sipariş → irsaliye / fatura özet satırları (ORFLINE→STLINE→STFICHE/INVOICE)"
     },
     "logo-118": {
-      "name": "Seri / lot stok takibi",
+      "name": "Seri / Lot Stok Takibi",
       "description": "Seri/lot hareketleri — SLTRANS yoksa STLINE.SPECODE best-effort"
     },
     "logo-119": {
-      "name": "Konsinye / emanet stok",
+      "name": "Konsinye / Emanet Stok",
       "description": "Konsinye/emanet fişleri (TRCODE 12/13) — cari, stok, miktar, tutar"
     },
     "logo-120": {
-      "name": "Satış iskonto sapması",
+      "name": "Satış İskonto Sapması",
       "description": "Satış (7/8) — liste PRICE vs LINENET, DISTDISC, iskonto %"
     },
     "logo-121": {
-      "name": "Sayım ve ambar transfer farkı",
+      "name": "Sayım Ve Ambar Transfer Farkı",
       "description": "Ambar transfer (25) + sayım (50/51); ambar adları L_CAPIWHOUSE"
     },
     "logo-122": {
-      "name": "Muavin detay (hesap hareketleri)",
+      "name": "Muavin Detay (Hesap Hareketleri)",
       "description": "EMFLINE+EMUHACC muavin satırları — hesap, tarih, fiş, DEBIT/CREDIT, LINEEXP, cari"
     },
     "logo-123": {
-      "name": "Masraf merkezi / proje özet",
+      "name": "Masraf Merkezi / Proje Özet",
       "description": "Masraf merkezi + proje bazında net tutar ve maliyet özeti (GROUP BY)"
     },
     "logo-124": {
-      "name": "Dönem kapanış kontrol",
+      "name": "Dönem Kapanış Kontrol",
       "description": "Mizan borç=alacak · cari vs 120/320 · nakit kasa+banka — KDV yok"
     },
     "logo-125": {
-      "name": "Üretim fire / WIP",
+      "name": "Üretim Fire / WIP",
       "description": "Üretim emri plan/gerçek miktar ve fire (PLN-ACT)"
     },
     "logo-126": {
-      "name": "Sabit kıymet / 25x hesap özeti",
+      "name": "Sabit Kıymet / 25x Hesap Özeti",
       "description": "DEMIRBAS/FAREG yok — EMUHACC 25x hesap bakiyeleri özeti"
     },
     "logo-127": {
-      "name": "KDV satır detay",
+      "name": "KDV Satır Detay",
       "description": "Fatura/stok satırı KDV matrahı ve tutarı — cari · stok · oran"
     },
     "logo-128": {
-      "name": "KDV aylık trend",
+      "name": "KDV Aylık Trend",
       "description": "Ay × işlem grubu × KDV oranı — matrah ve KDV tutarı"
     },
     "logo-129": {
-      "name": "KDV beyanname kontrol",
+      "name": "KDV Beyanname Kontrol",
       "description": "STLINE KDV vs EMFLINE 191/391 — dönem kontrol satırları"
     },
     "__ozellestirilmis__": {
-      "name": "Özelleştirilmiş raporlar",
+      "name": "Özelleştirilmiş Raporlar",
       "description": "Saha SQL’den eklenen özel raporlar"
     },
     "__yonetici__": {
-      "name": "Yöneticilere özel raporlar",
+      "name": "Yöneticilere Özel Raporlar",
       "description": "KPI, aylık trend, top cari/stok, satış elemanı, alacak, stok değeri"
     },
     "__analiz__": {
-      "name": "Analiz raporları",
+      "name": "Analiz Raporları",
       "description": "En çok satılan, hareketsiz cari/stok, tahsilat, genel analiz (12 sorgu)"
     },
     "__muhasebe_std__": {
-      "name": "Muhasebe standart raporları",
+      "name": "Muhasebe Standart Raporları",
       "description": "Mizan, bilanço, gelir tablosu, hesap bakiyesi, dönem karşılaştırma, kasa/çek"
     },
     "yonetici": {
@@ -450,11 +450,11 @@
       "name": "Sipariş"
     },
     "logo-130": {
-      "name": "Komuta merkezi nabız",
+      "name": "Komuta Merkezi Nabız",
       "description": "Tek satırda ciro · kâr · alacak · stok · aktif cari"
     },
     "logo-131": {
-      "name": "Günlük satış nabzı",
+      "name": "Günlük Satış Nabzı",
       "description": "Gün gün net ciro ve fatura trendi"
     },
     "logo-132": {
@@ -462,55 +462,55 @@
       "description": "Ciroya göre kümülatif pay — çekirdek müşteriler"
     },
     "logo-133": {
-      "name": "Alacak risk radarı",
+      "name": "Alacak Risk Radarı",
       "description": "Yaşlandırma kovaları ve risk skoru"
     },
     "logo-134": {
-      "name": "Ürün kâr matrisi",
+      "name": "Ürün Kâr Matrisi",
       "description": "Yıldız / niş / hacim tuzağı / zarar ürünler"
     },
     "logo-135": {
-      "name": "Satış ligi tablosu",
+      "name": "Satış Ligi Tablosu",
       "description": "Plasiyer ciro · kâr · nokta · ortalama fatura"
     },
     "logo-136": {
-      "name": "Ölü stok sermaye tuzağı",
+      "name": "Ölü Stok Sermaye Tuzağı",
       "description": "Satışsız yüksek stok değeri"
     },
     "logo-137": {
-      "name": "Tahsilat hızı vs satış",
+      "name": "Tahsilat Hızı Vs Satış",
       "description": "Aylık satış / tahsilat / nakit açığı"
     },
     "logo-138": {
-      "name": "Haftanın güç günleri",
+      "name": "Haftanın Güç Günleri",
       "description": "Haftanın hangi günü ciro patlıyor"
     },
     "logo-139": {
-      "name": "Marka savaş alanı",
+      "name": "Marka Savaş Alanı",
       "description": "Marka ciro · kâr · pay"
     },
     "logo-140": {
-      "name": "Dönem yarı savaş odası",
+      "name": "Dönem Yarı Savaş Odası",
       "description": "İlk yarı vs ikinci yarı"
     },
     "logo-141": {
-      "name": "Şehir güç haritası",
+      "name": "Şehir Güç Haritası",
       "description": "Şehir bazlı güç"
     },
     "logo-142": {
-      "name": "Fatura büyüklük dağılımı",
+      "name": "Fatura Büyüklük Dağılımı",
       "description": "Mikro→Jumbo fatura kovaları"
     },
     "logo-143": {
-      "name": "Sessiz müşteri kaybı",
+      "name": "Sessiz Müşteri Kaybı",
       "description": "Suskun cari ateş listesi"
     },
     "logo-144": {
-      "name": "Aylık ivme motoru",
+      "name": "Aylık İvme Motoru",
       "description": "Ay ay büyüme %"
     },
     "logo-145": {
-      "name": "Firma sağlık skoru",
+      "name": "Firma Sağlık Skoru",
       "description": "0–100 bileşik sağlık skoru"
     }
   },
@@ -568,7 +568,7 @@
       "description": "Plasiyer ciro · hedef · bölge (canlı API)"
     },
     "preset-tahsilat": {
-      "name": "TAHSİLAT RAPORU",
+      "name": "Tahsilat Raporu",
       "description": "Tahsilat IQD/USD · müşteri · plasiyer (canlı API, soft refresh)"
     }
   },
@@ -682,7 +682,7 @@
       "description": "Emir · fire / WIP"
     },
     "app-tahsilat-raporu": {
-      "name": "TAHSİLAT RAPORU",
+      "name": "Tahsilat Raporu",
       "description": "Müşteri · plasiyer · günlük tahsilat · IQD/USD"
     },
     "app-siparis": {
@@ -804,7 +804,7 @@
       "name": "Cari risk / yaşlandırma"
     },
     "sheet-aging-report": {
-      "name": "AGING REPORT",
+      "name": "Aging Report",
       "subtitle": "Gün dilimleri · Branch · Salesman"
     },
     "sheet-risk-asim": {
@@ -966,10 +966,10 @@
       "subtitle": "Emir listesi"
     },
     "app-tahsilat-raporu": {
-      "name": "TAHSİLAT RAPORU"
+      "name": "Tahsilat Raporu"
     },
     "sheet-tahsilat-raporu": {
-      "name": "TAHSİLAT RAPORU",
+      "name": "Tahsilat Raporu",
       "subtitle": "Müşteri · plasiyer · günlük · filtreler"
     },
     "sheet-tahsilat-liste": {

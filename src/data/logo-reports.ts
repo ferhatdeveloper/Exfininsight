@@ -188,13 +188,13 @@ const TPL_DISPLAY: Record<
 > = {
   'logo-040': {
     code: 'L_TPL_CLIENT',
-    name: 'Cari Kart (şablon)',
+    name: 'Cari Kart (Şablon)',
     subcategory: 'Logo şablonları',
     description: 'Aktif cari kart özeti',
   },
   'logo-041': {
     code: 'L_TPL_PRODUCT',
-    name: 'Ürün Kart (şablon)',
+    name: 'Ürün Kart (Şablon)',
     subcategory: 'Logo şablonları',
     description: 'Stok + birim + satış/alış fiyat',
   },
@@ -815,7 +815,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-063',
     code: 'L_SAT_AYLIK_CARI',
-    name: 'Cari bazlı aylık satış satırları',
+    name: 'Cari Bazlı Aylık Satış Satırları',
     category: 'Satış',
     subcategory: 'Yeni',
     table: 'LG_STLINE',
@@ -827,7 +827,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-064',
     code: 'L_SAT_AYLIK_KAR',
-    name: 'Aylık satış ve kâr satırları',
+    name: 'Aylık Satış Ve Kâr Satırları',
     category: 'Satış',
     subcategory: 'Yeni',
     table: 'LG_STLINE',
@@ -839,7 +839,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-065',
     code: 'L_ALINAN_HIZMET_DETAY',
-    name: 'Alınan hizmet fatura detayı',
+    name: 'Alınan Hizmet Fatura Detayı',
     category: 'Satın Alma',
     subcategory: 'Yeni',
     table: 'LG_STLINE',
@@ -851,7 +851,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-066',
     code: 'L_AMBAR_STOK_DEGER',
-    name: 'Ambar stok miktar ve değer',
+    name: 'Ambar Stok Miktar Ve Değer',
     category: 'Stok Yönetimi',
     subcategory: 'Yeni',
     table: 'LV_STINVTOT',
@@ -863,7 +863,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-067',
     code: 'L_SAT_CARI_HAREKET',
-    name: 'Cari bazlı satış hareketleri',
+    name: 'Cari Bazlı Satış Hareketleri',
     category: 'Satış',
     subcategory: 'Yeni',
     table: 'LG_STLINE',
@@ -875,7 +875,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-068',
     code: 'L_AMBAR_TRANSFER',
-    name: 'Ambarlar arası transfer hareketleri',
+    name: 'Ambarlar Arası Transfer Hareketleri',
     category: 'Stok Yönetimi',
     subcategory: 'Yeni',
     table: 'LG_STLINE',
@@ -887,7 +887,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-069',
     code: 'L_SATIS_ELEMANI_TAHSILAT',
-    name: 'Satış elemanı tahsilat durumu',
+    name: 'Satış Elemanı Tahsilat Durumu',
     category: 'Satış',
     subcategory: 'Yeni',
     table: 'LG_CLFLINE',
@@ -899,7 +899,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-070',
     code: 'L_CARI_SON_DURUM',
-    name: 'Cari son durum özeti',
+    name: 'Cari Son Durum Özeti',
     category: 'Cari Hesap',
     subcategory: 'Yeni',
     table: 'LG_CLFLINE',
@@ -911,7 +911,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-071',
     code: 'L_CARI_MUHASEBE_BAKIYE',
-    name: 'Cari ve muhasebe bakiye karşılaştırması',
+    name: 'Cari Ve Muhasebe Bakiye Karşılaştırması',
     category: 'Muhasebe',
     subcategory: 'Yeni',
     table: 'LG_CLCARD',
@@ -924,7 +924,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-072',
     code: 'L_YON_KPI_OZET',
-    name: 'Yönetici dönem KPI özeti',
+    name: 'Yönetici Dönem KPI Özeti',
     category: 'Yönetici',
     subcategory: 'Özet',
     table: 'LG_STLINE',
@@ -936,7 +936,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-073',
     code: 'L_YON_AYLIK_SATIS',
-    name: 'Yönetici aylık satış ve kâr',
+    name: 'Yönetici Aylık Satış Ve Kâr',
     category: 'Yönetici',
     subcategory: 'Trend',
     table: 'LG_STLINE',
@@ -948,7 +948,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-074',
     code: 'L_YON_TOP_CARI',
-    name: 'Yönetici top cari satış',
+    name: 'Yönetici Top Cari Satış',
     category: 'Yönetici',
     subcategory: 'Satış',
     table: 'LG_STLINE',
@@ -960,7 +960,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-075',
     code: 'L_YON_TOP_STOK_GRUP',
-    name: 'Yönetici stok grup satış',
+    name: 'Yönetici Stok Grup Satış',
     category: 'Yönetici',
     subcategory: 'Satış',
     table: 'LG_STLINE',
@@ -972,7 +972,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-076',
     code: 'L_YON_SATIS_ELEMANI',
-    name: 'Yönetici satış elemanı performans',
+    name: 'Yönetici Satış Elemanı Performans',
     category: 'Yönetici',
     subcategory: 'Satış',
     table: 'LG_STLINE',
@@ -984,7 +984,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-077',
     code: 'L_YON_ALACAK_OZET',
-    name: 'Yönetici açık alacak özeti',
+    name: 'Yönetici Açık Alacak Özeti',
     category: 'Yönetici',
     subcategory: 'Finans',
     table: 'LG_CLFLINE',
@@ -996,7 +996,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-078',
     code: 'L_YON_STOK_DEGER',
-    name: 'Yönetici ambar stok değeri',
+    name: 'Yönetici Ambar Stok Değeri',
     category: 'Yönetici',
     subcategory: 'Stok',
     table: 'LV_STINVTOT',
@@ -1010,7 +1010,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-079',
     code: 'L_MUH_MIZAN',
-    name: 'Mizan (hesap bakiyeleri)',
+    name: 'Mizan (Hesap Bakiyeleri)',
     category: 'Muhasebe',
     subcategory: 'Mizan',
     table: 'LG_EMFLINE',
@@ -1022,7 +1022,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-080',
     code: 'L_MUH_BILANCO',
-    name: 'Bilanço özeti (hesap sınıfı)',
+    name: 'Bilanço Özeti (Hesap Sınıfı)',
     category: 'Muhasebe',
     subcategory: 'Finansal Tablolar',
     table: 'LG_EMFLINE',
@@ -1034,7 +1034,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-081',
     code: 'L_MUH_GELIR_TABLOSU',
-    name: 'Gelir tablosu özeti',
+    name: 'Gelir Tablosu Özeti',
     category: 'Muhasebe',
     subcategory: 'Finansal Tablolar',
     table: 'LG_EMFLINE',
@@ -1046,7 +1046,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-082',
     code: 'L_MUH_HESAP_BAKIYE',
-    name: 'Muhasebe hesap bakiyeleri',
+    name: 'Muhasebe Hesap Bakiyeleri',
     category: 'Muhasebe',
     subcategory: 'Standart',
     table: 'LG_EMUHACC',
@@ -1058,7 +1058,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-083',
     code: 'L_YON_DONEM_KARSILASTIR',
-    name: 'Dönem karşılaştırma (aylık satış)',
+    name: 'Dönem Karşılaştırma (Aylık Satış)',
     category: 'Yönetici',
     subcategory: 'Trend',
     table: 'LG_STLINE',
@@ -1070,7 +1070,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-084',
     code: 'L_KASA_BAKIYE',
-    name: 'Kasa bakiyeleri',
+    name: 'Kasa Bakiyeleri',
     category: 'Kasa/Banka',
     subcategory: 'Kasa Raporları',
     table: 'LG_KSLINES',
@@ -1082,7 +1082,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-085',
     code: 'L_CEK_VADE',
-    name: 'Çek/senet vade yaşlandırma',
+    name: 'Çek/Senet Vade Yaşlandırma',
     category: 'Kasa/Banka',
     subcategory: 'Çek/Senet',
     table: 'LG_CSCARD',
@@ -1094,7 +1094,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-086',
     code: 'L_BANKA_BAKIYE_SIGN',
-    name: 'Banka bakiyeleri (SIGN/AMOUNT)',
+    name: 'Banka Bakiyeleri (SIGN/AMOUNT)',
     category: 'Kasa/Banka',
     subcategory: 'Banka Raporları',
     table: 'LG_BNFLINE',
@@ -1106,12 +1106,12 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-087',
     code: 'L_MIND_AGING',
-    name: 'Borç Yaşlandırma (Mind AGING)',
+    name: 'Borç Yaşlandırma (Mind Aging)',
     category: 'Cari Hesap',
     subcategory: 'Mind Insight',
     table: 'LG_CLFLINE',
     description:
-      'Mind AGING REPORT — Customer/Branch/Salesman + TODAY…31-45 gün bucket’ları (IQD)',
+      'Mind Aging Report — Customer/Branch/Salesman + TODAY…31-45 gün bucket’ları (IQD)',
     sqlTemplate: '',
     parameters: ['firm_no', 'period'],
     isNew: true,
@@ -1119,7 +1119,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-088',
     code: 'L_MIND_INVENTORY',
-    name: 'INVENTORY REPORT (Mind)',
+    name: 'Inventory Report (Mind)',
     category: 'Malzeme Yönetimi',
     subcategory: 'Mind Insight',
     table: 'LV_STINVTOT',
@@ -1134,7 +1134,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-089',
     code: 'L_SAH_BOLGESEL_SATIS',
-    name: 'Bölgesel satış (ürün × bölge)',
+    name: 'Bölgesel Satış (Ürün × Bölge)',
     category: 'Satış',
     subcategory: 'Yeni',
     table: 'LG_STLINE',
@@ -1146,7 +1146,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-090',
     code: 'L_SAH_PLASIYER_PERFORMANS',
-    name: 'Plasiyer performans (nokta / ürün / kâr)',
+    name: 'Plasiyer Performans (Nokta / Ürün / Kâr)',
     category: 'Plasiyer',
     subcategory: 'Yeni',
     table: 'LG_STLINE',
@@ -1158,7 +1158,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-091',
     code: 'L_SAH_PLASIYER_URUN_SATIS',
-    name: 'Plasiyer ürün satış',
+    name: 'Plasiyer Ürün Satış',
     category: 'Plasiyer',
     subcategory: 'Yeni',
     table: 'LG_STLINE',
@@ -1170,7 +1170,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-092',
     code: 'L_SAH_BANKA_DURUM',
-    name: 'Banka durum (şube / döviz)',
+    name: 'Banka Durum (Şube / Döviz)',
     category: 'Finans',
     subcategory: 'Yeni',
     table: 'LG_BANKACC',
@@ -1182,7 +1182,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-093',
     code: 'L_SAH_BANKA_HAREKET',
-    name: 'Banka hareket dökümü',
+    name: 'Banka Hareket Dökümü',
     category: 'Finans',
     subcategory: 'Yeni',
     table: 'LG_BNFLINE',
@@ -1194,7 +1194,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-094',
     code: 'L_SAH_BORC_ALACAK',
-    name: 'Borç alacak (bölgeli)',
+    name: 'Borç Alacak (Bölgeli)',
     category: 'Finans',
     subcategory: 'Yeni',
     table: 'LG_CLFLINE',
@@ -1206,7 +1206,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-095',
     code: 'L_SAH_KASA_EKSTRE',
-    name: 'Kasa ekstresi (satıcılı)',
+    name: 'Kasa Ekstresi (Satıcılı)',
     category: 'Finans',
     subcategory: 'Yeni',
     table: 'LG_KSLINES',
@@ -1218,7 +1218,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-096',
     code: 'L_SAH_SATIS_KARLILIK',
-    name: 'Satış detay kârlılık',
+    name: 'Satış Detay Kârlılık',
     category: 'Satış',
     subcategory: 'Yeni',
     table: 'LG_STLINE',
@@ -1230,7 +1230,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-097',
     code: 'L_SAH_STOK_AYLIK',
-    name: 'Stok değer ve aylık satış',
+    name: 'Stok Değer Ve Aylık Satış',
     category: 'Stok Yönetimi',
     subcategory: 'Yeni',
     table: 'LV_STINVTOT',
@@ -1242,7 +1242,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-098',
     code: 'L_SAH_MUSTERI_AYLIK',
-    name: 'Müşteri bazında aylık satışlar',
+    name: 'Müşteri Bazında Aylık Satışlar',
     category: 'Satış',
     subcategory: 'Yeni',
     table: 'LG_STLINE',
@@ -1254,7 +1254,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-099',
     code: 'L_SAH_PLASIYER_HEDEF',
-    name: 'Plasiyer hedef analizi',
+    name: 'Plasiyer Hedef Analizi',
     category: 'Plasiyer',
     subcategory: 'Yeni',
     table: 'LG_STLINE',
@@ -1266,7 +1266,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-100',
     code: 'L_SAH_KASA_ANALIZ',
-    name: 'Kasa Analizi (genel durum)',
+    name: 'Kasa Analizi (Genel Durum)',
     category: 'Finans',
     subcategory: 'Yeni',
     table: 'LG_KSLINES',
@@ -1278,7 +1278,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-101',
     code: 'L_SAH_KASA_IKI_TARIH',
-    name: 'Kasa iki tarih arası genel durum',
+    name: 'Kasa İki Tarih Arası Genel Durum',
     category: 'Finans',
     subcategory: 'Yeni',
     table: 'LG_KSLINES',
@@ -1292,7 +1292,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-102',
     code: 'L_DO_KDV_OZET',
-    name: 'KDV özeti (satış / alış / iade)',
+    name: 'KDV Özeti (Satış / Alış / İade)',
     category: 'Muhasebe',
     subcategory: 'Vergi',
     table: 'LG_STLINE',
@@ -1304,7 +1304,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-103',
     code: 'L_DO_KDV_HESAP',
-    name: 'KDV hesap bakiyeleri (191 / 391)',
+    name: 'KDV Hesap Bakiyeleri (191 / 391)',
     category: 'Muhasebe',
     subcategory: 'Vergi',
     table: 'LG_EMFLINE',
@@ -1316,7 +1316,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-104',
     code: 'L_DO_CARI_RISK_ASIM',
-    name: 'Cari risk aşımı',
+    name: 'Cari Risk Aşımı',
     category: 'Cari Hesap',
     subcategory: 'Risk',
     table: 'LG_CLCARD',
@@ -1328,7 +1328,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-105',
     code: 'L_DO_NAKIT_POZISYON',
-    name: 'Nakit pozisyon (kasa + banka)',
+    name: 'Nakit Pozisyon (Kasa + Banka)',
     category: 'Kasa/Banka',
     subcategory: 'Nakit',
     table: 'LG_KSLINES',
@@ -1340,7 +1340,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-106',
     code: 'L_DO_STOK_MALIYET',
-    name: 'Stok maliyet özeti (grup)',
+    name: 'Stok Maliyet Özeti (Grup)',
     category: 'Stok Yönetimi',
     subcategory: 'Maliyet',
     table: 'LV_STINVTOT',
@@ -1352,7 +1352,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-107',
     code: 'L_DO_MUAVIN_OZET',
-    name: 'Muavin özet (yoğun hesaplar)',
+    name: 'Muavin Özet (Yoğun Hesaplar)',
     category: 'Muhasebe',
     subcategory: 'Mizan',
     table: 'LG_EMFLINE',
@@ -1364,7 +1364,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-108',
     code: 'L_DO_KARLILIK_KPI',
-    name: 'Dönem kârlılık KPI',
+    name: 'Dönem Kârlılık KPI',
     category: 'Yönetici',
     subcategory: 'Özet',
     table: 'LG_STLINE',
@@ -1374,7 +1374,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
     isNew: true,
   },
 
-  // ==================== TAHSİLAT RAPORU (logo-109) ====================
+  // ==================== Tahsilat Raporu (logo-109) ====================
   {
     id: 'logo-109',
     code: 'L_MIND_TAHSILAT',
@@ -1382,7 +1382,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
     category: 'Finans',
     subcategory: 'Mind Insight',
     table: 'LG_CLFLINE',
-    description: 'Mind TAHSİLAT RAPORU — müşteri / plasiyer+lokasyon / günlük; IQD+USD',
+    description: 'Mind Tahsilat Raporu — müşteri / plasiyer+lokasyon / günlük; IQD+USD',
     sqlTemplate: '',
     parameters: ['firm_no', 'period', 'date_from', 'date_to'],
     isNew: true,
@@ -1393,7 +1393,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-114',
     code: 'L_VADE_PLANI',
-    name: 'Vade planı (alacak dilimleri)',
+    name: 'Vade Planı (Alacak Dilimleri)',
     category: 'Finans',
     subcategory: 'Eksik Rapor',
     table: 'LG_PAYTRANS',
@@ -1405,7 +1405,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-115',
     code: 'L_BANKA_MUTABAKAT',
-    name: 'Banka mutabakat özeti',
+    name: 'Banka Mutabakat Özeti',
     category: 'Kasa/Banka',
     subcategory: 'Eksik Rapor',
     table: 'LG_BNFLINE',
@@ -1417,7 +1417,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-116',
     code: 'L_IADE_ANALIZ',
-    name: 'Satış iade analizi',
+    name: 'Satış İade Analizi',
     category: 'Satış',
     subcategory: 'Eksik Rapor',
     table: 'LG_STLINE',
@@ -1429,7 +1429,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-117',
     code: 'L_ODEME_LISTESI',
-    name: 'Ödeme listesi',
+    name: 'Ödeme Listesi',
     category: 'Finans',
     subcategory: 'Eksik Rapor',
     table: 'LG_CLFLINE',
@@ -1443,7 +1443,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-110',
     code: 'L_CEK_PORTFOY_DETAY',
-    name: 'Çek/senet portföy detay',
+    name: 'Çek/Senet Portföy Detay',
     category: 'Kasa/Banka',
     subcategory: 'Çek/Senet',
     table: 'LG_CSCARD',
@@ -1456,7 +1456,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-111',
     code: 'L_DOVIZLI_CARI_EKSTRE',
-    name: 'Dövizli cari ekstre',
+    name: 'Dövizli Cari Ekstre',
     category: 'Cari Hesap',
     subcategory: 'Hareket Raporları',
     table: 'LG_CLFLINE',
@@ -1468,7 +1468,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-112',
     code: 'L_ACIK_SIPARIS_DURUM',
-    name: 'Açık sipariş durum',
+    name: 'Açık Sipariş Durum',
     category: 'Sipariş',
     subcategory: 'Sipariş Raporları',
     table: 'LG_ORFLINE',
@@ -1480,7 +1480,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-113',
     code: 'L_SIPARIS_SEVK_FATURA',
-    name: 'Sipariş sevk / fatura bağlantısı',
+    name: 'Sipariş Sevk / Fatura Bağlantısı',
     category: 'Sipariş',
     subcategory: 'Sipariş Raporları',
     table: 'LG_ORFLINE',
@@ -1494,7 +1494,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-118',
     code: 'L_SERI_LOT_STOK',
-    name: 'Seri / lot stok takibi',
+    name: 'Seri / Lot Stok Takibi',
     category: 'Stok Yönetimi',
     subcategory: 'Eksik raporlar',
     table: 'LG_STLINE',
@@ -1506,7 +1506,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-119',
     code: 'L_KONSINYE_STOK',
-    name: 'Konsinye / emanet stok',
+    name: 'Konsinye / Emanet Stok',
     category: 'Stok Yönetimi',
     subcategory: 'Eksik raporlar',
     table: 'LG_STLINE',
@@ -1518,7 +1518,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-120',
     code: 'L_ISKONTO_SAPMA',
-    name: 'Satış iskonto sapması',
+    name: 'Satış İskonto Sapması',
     category: 'Satış',
     subcategory: 'Eksik raporlar',
     table: 'LG_STLINE',
@@ -1530,7 +1530,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-121',
     code: 'L_SAYIM_TRANSFER_FARK',
-    name: 'Sayım ve ambar transfer farkı',
+    name: 'Sayım Ve Ambar Transfer Farkı',
     category: 'Stok Yönetimi',
     subcategory: 'Eksik raporlar',
     table: 'LG_STLINE',
@@ -1544,7 +1544,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-122',
     code: 'L_MUAVIN_DETAY',
-    name: 'Muavin detay (hesap hareketleri)',
+    name: 'Muavin Detay (Hesap Hareketleri)',
     category: 'Muhasebe',
     subcategory: 'Mizan',
     table: 'LG_EMFLINE',
@@ -1556,7 +1556,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-123',
     code: 'L_MASRAF_MERKEZI_KAR',
-    name: 'Masraf merkezi / proje özet',
+    name: 'Masraf Merkezi / Proje Özet',
     category: 'Muhasebe',
     subcategory: 'Masraf Merkezi',
     table: 'LG_STLINE',
@@ -1568,7 +1568,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-124',
     code: 'L_DONEM_KAPANIS_KONTROL',
-    name: 'Dönem kapanış kontrol',
+    name: 'Dönem Kapanış Kontrol',
     category: 'Muhasebe',
     subcategory: 'Dönem Sonu',
     table: 'LG_EMFLINE',
@@ -1580,7 +1580,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-125',
     code: 'L_URETIM_FIRE_WIP',
-    name: 'Üretim fire / WIP',
+    name: 'Üretim Fire / WIP',
     category: 'Üretim',
     subcategory: 'Emir Raporları',
     table: 'LG_WORKORD',
@@ -1592,7 +1592,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-126',
     code: 'L_SABIT_KIYMET',
-    name: 'Sabit kıymet / 25x hesap özeti',
+    name: 'Sabit Kıymet / 25x Hesap Özeti',
     category: 'Muhasebe',
     subcategory: 'Sabit Kıymet',
     table: 'LG_EMUHACC',
@@ -1606,7 +1606,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-127',
     code: 'L_KDV_SATIR_DETAY',
-    name: 'KDV satır detay',
+    name: 'KDV Satır Detay',
     category: 'Muhasebe',
     subcategory: 'Vergi',
     table: 'LG_STLINE',
@@ -1618,7 +1618,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-128',
     code: 'L_KDV_AYLIK_TREND',
-    name: 'KDV aylık trend',
+    name: 'KDV Aylık Trend',
     category: 'Muhasebe',
     subcategory: 'Vergi',
     table: 'LG_STLINE',
@@ -1630,7 +1630,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-129',
     code: 'L_KDV_BEYAN_KONTROL',
-    name: 'KDV beyanname kontrol',
+    name: 'KDV Beyanname Kontrol',
     category: 'Muhasebe',
     subcategory: 'Vergi',
     table: 'LG_EMFLINE',
@@ -1642,7 +1642,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-130',
     code: 'L_CMD_PULSE',
-    name: 'Komuta merkezi nabız',
+    name: 'Komuta Merkezi Nabız',
     category: 'Yönetici',
     subcategory: 'Command',
     table: 'LG_STLINE',
@@ -1654,7 +1654,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-131',
     code: 'L_CMD_DAILY_PULSE',
-    name: 'Günlük satış nabzı',
+    name: 'Günlük Satış Nabzı',
     category: 'Yönetici',
     subcategory: 'Command',
     table: 'LG_STLINE',
@@ -1678,7 +1678,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-133',
     code: 'L_CMD_RISK_RADAR',
-    name: 'Alacak risk radarı',
+    name: 'Alacak Risk Radarı',
     category: 'Yönetici',
     subcategory: 'Command',
     table: 'LG_CLFLINE',
@@ -1690,7 +1690,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-134',
     code: 'L_CMD_MARGIN_MATRIX',
-    name: 'Ürün kâr matrisi',
+    name: 'Ürün Kâr Matrisi',
     category: 'Yönetici',
     subcategory: 'Command',
     table: 'LG_STLINE',
@@ -1702,7 +1702,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-135',
     code: 'L_CMD_SALES_LEAGUE',
-    name: 'Satış ligi tablosu',
+    name: 'Satış Ligi Tablosu',
     category: 'Yönetici',
     subcategory: 'Command',
     table: 'LG_STLINE',
@@ -1714,7 +1714,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-136',
     code: 'L_CMD_DEAD_STOCK',
-    name: 'Ölü stok sermaye tuzağı',
+    name: 'Ölü Stok Sermaye Tuzağı',
     category: 'Yönetici',
     subcategory: 'Command',
     table: 'LV_STINVTOT',
@@ -1726,7 +1726,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-137',
     code: 'L_CMD_CASH_VELOCITY',
-    name: 'Tahsilat hızı vs satış',
+    name: 'Tahsilat Hızı Vs Satış',
     category: 'Yönetici',
     subcategory: 'Command',
     table: 'LG_CLFLINE',
@@ -1738,7 +1738,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-138',
     code: 'L_CMD_WEEKDAY',
-    name: 'Haftanın güç günleri',
+    name: 'Haftanın Güç Günleri',
     category: 'Yönetici',
     subcategory: 'Command',
     table: 'LG_STLINE',
@@ -1750,7 +1750,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-139',
     code: 'L_CMD_BRAND_WAR',
-    name: 'Marka savaş alanı',
+    name: 'Marka Savaş Alanı',
     category: 'Yönetici',
     subcategory: 'Command',
     table: 'LG_STLINE',
@@ -1762,7 +1762,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-140',
     code: 'L_CMD_HALF_WAR',
-    name: 'Dönem yarı savaş odası',
+    name: 'Dönem Yarı Savaş Odası',
     category: 'Yönetici',
     subcategory: 'Command',
     table: 'LG_STLINE',
@@ -1774,7 +1774,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-141',
     code: 'L_CMD_CITY_POWER',
-    name: 'Şehir güç haritası',
+    name: 'Şehir Güç Haritası',
     category: 'Yönetici',
     subcategory: 'Command',
     table: 'LG_STLINE',
@@ -1786,7 +1786,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-142',
     code: 'L_CMD_INVOICE_BUCKETS',
-    name: 'Fatura büyüklük dağılımı',
+    name: 'Fatura Büyüklük Dağılımı',
     category: 'Yönetici',
     subcategory: 'Command',
     table: 'LG_STLINE',
@@ -1798,7 +1798,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-143',
     code: 'L_CMD_SILENT_CHURN',
-    name: 'Sessiz müşteri kaybı',
+    name: 'Sessiz Müşteri Kaybı',
     category: 'Yönetici',
     subcategory: 'Command',
     table: 'LG_STLINE',
@@ -1810,7 +1810,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-144',
     code: 'L_CMD_MOM_GROWTH',
-    name: 'Aylık ivme motoru',
+    name: 'Aylık İvme Motoru',
     category: 'Yönetici',
     subcategory: 'Command',
     table: 'LG_STLINE',
@@ -1822,7 +1822,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
   {
     id: 'logo-145',
     code: 'L_CMD_HEALTH_SCORE',
-    name: 'Firma sağlık skoru',
+    name: 'Firma Sağlık Skoru',
     category: 'Yönetici',
     subcategory: 'Command',
     table: 'LG_STLINE',
@@ -1836,7 +1836,7 @@ export const LOGO_REPORTS: LOGOReport[] = [
 /** Özelleştirilmiş (saha) rapor grubu — UI’da üstte */
 export const CUSTOM_REPORT_GROUP = {
   id: '__ozellestirilmis__',
-  name: 'Özelleştirilmiş raporlar',
+  name: 'Özelleştirilmiş Raporlar',
   icon: 'BadgePlus',
   description: 'Saha SQL’den eklenen özel raporlar',
 } as const;
@@ -1844,7 +1844,7 @@ export const CUSTOM_REPORT_GROUP = {
 /** Yöneticilere özel özet paket — Dashboard / ERP kartlarında ayrı */
 export const EXECUTIVE_REPORT_GROUP = {
   id: '__yonetici__',
-  name: 'Yöneticilere özel raporlar',
+  name: 'Yöneticilere Özel Raporlar',
   icon: 'TrendingUp',
   description:
     'Komuta merkezi · sağlık skoru · Pareto · risk · marka savaşı · churn · şehir gücü · ivme',
@@ -1853,7 +1853,7 @@ export const EXECUTIVE_REPORT_GROUP = {
 /** Operasyonel analiz paket — ayrı kategori kartı */
 export const ANALIZ_REPORT_GROUP = {
   id: '__analiz__',
-  name: 'Analiz raporları',
+  name: 'Analiz Raporları',
   icon: 'BarChart3',
   description: 'En çok satılan, hareketsiz cari/stok, tahsilat, genel analiz (12 sorgu)',
 } as const;
@@ -1861,7 +1861,7 @@ export const ANALIZ_REPORT_GROUP = {
 /** Muhasebe standart paket — mizan, bilanço, gelir tablosu vb. */
 export const ACCOUNTING_REPORT_GROUP = {
   id: '__muhasebe_std__',
-  name: 'Muhasebe standart raporları',
+  name: 'Muhasebe Standart Raporları',
   icon: 'BookOpen',
   description: 'Mizan, bilanço, gelir tablosu, hesap bakiyesi, dönem karşılaştırma, kasa/çek',
 } as const;

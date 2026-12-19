@@ -111,7 +111,7 @@ export function TahsilatReportSheet({
   const displayName = catalog.reportName(
     language,
     reportId,
-    reportName || tf('sheets.fallbackCollection', 'TAHSİLAT RAPORU'),
+    reportName || tf('sheets.fallbackCollection', 'Tahsilat Raporu'),
   );
   const [fieldsEditActive, setFieldsEditActive] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);

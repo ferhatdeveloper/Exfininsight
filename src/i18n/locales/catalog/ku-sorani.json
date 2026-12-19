@@ -233,7 +233,7 @@
       "description": "Mind AGING REPORT — Customer/Branch/Salesman + بەشی TODAY…٣١-٤٥ ڕۆژ (IQD)"
     },
     "logo-088": {
-      "name": "INVENTORY REPORT (Mind)",
+      "name": "Inventory Report (Mind)",
       "description": "Mind INVENTORY — LOCATION × تەن، پوختەی کۆگاخانە، پیڤۆتی بەرهەم (SPECODE2/3/5)؛ TON≈ONHAND/1000"
     },
     "logo-089": {
@@ -804,7 +804,7 @@
       "name": "مەترسی حساب / تەمەن"
     },
     "sheet-aging-report": {
-      "name": "AGING REPORT",
+      "name": "Aging Report",
       "subtitle": "بەشی ڕۆژ · Branch · Salesman"
     },
     "sheet-risk-asim": {

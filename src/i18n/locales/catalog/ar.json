@@ -233,7 +233,7 @@
       "description": "Mind AGING REPORT — Customer/Branch/Salesman + شرائح TODAY…31-45 يوماً (IQD)"
     },
     "logo-088": {
-      "name": "INVENTORY REPORT (Mind)",
+      "name": "Inventory Report (Mind)",
       "description": "Mind INVENTORY — LOCATION × طن، ملخص مستودع، محور منتج (SPECODE2/3/5)؛ TON≈ONHAND/1000"
     },
     "logo-089": {
@@ -804,7 +804,7 @@
       "name": "مخاطر الحساب / التقادم"
     },
     "sheet-aging-report": {
-      "name": "AGING REPORT",
+      "name": "Aging Report",
       "subtitle": "شرائح أيام · Branch · Salesman"
     },
     "sheet-risk-asim": {

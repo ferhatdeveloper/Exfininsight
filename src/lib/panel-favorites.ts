@@ -224,7 +224,7 @@ export const CORE_FIRM_SHEET_FAVORITES: Omit<PanelFavorite, 'addedAt'>[] = [
     kind: 'sheet',
     id: 'sheet-aging-report',
     parentId: 'app-cari-risk',
-    name: 'AGING REPORT',
+    name: 'Aging Report',
     accent: 'debt',
   },
   {
@@ -232,7 +232,7 @@ export const CORE_FIRM_SHEET_FAVORITES: Omit<PanelFavorite, 'addedAt'>[] = [
     kind: 'sheet',
     id: 'sheet-tahsilat-raporu',
     parentId: 'app-tahsilat-raporu',
-    name: 'TAHSİLAT RAPORU',
+    name: 'Tahsilat Raporu',
     accent: 'collection',
   },
   {

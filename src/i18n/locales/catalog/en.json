@@ -229,11 +229,11 @@
       "description": "Bank account balances — BNFLINE SIGN/AMOUNT schema"
     },
     "logo-087": {
-      "name": "Debt Aging (Mind AGING)",
+      "name": "Debt Aging (Mind Aging)",
       "description": "Mind AGING REPORT — Customer/Branch/Salesman + TODAY…31-45 day buckets (IQD)"
     },
     "logo-088": {
-      "name": "INVENTORY REPORT (Mind)",
+      "name": "Inventory Report (Mind)",
       "description": "Mind INVENTORY — LOCATION × ton, warehouse summary, product pivot (SPECODE2/3/5); TON≈ONHAND/1000"
     },
     "logo-089": {
@@ -568,7 +568,7 @@
       "description": "Sales rep revenue · target · region (live API)"
     },
     "preset-tahsilat": {
-      "name": "COLLECTION REPORT",
+      "name": "Collection Report",
       "description": "Collections IQD/USD · customer · sales rep (live API, soft refresh)"
     }
   },
@@ -682,7 +682,7 @@
       "description": "Orders · scrap / WIP"
     },
     "app-tahsilat-raporu": {
-      "name": "COLLECTION REPORT",
+      "name": "Collection Report",
       "description": "Collections IQD/USD · customer · sales rep (live API, soft refresh)"
     },
     "app-siparis": {
@@ -804,7 +804,7 @@
       "name": "AR risk / aging"
     },
     "sheet-aging-report": {
-      "name": "AGING REPORT",
+      "name": "Aging Report",
       "subtitle": "Day buckets · Branch · Salesman"
     },
     "sheet-risk-asim": {
@@ -966,10 +966,10 @@
       "subtitle": "Order list"
     },
     "app-tahsilat-raporu": {
-      "name": "COLLECTION REPORT"
+      "name": "Collection Report"
     },
     "sheet-tahsilat-raporu": {
-      "name": "COLLECTION REPORT",
+      "name": "Collection Report",
       "subtitle": "Customer · sales rep · daily · filters"
     },
     "sheet-tahsilat-liste": {

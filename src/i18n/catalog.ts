@@ -7,6 +7,7 @@ import catalogTr from './locales/catalog/tr.json';
 import catalogEn from './locales/catalog/en.json';
 import catalogAr from './locales/catalog/ar.json';
 import catalogKu from './locales/catalog/ku-sorani.json';
+import { isShoutyLatinTitle, titleCaseTr } from '@/lib/title-case-tr';
 
 const CATALOGS: Record<string, any> = {
   tr: catalogTr,
@@ -37,8 +38,23 @@ export function catalogText(
   );
 }
 
+function normalizeReportDisplayName(language: Language | string, name: string): string {
+  const lang = String(language || 'tr');
+  if (lang === 'tr' || lang.startsWith('tr')) {
+    return titleCaseTr(name);
+  }
+  // Uzak havuz / katalogda kalan Latin ALL CAPS başlıkları düzelt
+  if (isShoutyLatinTitle(name)) {
+    return titleCaseTr(name);
+  }
+  return name;
+}
+
 export function reportName(language: Language | string, id: string, fallback: string): string {
-  return catalogText(language, ['reports', id, 'name'], fallback);
+  return normalizeReportDisplayName(
+    language,
+    catalogText(language, ['reports', id, 'name'], fallback),
+  );
 }
 
 export function reportDescription(

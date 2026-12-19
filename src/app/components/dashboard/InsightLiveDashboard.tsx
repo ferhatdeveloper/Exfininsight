@@ -35,10 +35,20 @@ import {
   DASHBOARD_PINS_EVENT,
   ensureCoreFirmPins,
   listDashboardPins,
-  removeDashboardPin,
   type DashboardPin,
 } from '@/lib/dashboard-pins';
+import { removeDashboardPinWithUndo } from '@/lib/remove-with-undo';
 import { Button } from '@/app/components/ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/app/components/ui/alert-dialog';
 import { X } from 'lucide-react';
 import {
   getDevExPivotDashboard,
@@ -279,7 +289,7 @@ function ChartOrTableShell({
 }
 
 export function InsightLiveDashboard() {
-  const { language, catalog } = useI18n();
+  const { language, catalog, t } = useI18n();
   const { firmNo, periodCode, dateFrom, dateTo } = useFirmPeriod();
   const [refreshKey, setRefreshKey] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -294,6 +304,7 @@ export function InsightLiveDashboard() {
   const [hesap, setHesap] = useState<WidgetState>(emptyWidget);
   const [pins, setPins] = useState<DashboardPin[]>(() => listDashboardPins());
   const [pinStates, setPinStates] = useState<Record<string, WidgetState>>({});
+  const [pendingRemovePin, setPendingRemovePin] = useState<DashboardPin | null>(null);
 
   useEffect(() => {
     setPins(ensureCoreFirmPins());
@@ -741,12 +752,8 @@ export function InsightLiveDashboard() {
                               variant="ghost"
                               size="icon"
                               className="h-8 w-8"
-                              title="Panelden çıkar"
-                              onClick={() => {
-                                removeDashboardPin(pin.queryId);
-                                setPins(listDashboardPins());
-                                toast.success('Widget kaldırıldı');
-                              }}
+                              title={t('dashboard.gallery.removePin')}
+                              onClick={() => setPendingRemovePin(pin)}
                             >
                               <X className="w-4 h-4" />
                             </Button>
@@ -864,12 +871,8 @@ export function InsightLiveDashboard() {
                             variant="ghost"
                             size="icon"
                             className="h-8 w-8"
-                            title="Panelden çıkar"
-                            onClick={() => {
-                              removeDashboardPin(pin.queryId);
-                              setPins(listDashboardPins());
-                              toast.success('Widget kaldırıldı');
-                            }}
+                            title={t('dashboard.gallery.removePin')}
+                            onClick={() => setPendingRemovePin(pin)}
                           >
                             <X className="w-4 h-4" />
                           </Button>
@@ -904,6 +907,41 @@ export function InsightLiveDashboard() {
           <code className="text-[11px]">grafana/dashboards/exfin-erp-pins.json</code>
         </p>
       </div>
+
+      <AlertDialog
+        open={pendingRemovePin != null}
+        onOpenChange={(open) => {
+          if (!open) setPendingRemovePin(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('dashboard.gallery.removeConfirmTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('dashboard.gallery.removeConfirmDesc')}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (!pendingRemovePin) return;
+                removeDashboardPinWithUndo(
+                  pendingRemovePin,
+                  {
+                    removed: t('dashboard.gallery.removed'),
+                    undo: t('common.undo'),
+                  },
+                  () => setPins(listDashboardPins()),
+                );
+                setPendingRemovePin(null);
+              }}
+            >
+              {t('dashboard.gallery.confirmRemove')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -382,7 +382,7 @@ export const preparedPanelPresets: OperationalDashboardPreset[] = [
   },
   {
     id: 'preset-tahsilat',
-    name: 'TAHSİLAT RAPORU',
+    name: 'Tahsilat Raporu',
     description: 'Tahsilat IQD/USD · müşteri · plasiyer (canlı API, soft refresh)',
     category: 'Finans',
     engine: 'insight',

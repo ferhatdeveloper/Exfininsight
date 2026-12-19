@@ -736,98 +736,90 @@ export function QlikStyleSheet({ reportId, reportName, rows, columns, loading }:
       </Sheet>
 
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Toolbar — mobil: filtre + görünüm; düzenleme ikincil */}
-        <div className="corp-header flex flex-col gap-1.5 px-2 sm:px-3 py-2 sm:py-1.5">
-          <div className="flex items-center gap-1.5 min-w-0">
-            {cfg.filterFields.length > 0 ? (
-              <ReportMobileFilterTrigger
-                activeCount={selectionCount}
-                onClick={() => setFiltersOpen(true)}
-                className="h-9 sm:h-8"
-              />
-            ) : null}
-
-            <div className="flex flex-1 items-stretch border border-slate-200 bg-white overflow-hidden min-w-0">
-              {(
-                [
-                  ['chart', tf('sheets.chart', 'Grafik'), BarChart3],
-                  ['split', tf('sheets.splitView', 'G+T'), Columns3],
-                  ['table', tf('sheets.table', 'Tablo'), Table2],
-                ] as const
-              ).map(([mode, label, Icon], idx) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => patch({ viewMode: mode as ViewMode })}
-                  className={[
-                    'flex flex-1 sm:flex-none items-center justify-center gap-1 px-2 sm:px-2.5 h-9 sm:h-8 text-[11px] font-medium transition-colors',
-                    idx > 0 ? 'border-l border-slate-200' : '',
-                    cfg.viewMode === mode
-                      ? 'bg-slate-800 text-white'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
-                  ].join(' ')}
-                >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{label}</span>
-                </button>
-              ))}
-            </div>
-
-            <span className="hidden sm:inline tabular-nums text-[11px] text-slate-500 shrink-0">
-              {loading ? '…' : `${filteredRows.length}/${rows.length}`}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5 min-w-0 overflow-x-auto">
-            <FieldsEditToggle
-              active={cfg.fieldsEditActive}
-              onChange={setFieldsEditActive}
-              className="shrink-0"
+        {/* Tek satır toolbar — dar ekranda yatay kaydır; wrap ikinci satır OK */}
+        <div className="corp-header flex items-center gap-1 px-2 sm:px-3 py-1 shrink-0 min-w-0 overflow-x-auto overscroll-x-contain [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {cfg.filterFields.length > 0 ? (
+            <ReportMobileFilterTrigger
+              activeCount={selectionCount}
+              onClick={() => setFiltersOpen(true)}
+              className="h-7 shrink-0"
             />
+          ) : null}
 
-            {cfg.fieldsEditActive && !assetsOpen ? (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 gap-1 text-xs rounded-sm shadow-none border-slate-300 shrink-0"
-                onClick={() => setAssetsOpen(true)}
+          <div className="inline-flex items-stretch border border-slate-200 bg-white overflow-hidden shrink-0">
+            {(
+              [
+                ['chart', tf('sheets.chart', 'Grafik'), BarChart3],
+                ['split', tf('sheets.splitView', 'G+T'), Columns3],
+                ['table', tf('sheets.table', 'Tablo'), Table2],
+              ] as const
+            ).map(([mode, label, Icon], idx) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => patch({ viewMode: mode as ViewMode })}
+                className={[
+                  'inline-flex items-center justify-center gap-1 px-1.5 sm:px-2 h-7 text-[11px] font-medium transition-colors whitespace-nowrap',
+                  idx > 0 ? 'border-l border-slate-200' : '',
+                  cfg.viewMode === mode
+                    ? 'bg-slate-800 text-white'
+                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
+                ].join(' ')}
               >
-                <Settings2 className="w-3.5 h-3.5" />
-                {tf('sheets.fields', 'Alanlar')}
-              </Button>
-            ) : null}
-
-            {cfg.fieldsEditActive ? (
-              <ChartViewPicker
-                chartKind={cfg.chartKind}
-                aggMode={cfg.aggMode}
-                onChartKindChange={(kind) => {
-                  patch({
-                    chartKind: kind,
-                    ...(cfg.viewMode === 'table' ? { viewMode: 'split' as ViewMode } : {}),
-                  });
-                }}
-                onAggModeChange={(mode) => patch({ aggMode: mode })}
-                compact
-              />
-            ) : null}
-
-            {cfg.fieldsEditActive && (cfg.viewMode === 'table' || cfg.viewMode === 'split') ? (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-8 gap-1 text-xs rounded-sm shadow-none border-slate-200 shrink-0"
-                onClick={() => setShowColPicker((v) => !v)}
-              >
-                <Columns3 className="w-3.5 h-3.5" />
-                Kolonlar
-              </Button>
-            ) : null}
-
-            <span className="sm:hidden ml-auto tabular-nums text-[11px] text-slate-500 shrink-0">
-              {filteredRows.length}/{rows.length} satır
-            </span>
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden min-[420px]:inline">{label}</span>
+              </button>
+            ))}
           </div>
+
+          <FieldsEditToggle
+            active={cfg.fieldsEditActive}
+            onChange={setFieldsEditActive}
+            className="shrink-0"
+          />
+
+          {cfg.fieldsEditActive && !assetsOpen ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1 px-1.5 text-[11px] rounded-sm shadow-none border-slate-300 shrink-0"
+              onClick={() => setAssetsOpen(true)}
+            >
+              <Settings2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{tf('sheets.fields', 'Alanlar')}</span>
+            </Button>
+          ) : null}
+
+          {cfg.fieldsEditActive ? (
+            <ChartViewPicker
+              chartKind={cfg.chartKind}
+              aggMode={cfg.aggMode}
+              onChartKindChange={(kind) => {
+                patch({
+                  chartKind: kind,
+                  ...(cfg.viewMode === 'table' ? { viewMode: 'split' as ViewMode } : {}),
+                });
+              }}
+              onAggModeChange={(mode) => patch({ aggMode: mode })}
+              compact
+            />
+          ) : null}
+
+          {cfg.fieldsEditActive && (cfg.viewMode === 'table' || cfg.viewMode === 'split') ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1 px-1.5 text-[11px] rounded-sm shadow-none border-slate-200 shrink-0"
+              onClick={() => setShowColPicker((v) => !v)}
+            >
+              <Columns3 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Kolonlar</span>
+            </Button>
+          ) : null}
+
+          <span className="ml-auto tabular-nums text-[10px] sm:text-[11px] text-slate-500 shrink-0 pl-1">
+            {loading ? '…' : `${filteredRows.length}/${rows.length}`}
+          </span>
         </div>
 
         {/* Selection bar — minimal: alan bir kez, değer chip’leri */}

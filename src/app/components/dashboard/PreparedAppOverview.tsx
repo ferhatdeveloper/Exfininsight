@@ -1,18 +1,25 @@
 /**
- * Hazır panel overview — Sheets grid (corp flat) + sheet favorileri.
+ * Hazır panel overview — Sheets grid (premium flat: navy thumb + hover lift)
+ * dış hazır-panel kartlarıyla aynı dil; chrome sıkıştırması korunur.
  */
 
 import { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  AppWindow,
   ArrowLeft,
   Bookmark,
   BookOpen,
   FileSpreadsheet,
+  HandCoins,
+  Landmark,
   LayoutGrid,
+  Package,
   Plus,
   Search,
   Star,
+  TrendingUp,
+  Wallet,
 } from 'lucide-react';
 import { Button } from '@/app/components/ui/button';
 import { Input } from '@/app/components/ui/input';
@@ -39,16 +46,75 @@ type Props = {
 
 const ACCENT: Record<
   NonNullable<MindHubApp['accent']>,
-  { bar: string; tint: string; text: string }
+  {
+    bar: string;
+    tint: string;
+    text: string;
+    thumb: string;
+    accentHex: string;
+    Icon: typeof FileSpreadsheet;
+  }
 > = {
-  debt: { bar: 'bg-rose-700', tint: 'bg-rose-50', text: 'text-rose-900' },
-  finance: { bar: 'bg-slate-700', tint: 'bg-slate-100', text: 'text-slate-800' },
-  inventory: { bar: 'bg-teal-700', tint: 'bg-teal-50', text: 'text-teal-900' },
-  cash: { bar: 'bg-emerald-700', tint: 'bg-emerald-50', text: 'text-emerald-900' },
-  sales: { bar: 'bg-blue-800', tint: 'bg-blue-50', text: 'text-blue-900' },
-  collection: { bar: 'bg-amber-700', tint: 'bg-amber-50', text: 'text-amber-900' },
-  default: { bar: 'bg-slate-600', tint: 'bg-slate-100', text: 'text-slate-800' },
+  debt: {
+    bar: 'bg-rose-700',
+    tint: 'bg-rose-50',
+    text: 'text-rose-900',
+    thumb: 'bg-[#7f1d1d]',
+    accentHex: '#be123c',
+    Icon: HandCoins,
+  },
+  finance: {
+    bar: 'bg-slate-700',
+    tint: 'bg-slate-100',
+    text: 'text-slate-800',
+    thumb: 'bg-[#1e293b]',
+    accentHex: '#475569',
+    Icon: Landmark,
+  },
+  inventory: {
+    bar: 'bg-teal-700',
+    tint: 'bg-teal-50',
+    text: 'text-teal-900',
+    thumb: 'bg-[#115e59]',
+    accentHex: '#0f766e',
+    Icon: Package,
+  },
+  cash: {
+    bar: 'bg-emerald-700',
+    tint: 'bg-emerald-50',
+    text: 'text-emerald-900',
+    thumb: 'bg-[#064e3b]',
+    accentHex: '#047857',
+    Icon: Wallet,
+  },
+  sales: {
+    bar: 'bg-blue-800',
+    tint: 'bg-blue-50',
+    text: 'text-blue-900',
+    thumb: 'bg-[#1e3a8a]',
+    accentHex: '#1d4ed8',
+    Icon: TrendingUp,
+  },
+  collection: {
+    bar: 'bg-amber-700',
+    tint: 'bg-amber-50',
+    text: 'text-amber-900',
+    thumb: 'bg-[#78350f]',
+    accentHex: '#b45309',
+    Icon: HandCoins,
+  },
+  default: {
+    bar: 'bg-slate-600',
+    tint: 'bg-slate-100',
+    text: 'text-slate-800',
+    thumb: 'bg-[#1e3a8a]',
+    accentHex: '#1e40af',
+    Icon: AppWindow,
+  },
 };
+
+const CARD_LIFT =
+  'transition-[transform,box-shadow,border-color] duration-150 ease-out hover:-translate-y-0.5 hover:border-slate-400 hover:shadow-[0_6px_16px_rgba(15,23,42,0.08)]';
 
 function SheetStarButton({
   active,
@@ -69,14 +135,63 @@ function SheetStarButton({
         onClick();
       }}
       className={cn(
-        'h-7 w-7 inline-flex items-center justify-center rounded-sm transition-colors z-10',
+        'h-6 w-6 inline-flex items-center justify-center rounded-sm shadow-sm transition-colors z-10',
         active
-          ? 'text-amber-500 hover:bg-amber-50'
-          : 'text-slate-300 hover:text-amber-500 hover:bg-white/80',
+          ? 'bg-white text-amber-500'
+          : 'bg-white/90 text-slate-400 hover:text-amber-500 opacity-90 group-hover:opacity-100',
       )}
     >
-      <Star className={cn('w-3.5 h-3.5', active && 'fill-amber-400 text-amber-400')} />
+      <Star className={cn('w-3 h-3', active && 'fill-amber-400 text-amber-400')} />
     </button>
+  );
+}
+
+function SheetThumbPreview({
+  accent,
+  title,
+}: {
+  accent: NonNullable<MindHubApp['accent']>;
+  title: string;
+}) {
+  const a = ACCENT[accent];
+  const Icon = a.Icon;
+  const initials = (title.replace(/[^A-Za-zÇĞİÖŞÜçğıöşü0-9]/g, '').slice(0, 2) || 'SH').toUpperCase();
+  return (
+    <div className={cn('relative h-[76px] sm:h-[88px] w-full overflow-hidden', a.thumb)}>
+      {/* Flat navy/accent plane — diagonal band + grid (glass/purple yok) */}
+      <div
+        className="absolute inset-0"
+        style={{
+          backgroundImage: `linear-gradient(135deg, ${a.accentHex} 0%, transparent 48%)`,
+          opacity: 0.55,
+        }}
+      />
+      <div
+        className="absolute inset-0 opacity-[0.14]"
+        style={{
+          backgroundImage:
+            'linear-gradient(90deg, rgba(255,255,255,.4) 1px, transparent 1px), linear-gradient(rgba(255,255,255,.28) 1px, transparent 1px)',
+          backgroundSize: '12px 12px',
+        }}
+      />
+      <div className="absolute top-0 left-0 right-0 h-0.5 bg-white/25" />
+      {/* Mini chart stub */}
+      <div className="absolute left-2.5 bottom-8 flex items-end gap-[3px] h-7 opacity-45">
+        {[2, 4, 3, 5.5, 2.5, 4.5, 3.5].map((h, i) => (
+          <span
+            key={i}
+            className="w-[3px] rounded-[1px] bg-white/90"
+            style={{ height: `${h * 4}px` }}
+          />
+        ))}
+      </div>
+      <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 px-2 pb-1.5 pt-4 bg-gradient-to-t from-black/35 to-transparent">
+        <span className="inline-flex items-center h-5 px-1.5 rounded-[2px] bg-white/15 text-[10px] font-bold tracking-[0.12em] text-white tabular-nums">
+          {initials}
+        </span>
+        <Icon className="w-4 h-4 text-white/75 shrink-0 mb-0.5" strokeWidth={1.75} />
+      </div>
+    </div>
   );
 }
 
@@ -160,7 +275,8 @@ export function PreparedAppOverview({
     setFavTick((n) => n + 1);
   };
 
-  const accent = ACCENT[app.accent || 'default'];
+  const accentKey = app.accent || 'default';
+  const accent = ACCENT[accentKey];
 
   return (
     <div className="flex flex-col h-[calc(100vh-120px)] min-h-[480px] corp-page border border-slate-200">
@@ -249,10 +365,10 @@ export function PreparedAppOverview({
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto p-3 sm:p-4">
+      <div className="flex-1 overflow-y-auto px-2 sm:px-3 py-2.5 sm:py-3">
         {tab === 'sheets' ? (
           <>
-            <div className="flex flex-wrap items-center gap-2 mb-3">
+            <div className="flex flex-wrap items-center gap-2 mb-2.5">
               <div className="text-[13px] font-semibold text-slate-800 mr-auto">
                 {t('dashboard.gallery.sheets')}
                 <span className="ml-1.5 text-slate-400 font-normal tabular-nums">
@@ -281,69 +397,53 @@ export function PreparedAppOverview({
               ) : null}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+            {/* Denser grid — hazır panel kartlarıyla aynı kolon yoğunluğu, sola yaslı */}
+            <div className="grid grid-cols-2 min-[420px]:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-8 gap-2 sm:gap-2.5 justify-items-stretch w-full">
               {sheets.map((sheet) => {
                 const fav = favKeys.has(sheetFavoriteKey(app.id, sheet.id));
                 const loc = sheetLabel(sheet);
+                const canOpen = Boolean(sheet.queryId);
                 return (
                   <div
                     key={sheet.id}
                     className={cn(
-                      'corp-surface text-left overflow-hidden transition-colors relative',
-                      sheet.queryId
-                        ? 'hover:border-slate-400'
-                        : 'opacity-55',
+                      'group corp-surface text-left overflow-hidden relative rounded-[2px] min-w-0',
+                      canOpen ? CARD_LIFT : 'opacity-55',
                     )}
                   >
-                    <div className="absolute top-2 right-2 z-10">
+                    <div className="absolute top-1.5 right-1.5 z-10">
                       <SheetStarButton active={fav} onClick={() => toggleSheetFav(sheet)} />
                     </div>
                     <button
                       type="button"
                       onClick={() => onOpenSheet(sheet)}
-                      disabled={!sheet.queryId}
+                      disabled={!canOpen}
                       className={cn(
-                        'w-full text-left',
-                        sheet.queryId ? 'cursor-pointer' : 'cursor-not-allowed',
+                        'w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]/35 focus-visible:ring-offset-1',
+                        canOpen ? 'cursor-pointer' : 'cursor-not-allowed',
                       )}
                     >
-                      <div className={cn('h-1 w-full', accent.bar)} />
-                      <div className="h-[100px] bg-slate-50 border-b border-slate-100 relative p-3">
-                        <div className="absolute inset-3 border border-slate-200 bg-white">
-                          <div className="h-2 border-b border-slate-100 bg-slate-50" />
-                          <div className="p-2 space-y-1.5">
-                            <div className="h-1.5 w-2/3 bg-slate-100" />
-                            <div className="h-1.5 w-full bg-slate-100" />
-                            <div className="h-1.5 w-4/5 bg-slate-100" />
-                            <div className="flex gap-1 pt-1">
-                              <div className={cn('h-6 flex-1 opacity-80', accent.tint)} />
-                              <div className="h-6 w-8 bg-slate-100" />
-                            </div>
-                          </div>
-                        </div>
-                        <FileSpreadsheet className="absolute bottom-4 right-4 w-4 h-4 text-slate-300" />
-                      </div>
-                      <div className="px-3 py-2.5 pr-8">
-                        <div className="text-[13px] font-semibold text-slate-900 whitespace-normal break-words leading-snug flex items-start gap-1.5">
-                          {fav ? (
-                            <Star className="w-3 h-3 fill-amber-400 text-amber-400 shrink-0 mt-0.5" />
+                      <SheetThumbPreview accent={accentKey} title={loc.name} />
+                      <div className="px-2 py-1.5 bg-white border-t border-slate-100 min-h-[48px]">
+                        <h3 className="text-[12px] font-semibold text-slate-900 leading-snug line-clamp-2 break-words tracking-tight">
+                          {loc.name}
+                        </h3>
+                        <div className="mt-1 flex items-center gap-1.5 min-w-0">
+                          {loc.subtitle ? (
+                            <span className="text-[10px] text-slate-500 truncate">
+                              {loc.subtitle}
+                            </span>
                           ) : null}
-                          <span>{loc.name}</span>
+                          {!canOpen ? (
+                            <span className="text-[10px] text-amber-700 shrink-0">
+                              {t('dashboard.gallery.noLinkedQuery')}
+                            </span>
+                          ) : sheet.queryId ? (
+                            <span className="text-[9px] uppercase tracking-wide text-slate-400 tabular-nums shrink-0 ml-auto">
+                              {sheet.queryId}
+                            </span>
+                          ) : null}
                         </div>
-                        {loc.subtitle ? (
-                          <div className="text-[11px] text-slate-500 mt-0.5 whitespace-normal break-words">
-                            {loc.subtitle}
-                          </div>
-                        ) : null}
-                        {!sheet.queryId ? (
-                          <div className="text-[11px] text-amber-700 mt-1">
-                            {t('dashboard.gallery.noLinkedQuery')}
-                          </div>
-                        ) : (
-                          <div className="text-[10px] uppercase tracking-wide text-slate-400 mt-1.5">
-                            {sheet.queryId}
-                          </div>
-                        )}
                       </div>
                     </button>
                   </div>
@@ -354,12 +454,17 @@ export function PreparedAppOverview({
                 type="button"
                 onClick={onCreateSheet}
                 disabled={!onCreateSheet}
-                className="corp-surface border-dashed border-slate-300 bg-slate-50/70 min-h-[168px] flex flex-col items-center justify-center gap-2 text-slate-500 hover:border-slate-400 hover:bg-white hover:text-slate-800 transition-colors disabled:opacity-50"
+                className={cn(
+                  'corp-surface border-dashed border-slate-300 bg-slate-50/80 min-h-[124px] sm:min-h-[136px] flex flex-col items-center justify-center gap-1.5 p-2 text-slate-500 hover:text-slate-800 hover:bg-white rounded-[2px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]/35 disabled:opacity-50 min-w-0',
+                  onCreateSheet ? CARD_LIFT : '',
+                )}
               >
-                <span className="w-10 h-10 flex items-center justify-center border border-dashed border-slate-300 bg-white">
-                  <Plus className="w-5 h-5" />
+                <span className="w-8 h-8 flex items-center justify-center rounded-sm border border-dashed border-slate-300 bg-white text-slate-500">
+                  <Plus className="w-3.5 h-3.5" />
                 </span>
-                <span className="text-[13px] font-semibold">{t('dashboard.gallery.newSheet')}</span>
+                <span className="text-[11px] font-semibold tracking-tight">
+                  {t('dashboard.gallery.newSheet')}
+                </span>
               </button>
             </div>
           </>
@@ -367,34 +472,46 @@ export function PreparedAppOverview({
 
         {tab === 'bookmarks' ? (
           bookmarkedSheets.length ? (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               <div className="text-[13px] font-semibold text-slate-800">
                 {t('dashboard.gallery.favoriteSheets')}
                 <span className="ml-1.5 text-slate-400 font-normal tabular-nums">
                   ({bookmarkedSheets.length})
                 </span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 min-[420px]:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 2xl:grid-cols-8 gap-2 sm:gap-2.5 w-full">
                 {bookmarkedSheets.map((sheet) => {
                   const loc = sheetLabel(sheet);
+                  const canOpen = Boolean(sheet.queryId);
                   return (
-                  <button
-                    key={sheet.id}
-                    type="button"
-                    onClick={() => onOpenSheet(sheet)}
-                    disabled={!sheet.queryId}
-                    className="corp-surface text-left px-3 py-2.5 flex items-start gap-2 hover:border-slate-400 transition-colors disabled:opacity-50"
-                  >
-                    <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400 shrink-0 mt-0.5" />
-                    <div className="min-w-0">
-                      <div className="text-[13px] font-semibold text-slate-900 truncate">
-                        {loc.name}
-                      </div>
-                      <div className="text-[11px] text-slate-500 truncate">
-                        {loc.subtitle || sheet.queryId || 'Sheet'}
-                      </div>
+                    <div
+                      key={sheet.id}
+                      className={cn(
+                        'group corp-surface text-left overflow-hidden relative rounded-[2px] min-w-0',
+                        canOpen ? CARD_LIFT : 'opacity-55',
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onOpenSheet(sheet)}
+                        disabled={!canOpen}
+                        className={cn(
+                          'w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1e3a8a]/35 focus-visible:ring-offset-1',
+                          canOpen ? 'cursor-pointer' : 'cursor-not-allowed',
+                        )}
+                      >
+                        <SheetThumbPreview accent={accentKey} title={loc.name} />
+                        <div className="px-2 py-1.5 bg-white border-t border-slate-100 min-h-[48px]">
+                          <h3 className="text-[12px] font-semibold text-slate-900 leading-snug line-clamp-2 break-words tracking-tight flex items-start gap-1">
+                            <Star className="w-3 h-3 fill-amber-400 text-amber-400 shrink-0 mt-0.5" />
+                            <span>{loc.name}</span>
+                          </h3>
+                          <div className="mt-1 text-[10px] text-slate-500 truncate">
+                            {loc.subtitle || sheet.queryId || 'Sheet'}
+                          </div>
+                        </div>
+                      </button>
                     </div>
-                  </button>
                   );
                 })}
               </div>

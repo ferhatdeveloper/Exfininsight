@@ -258,7 +258,7 @@ export const MIND_HUB_APPS: MindHubApp[] = [
     sheets: [
       {
         id: 'sheet-aging-report',
-        name: 'AGING REPORT',
+        name: 'Aging Report',
         subtitle: 'Gün dilimleri · Branch · Salesman',
         queryId: 'logo-087',
         sheetKind: 'aging',
@@ -555,7 +555,7 @@ export const MIND_HUB_APPS: MindHubApp[] = [
   },
   {
     id: 'app-tahsilat-raporu',
-    name: 'TAHSİLAT RAPORU',
+    name: 'Tahsilat Raporu',
     streams: ['work', 'logo', 'marjan'],
     description: 'Müşteri · plasiyer · günlük tahsilat · IQD/USD',
     accent: 'collection',
@@ -563,7 +563,7 @@ export const MIND_HUB_APPS: MindHubApp[] = [
     sheets: [
       {
         id: 'sheet-tahsilat-raporu',
-        name: 'TAHSİLAT RAPORU',
+        name: 'Tahsilat Raporu',
         subtitle: 'Müşteri · plasiyer · günlük · filtreler',
         queryId: 'logo-109',
         sheetKind: 'tahsilat',

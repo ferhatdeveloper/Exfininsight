@@ -483,17 +483,17 @@ export function AgingReportSheet({
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-white border border-slate-200">
-      <div className="corp-header flex flex-wrap items-center justify-between gap-2 px-2.5 sm:px-3 py-2 sm:py-1.5 shrink-0">
+      <div className="corp-header flex flex-wrap items-center justify-between gap-1 px-2 sm:px-3 py-1 shrink-0">
         <div className="min-w-0 flex-1 basis-[min(100%,10rem)]">
-          <div className="text-[13px] font-semibold text-slate-900 truncate">
+          <div className="text-[13px] font-semibold text-slate-900 truncate leading-tight">
             {displayName}
           </div>
-          <div className="text-[11px] text-slate-500">
+          <div className="text-[10px] text-slate-500 leading-tight">
             {tf('sheets.agingSubtitle', 'IQD · {{count}} satır', { count: filtered.length })}
             {loading ? tf('sheets.loadingSuffix', ' · yükleniyor…') : ''}
           </div>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+        <div className="flex items-center gap-1 shrink-0 flex-wrap justify-end">
           <ReportMobileFilterTrigger
             activeCount={activeFilterCount}
             onClick={() => setFiltersOpen(true)}
@@ -503,7 +503,7 @@ export function AgingReportSheet({
             <Button
               variant="outline"
               size="sm"
-              className="h-8 gap-1 text-xs rounded-sm shadow-none"
+              className="h-7 gap-1 px-1.5 text-[11px] rounded-sm shadow-none"
               onClick={addChart}
             >
               <Plus className="w-3.5 h-3.5" />
@@ -514,7 +514,7 @@ export function AgingReportSheet({
             <Button
               variant="outline"
               size="sm"
-              className="hidden md:inline-flex h-8 gap-1 text-xs rounded-sm shadow-none"
+              className="hidden md:inline-flex h-7 gap-1 text-[11px] rounded-sm shadow-none"
               onClick={clearFilters}
             >
               <Eraser className="w-3.5 h-3.5" />

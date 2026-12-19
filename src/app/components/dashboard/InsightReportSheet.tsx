@@ -466,17 +466,18 @@ export function InsightReportSheet({
 
   return (
     <div className="h-full min-h-0 flex flex-col bg-slate-100">
-      {/* Üst ReportViewer zaten rapor adını gösterir — burada yalnızca meta + düzenleme */}
-      <div className="corp-header px-2 sm:px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="text-[11px] text-slate-500 tabular-nums">
+      {/* Üst ReportViewer zaten rapor adını gösterir — tek ince satır */}
+      <div className="corp-header px-2 sm:px-3 py-1 flex flex-wrap items-center justify-between gap-1 shrink-0">
+        <div className="text-[10px] sm:text-[11px] text-slate-500 tabular-nums">
           {tf('sheets.rowsOfTotal', '{{filtered}}/{{total}} satır', { filtered: filtered.length, total: rows.length })}
           {loading ? tf('sheets.refreshing', ' · yenileniyor…') : ''}
         </div>
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap justify-end">
+        <div className="flex items-center gap-1 shrink-0 flex-wrap justify-end">
           {filterFields.length ? (
             <ReportMobileFilterTrigger
               activeCount={activeFilterCount}
               onClick={() => setFiltersOpen(true)}
+              className="h-7"
             />
           ) : null}
           <FieldsEditToggle active={fieldsEditActive} onChange={setFieldsEditActive} />
@@ -484,7 +485,7 @@ export function InsightReportSheet({
             <Button
               variant="outline"
               size="sm"
-              className="hidden md:inline-flex h-8 text-xs gap-1 rounded-sm shadow-none"
+              className="hidden md:inline-flex h-7 text-[11px] gap-1 rounded-sm shadow-none"
               onClick={clearFilters}
             >
               <Eraser className="w-3.5 h-3.5" />

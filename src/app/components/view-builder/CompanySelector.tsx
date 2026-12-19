@@ -129,7 +129,7 @@ export function CompanySelector({ onCompanyChange, className }: CompanySelectorP
         <DropdownMenuTrigger asChild>
           <Button
             variant="outline"
-            className="gap-1.5 sm:gap-2 min-w-0 max-w-[52vw] sm:min-w-[160px] sm:max-w-[280px] justify-start h-9 px-2 sm:px-3 touch-manipulation"
+            className="gap-1.5 sm:gap-2 min-w-0 max-w-[52vw] sm:min-w-[160px] sm:max-w-[280px] justify-start h-8 px-2 sm:px-2.5 touch-manipulation"
             disabled={companies.length === 0}
             title={label}
           >
