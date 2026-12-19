@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useI18n } from '@/i18n';
 import {
   Lock,
@@ -10,9 +10,7 @@ import {
   Server,
   Building2,
   ArrowLeft,
-  BarChart3,
-  Radio,
-  ShieldCheck,
+  BarChart2,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { authClient, firmChoiceKey, type LogoFirmChoice } from '@/lib/auth-client';
@@ -20,8 +18,7 @@ import {
   clearStoredServer,
   getStoredServerCode,
   getStoredServerDisplayName,
-  browserFacingHubApiBase,
-  persistResolvedServer,
+  probeAndBindHub,
   resolveServerFromMerkez,
 } from '@/lib/merkez-tenant';
 
@@ -34,8 +31,73 @@ type LoginStep = 'server' | 'credentials' | 'firms';
 const FONT_UI = "'Plus Jakarta Sans', system-ui, sans-serif";
 const FONT_DISPLAY = "'Syne', 'Plus Jakarta Sans', sans-serif";
 
+const NAVY = '#0b1f3a';
+const NAVY_MID = '#1e3a8a';
+const BORDER = '#e2e8f0';
+const SURFACE = '#ffffff';
+const PAGE_BG = '#f8fafc';
+
+/**
+ * Vitrin kimlikleri — metinler aktif dilde catalog (reportName / reportDescription /
+ * reportCategoryName) ile üretilir; buradaki stringler yalnızca TR fallback.
+ */
+const SHOWCASE_REPORTS = [
+  {
+    id: 'logo-058',
+    category: 'Cari Hesap',
+    name: 'Stoklu Cari Ekstre',
+    blurb: 'Cari hareket ve bağlı stok satırları',
+  },
+  {
+    id: 'logo-007',
+    category: 'Stok Yönetimi',
+    name: 'Ambar Bazlı Stok Miktarları',
+    blurb: 'Ambar bazında anlık stok görünümü',
+  },
+  {
+    id: 'logo-015',
+    category: 'Satış',
+    name: 'Aylık Satış Trendi',
+    blurb: 'Dönemsel satış trend analizi',
+  },
+  {
+    id: 'logo-108',
+    category: 'Yönetici',
+    name: 'Dönem Kârlılık KPI',
+    blurb: 'Net ciro, brüt kâr ve kâr oranı',
+  },
+  {
+    id: 'logo-077',
+    category: 'Yönetici',
+    name: 'Yönetici Açık Alacak Özeti',
+    blurb: 'En yüksek açık alacaklar tek bakışta',
+  },
+  {
+    id: 'logo-082',
+    category: 'Muhasebe',
+    name: 'Muhasebe Hesap Bakiyeleri',
+    blurb: 'Hesap planı dönem borç / alacak',
+  },
+  {
+    id: 'logo-072',
+    category: 'Yönetici',
+    name: 'Yönetici Dönem KPI Özeti',
+    blurb: 'Ciro, kâr ve alacak — tek satır özet',
+  },
+  {
+    id: 'logo-060',
+    category: 'Finans',
+    name: 'Tahsilat Listesi',
+    blurb: 'Cari · plasiyer · lokasyon tahsilatları',
+  },
+] as const;
+
+/** Sakin, product-grade tempo — abartılı bounce yok */
+const SHOWCASE_STEP_MS = 3400;
+const SHOWCASE_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+
 export function LoginPage({ onLoginSuccess }: LoginPageProps) {
-  const { t } = useI18n();
+  const { t, language, catalog } = useI18n();
 
   const rememberedUser = useMemo(() => authClient.getRememberedUsername() || '', []);
   const initialServer = useMemo(() => getStoredServerCode() || '', []);
@@ -62,14 +124,41 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
   const [pendingUser, setPendingUser] = useState('');
   const [pendingPass, setPendingPass] = useState('');
   const [displayName, setDisplayName] = useState('');
+  const [showcaseIdx, setShowcaseIdx] = useState(0);
+  const [reduceMotion, setReduceMotion] = useState(false);
 
-  const features = [
-    { icon: BarChart3, text: t('auth.featureReports') },
-    { icon: Radio, text: t('auth.featureLive') },
-    { icon: ShieldCheck, text: t('auth.featureSecure') },
-  ];
+  const showcaseReports = useMemo(
+    () =>
+      SHOWCASE_REPORTS.map((r) => ({
+        id: r.id,
+        category: catalog.reportCategoryName(language, r.category, r.category),
+        name: catalog.reportName(language, r.id, r.name),
+        blurb: catalog.reportDescription(language, r.id, r.blurb),
+      })),
+    [language, catalog],
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setReduceMotion(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  useEffect(() => {
+    if (reduceMotion) return;
+    const id = window.setInterval(() => {
+      setShowcaseIdx((i) => (i + 1) % showcaseReports.length);
+    }, SHOWCASE_STEP_MS);
+    return () => window.clearInterval(id);
+  }, [reduceMotion, showcaseReports.length]);
+
+  const activeReport = showcaseReports[showcaseIdx] ?? showcaseReports[0];
 
   const goChangeServer = () => {
+    authClient.clearSession();
     clearStoredServer();
     setHubBase('');
     setServerCode('');
@@ -78,6 +167,9 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
     setPassword('');
     setError('');
     setFirms([]);
+    setPendingUser('');
+    setPendingPass('');
+    setSelectedFirm('');
     setStep('server');
   };
 
@@ -88,13 +180,21 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
     try {
       const code = serverCode.trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '');
       if (!code) throw new Error(t('auth.serverCodeRequired'));
+      // Eski MARJAN JWT / connection / cookie kalmasın
+      authClient.clearSession();
+      clearStoredServer();
       const resolved = await resolveServerFromMerkez(code);
-      persistResolvedServer(resolved);
+      const probe = await probeAndBindHub(resolved);
+      if (!probe.ok) {
+        clearStoredServer();
+        throw new Error(probe.error || t('auth.serverResolveFailed'));
+      }
       setServerCode(resolved.code);
       setServerDisplay(resolved.displayName);
-      setHubBase(browserFacingHubApiBase(resolved.hubApiBase));
+      setHubBase(probe.browserHubBase);
       setUsername('');
       setPassword('');
+      setFirms([]);
       setStep('credentials');
       toast.success(t('auth.serverResolved'));
     } catch (err: any) {
@@ -130,17 +230,32 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
     setError('');
     setIsLoading(true);
     try {
-      if (!getStoredServerCode()) {
+      const storedCode = getStoredServerCode();
+      if (!storedCode) {
         setStep('server');
         throw new Error(t('auth.serverCodeRequired'));
       }
+      // Kayıtlı Server Code ile Hub hâlâ eşleşiyor mu? (eski oturum / yanlış proxy)
+      const resolved = await resolveServerFromMerkez(storedCode);
+      const probe = await probeAndBindHub(resolved);
+      if (!probe.ok) {
+        authClient.clearSession();
+        clearStoredServer();
+        setStep('server');
+        throw new Error(probe.error || t('auth.serverResolveFailed'));
+      }
+      setHubBase(probe.browserHubBase);
       // UI boş açılır; boş gönderimde hub varsayılan auth (kurulumda .env ile aynı)
       const DEFAULT_LOGO_USER = 'ADMIN';
       const DEFAULT_LOGO_PASS = '142536';
       const user = username.trim() || DEFAULT_LOGO_USER;
       const pass = password || DEFAULT_LOGO_PASS;
       if (!user || !pass) throw new Error(t('auth.logoCredentialsRequired'));
-      const result = await authClient.logoIdentify(user, pass, hubBase || undefined);
+      const result = await authClient.logoIdentify(
+        user,
+        pass,
+        probe.browserHubBase || undefined,
+      );
       if (!result.success || !result.firms?.length) {
         throw new Error(result.error || t('auth.loginFailed'));
       }
@@ -195,101 +310,176 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
 
   return (
     <div
-      className="login-2027 relative flex min-h-[100dvh] flex-col lg:flex-row"
+      className="login-flat relative flex min-h-[100dvh] flex-col lg:flex-row"
       style={{ fontFamily: FONT_UI }}
     >
-      {/* ── Left: brand / product (~52–55%) ── */}
-      <aside className="login-brand relative flex shrink-0 flex-col justify-between overflow-hidden px-6 py-7 sm:px-10 sm:py-9 lg:w-[54%] lg:min-h-[100dvh] lg:px-14 lg:py-12 xl:px-16">
-        <div className="pointer-events-none absolute inset-0 login-atmosphere" aria-hidden />
-        <div className="pointer-events-none absolute inset-0 login-mesh" aria-hidden />
-        <div className="pointer-events-none absolute inset-0 login-noise opacity-[0.4]" aria-hidden />
-        <div className="login-beam login-beam-a pointer-events-none absolute -left-1/4 top-0 h-[75%] w-[70%] rounded-full" aria-hidden />
-        <div className="login-beam login-beam-b pointer-events-none absolute -right-1/4 bottom-[-10%] h-[50%] w-[55%] rounded-full" aria-hidden />
-
-        {/* Decorative chart silhouette */}
-        <div className="login-viz pointer-events-none absolute inset-x-0 bottom-0 hidden h-[42%] opacity-40 lg:block" aria-hidden>
-          <svg viewBox="0 0 640 280" className="h-full w-full" preserveAspectRatio="none">
-            <defs>
-              <linearGradient id="loginVizFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="rgba(34,211,238,0.35)" />
-                <stop offset="100%" stopColor="rgba(34,211,238,0)" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M0 220 C80 200 120 140 180 150 C240 160 260 90 320 100 C380 110 400 60 460 70 C520 80 560 40 640 50 L640 280 L0 280 Z"
-              fill="url(#loginVizFill)"
-            />
-            <path
-              d="M0 220 C80 200 120 140 180 150 C240 160 260 90 320 100 C380 110 400 60 460 70 C520 80 560 40 640 50"
-              fill="none"
-              stroke="rgba(103,232,249,0.55)"
-              strokeWidth="2.5"
-            />
-            {[120, 220, 320, 420, 520].map((x, i) => (
-              <rect
-                key={x}
-                x={x}
-                y={160 - i * 18}
-                width="28"
-                height={80 + i * 18}
-                rx="4"
-                fill="rgba(148,163,184,0.12)"
-              />
-            ))}
-          </svg>
-        </div>
-
+      {/* ── Left: brand + structure flow ── */}
+      <aside
+        className="relative flex shrink-0 flex-col justify-between px-6 pb-6 pt-4 sm:px-10 sm:pb-7 sm:pt-5 lg:w-[52%] lg:min-h-[100dvh] lg:px-14 lg:pb-10 lg:pt-6 xl:px-16"
+        style={{ background: NAVY, color: '#fff' }}
+      >
         <div className="relative z-10">
-          <div className="login-enter login-enter-1 mb-5 inline-flex items-center gap-3 lg:mb-10">
+          <div className="mb-3 inline-flex items-center gap-3 lg:mb-4">
             <div
-              className="flex h-11 w-11 items-center justify-center rounded-[13px] text-[14px] font-bold tracking-tight text-white sm:h-12 sm:w-12 sm:text-[15px]"
+              className="flex h-10 w-10 items-center justify-center border text-[13px] font-bold tracking-tight text-white sm:h-11 sm:w-11 sm:text-[14px]"
               style={{
                 fontFamily: FONT_DISPLAY,
-                background: 'linear-gradient(145deg, #1e3a8a 0%, #0891b2 100%)',
-                boxShadow: '0 10px 32px rgba(8,145,178,0.28)',
+                background: NAVY_MID,
+                borderColor: 'rgba(255,255,255,0.2)',
               }}
             >
               EX
             </div>
-            <span className="text-[10px] font-semibold uppercase tracking-[0.3em] text-cyan-100/50 sm:text-[11px]">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.28em] text-slate-400 sm:text-[11px]">
               {t('auth.brandEyebrow')}
             </span>
           </div>
 
           <h1
-            className="login-enter login-enter-2 text-[clamp(2.35rem,5.5vw,4.25rem)] leading-[0.92] tracking-[-0.035em] text-white"
+            className="text-[clamp(2.1rem,4.8vw,3.6rem)] leading-[0.95] tracking-[-0.03em] text-white"
             style={{ fontFamily: FONT_DISPLAY, fontWeight: 800 }}
           >
             EXFIN
-            <span
-              className="mt-1 block text-transparent"
-              style={{
-                backgroundImage: 'linear-gradient(105deg, #e2e8f0 8%, #67e8f9 52%, #38bdf8 100%)',
-                WebkitBackgroundClip: 'text',
-                backgroundClip: 'text',
-              }}
-            >
-              Insight
-            </span>
+            <span className="mt-0.5 block text-slate-300">Insight</span>
           </h1>
 
-          <p className="login-enter login-enter-3 mt-4 max-w-[26rem] text-[14px] leading-relaxed text-slate-300/90 sm:mt-5 sm:text-[15px] lg:mt-6 lg:text-base">
+          <p className="mt-3 max-w-[24rem] text-[13px] leading-relaxed text-slate-400 sm:mt-3.5 sm:text-[14px]">
             {t('auth.brandValue')}
           </p>
 
-          {/* Features — desktop / tablet brand panel */}
-          <ul className="login-enter login-enter-4 mt-7 hidden space-y-3.5 sm:block lg:mt-10">
-            {features.map(({ icon: Icon, text }) => (
-              <li key={text} className="flex items-start gap-3">
-                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.06] text-cyan-300/90">
-                  <Icon className="h-4 w-4" strokeWidth={2} />
-                </span>
-                <span className="pt-1.5 text-[13px] font-medium leading-snug text-slate-200/90 sm:text-[14px]">
-                  {text}
-                </span>
-              </li>
-            ))}
-          </ul>
+          {/* Desktop / tablet: sequential report showcase */}
+          <div className="login-showcase mt-5 hidden sm:block lg:mt-7" aria-hidden>
+            <div className="mb-3.5 flex items-end justify-between gap-3">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-slate-500">
+                {t('auth.reportsShowcaseTitle')}
+              </p>
+              <span className="tabular-nums text-[10px] font-medium tracking-wide text-slate-500">
+                {String(showcaseIdx + 1).padStart(2, '0')}
+                <span className="text-slate-600"> / {String(showcaseReports.length).padStart(2, '0')}</span>
+              </span>
+            </div>
+
+            <div className="login-showcase-track mb-4 h-[2px] overflow-hidden bg-white/10">
+              <div
+                key={reduceMotion ? 'static' : `bar-${showcaseIdx}`}
+                className={reduceMotion ? 'h-full w-full bg-white/35' : 'login-showcase-progress h-full bg-white/55'}
+              />
+            </div>
+
+            <ul className="relative space-y-1">
+              {showcaseReports.map((item, i) => {
+                const active = i === showcaseIdx;
+                return (
+                  <li
+                    key={item.id}
+                    className={`login-showcase-item relative flex items-start gap-3 border-l-2 px-3 py-2.5 ${
+                      active ? 'login-showcase-item--active' : 'login-showcase-item--idle'
+                    }`}
+                  >
+                    <span
+                      className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center border ${
+                        active
+                          ? 'border-white/30 bg-[#1e3a8a] text-white'
+                          : 'border-white/10 bg-[#0f2744] text-slate-500'
+                      }`}
+                      style={{ transition: `background 480ms ${SHOWCASE_EASE}, border-color 480ms ${SHOWCASE_EASE}, color 480ms ${SHOWCASE_EASE}` }}
+                    >
+                      <BarChart2 className="h-3.5 w-3.5" strokeWidth={2} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <span
+                        className={`block text-[10px] font-semibold uppercase tracking-[0.16em] ${
+                          active ? 'text-slate-300' : 'text-slate-600'
+                        }`}
+                        style={{ transition: `color 480ms ${SHOWCASE_EASE}` }}
+                      >
+                        {item.category}
+                      </span>
+                      <span
+                        className={`mt-0.5 block truncate text-[13px] font-semibold tracking-tight sm:text-[14px] ${
+                          active ? 'text-white' : 'text-slate-500'
+                        }`}
+                        style={{
+                          fontFamily: FONT_DISPLAY,
+                          transition: `color 480ms ${SHOWCASE_EASE}`,
+                        }}
+                      >
+                        {item.name}
+                      </span>
+                      <span
+                        className={`login-showcase-blurb block overflow-hidden text-[11px] leading-snug text-slate-400 ${
+                          active ? 'login-showcase-blurb--open' : ''
+                        }`}
+                      >
+                        {item.blurb}
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+
+            <div className="mt-4 flex items-center gap-1.5">
+              {showcaseReports.map((item, i) => (
+                <span
+                  key={item.id}
+                  className={`h-1 rounded-full transition-all duration-500 ${
+                    i === showcaseIdx ? 'w-4 bg-white/70' : 'w-1 bg-white/20'
+                  }`}
+                  style={{ transitionTimingFunction: SHOWCASE_EASE }}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Mobile: featured report + dots */}
+          <div className="login-showcase-mobile mt-5 sm:hidden" aria-hidden>
+            <div className="mb-3 flex items-end justify-between gap-3">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-slate-500">
+                {t('auth.reportsShowcaseTitle')}
+              </p>
+              <span className="tabular-nums text-[10px] font-medium text-slate-500">
+                {String(showcaseIdx + 1).padStart(2, '0')} / {String(showcaseReports.length).padStart(2, '0')}
+              </span>
+            </div>
+
+            <div className="login-showcase-track mb-3 h-[2px] overflow-hidden bg-white/10">
+              <div
+                key={reduceMotion ? 'm-static' : `mbar-${showcaseIdx}`}
+                className={reduceMotion ? 'h-full w-full bg-white/35' : 'login-showcase-progress h-full bg-white/55'}
+              />
+            </div>
+
+            <div className="relative min-h-[5.25rem] overflow-hidden border border-white/12 bg-[#0f2744] px-3.5 py-3">
+              <div
+                key={`${activeReport.id}-${language}`}
+                className={reduceMotion ? '' : 'login-showcase-fade'}
+              >
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
+                  {activeReport.category}
+                </p>
+                <p
+                  className="mt-1 text-[14px] font-semibold tracking-tight text-white"
+                  style={{ fontFamily: FONT_DISPLAY }}
+                >
+                  {activeReport.name}
+                </p>
+                <p className="mt-1 text-[12px] leading-snug text-slate-400">{activeReport.blurb}</p>
+              </div>
+            </div>
+
+            <div className="mt-3 flex items-center gap-1.5">
+              {showcaseReports.map((item, i) => (
+                <span
+                  key={item.id}
+                  className={`h-1 rounded-full transition-all duration-500 ${
+                    i === showcaseIdx ? 'w-4 bg-white/70' : 'w-1 bg-white/20'
+                  }`}
+                  style={{ transitionTimingFunction: SHOWCASE_EASE }}
+                />
+              ))}
+            </div>
+          </div>
         </div>
 
         <p className="relative z-10 mt-6 hidden text-[11px] font-medium tracking-wide text-slate-500 lg:block">
@@ -297,24 +487,18 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
         </p>
       </aside>
 
-      {/* ── Right: login form (~45–48%) ── */}
-      <main className="login-form-pane relative flex flex-1 flex-col justify-center bg-[#f1f5f9] px-5 py-8 sm:px-10 sm:py-12 lg:w-[46%] lg:px-12 lg:py-14 xl:px-16">
-        <div
-          className="pointer-events-none absolute inset-0 opacity-70"
-          style={{
-            background:
-              'radial-gradient(ellipse 80% 50% at 90% 0%, rgba(14,165,233,0.08), transparent 55%), radial-gradient(ellipse 60% 40% at 10% 100%, rgba(30,58,138,0.06), transparent 50%)',
-          }}
-          aria-hidden
-        />
-
-        <div className="login-enter login-enter-2 relative z-10 mx-auto w-full max-w-[400px]">
-          <div className="mb-7 lg:mb-8">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-slate-400">
+      {/* ── Right: login form ── */}
+      <main
+        className="relative flex flex-1 flex-col justify-center px-5 py-8 sm:px-10 sm:py-12 lg:w-[48%] lg:px-12 lg:py-14 xl:px-16"
+        style={{ background: PAGE_BG }}
+      >
+        <div className="relative z-10 mx-auto w-full max-w-[400px]">
+          <div className="mb-6 lg:mb-7">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">
               {step === 'server' ? '01' : step === 'credentials' ? '02' : '03'}
             </p>
             <h2
-              className="mt-1.5 text-[1.45rem] font-bold tracking-tight text-slate-900 sm:text-[1.65rem]"
+              className="mt-1.5 text-[1.4rem] font-bold tracking-tight text-slate-900 sm:text-[1.55rem]"
               style={{ fontFamily: FONT_DISPLAY }}
             >
               {formTitle}
@@ -324,9 +508,12 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
             </p>
           </div>
 
-          <div className="login-panel relative overflow-hidden rounded-[24px] border border-slate-200/80 bg-white p-6 shadow-[0_20px_50px_rgba(15,23,42,0.08)] sm:p-8">
+          <div
+            className="relative border bg-white p-5 sm:p-7"
+            style={{ borderColor: BORDER, background: SURFACE }}
+          >
             {step === 'server' && (
-              <form key="server" className="login-form relative space-y-5" onSubmit={handleResolveServer}>
+              <form key="server" className="space-y-5" onSubmit={handleResolveServer}>
                 {error && <ErrorBanner message={error} />}
 
                 <Field
@@ -347,12 +534,15 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
             )}
 
             {step === 'credentials' && (
-              <form key="credentials" className="login-form relative space-y-5" onSubmit={handleIdentify}>
-                <div className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50 px-3.5 py-2.5">
+              <form key="credentials" className="space-y-5" onSubmit={handleIdentify}>
+                <div
+                  className="flex items-center justify-between gap-3 border px-3.5 py-2.5"
+                  style={{ borderColor: BORDER, background: PAGE_BG }}
+                >
                   <p className="min-w-0 text-[12px] text-slate-500">
                     <span className="font-semibold text-slate-700">{t('auth.serverLabel')}</span>
-                    {(serverDisplay || serverCode) ? (
-                      <span className="ml-1.5 font-mono text-[11px] font-medium text-[#1e3a8a]/85">
+                    {serverDisplay || serverCode ? (
+                      <span className="ml-1.5 font-mono text-[11px] font-medium" style={{ color: NAVY_MID }}>
                         {serverDisplay || serverCode}
                       </span>
                     ) : null}
@@ -360,7 +550,8 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                   <button
                     type="button"
                     onClick={goChangeServer}
-                    className="shrink-0 text-[11px] font-bold uppercase tracking-[0.14em] text-[#0e7490] transition hover:text-[#1e3a8a] active:scale-95"
+                    className="shrink-0 text-[11px] font-bold uppercase tracking-[0.12em] transition hover:opacity-80 active:scale-95"
+                    style={{ color: NAVY_MID }}
                   >
                     {t('auth.changeServer')}
                   </button>
@@ -377,6 +568,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                   placeholder={t('auth.logoUsernamePlaceholder')}
                   value={username}
                   onChange={setUsername}
+                  required={false}
                 />
 
                 <Field
@@ -388,10 +580,11 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                   placeholder={t('auth.passwordPlaceholder')}
                   value={password}
                   onChange={setPassword}
+                  required={false}
                   trailing={
                     <button
                       type="button"
-                      className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 active:scale-95"
+                      className="p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 active:scale-95"
                       onClick={() => setShowPassword((v) => !v)}
                       aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
                     >
@@ -405,7 +598,8 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                     type="checkbox"
                     checked={rememberMe}
                     onChange={(e) => setRememberMe(e.target.checked)}
-                    className="login-check h-[18px] w-[18px] rounded border-slate-300 text-[#1e3a8a] focus:ring-[#1e3a8a]/30"
+                    className="login-check h-[18px] w-[18px] rounded border-slate-300"
+                    style={{ accentColor: NAVY_MID }}
                   />
                   <span className="text-[13px] font-medium text-slate-600">{t('auth.rememberMe')}</span>
                 </label>
@@ -417,7 +611,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
             )}
 
             {step === 'firms' && (
-              <form key="firms" className="login-form relative space-y-5" onSubmit={handleSelectFirm}>
+              <form key="firms" className="space-y-5" onSubmit={handleSelectFirm}>
                 {error && <ErrorBanner message={error} />}
 
                 <div className="max-h-56 space-y-2 overflow-y-auto pr-0.5">
@@ -436,21 +630,22 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                         key={key}
                         type="button"
                         onClick={() => setSelectedFirm(key)}
-                        className={`group w-full rounded-2xl border px-3.5 py-3 text-left transition active:scale-[0.99] ${
-                          selected
-                            ? 'border-[#1e3a8a]/35 bg-[#1e3a8a]/[0.06] shadow-sm'
-                            : 'border-slate-200 bg-white hover:border-slate-300'
-                        }`}
+                        className="group w-full border px-3.5 py-3 text-left transition active:scale-[0.99]"
+                        style={{
+                          borderColor: selected ? NAVY_MID : BORDER,
+                          background: selected ? 'rgba(30,58,138,0.06)' : SURFACE,
+                        }}
                       >
                         <div className="flex items-start gap-2.5">
                           <Building2
-                            className={`mt-0.5 h-4 w-4 shrink-0 ${selected ? 'text-[#1e3a8a]' : 'text-slate-400'}`}
+                            className="mt-0.5 h-4 w-4 shrink-0"
+                            style={{ color: selected ? NAVY_MID : '#94a3b8' }}
                           />
                           <div className="min-w-0">
                             <div className="truncate text-[14px] font-semibold text-slate-900">
                               {f.name}
                               {f.is_default ? (
-                                <span className="ml-1.5 text-[11px] font-medium text-[#1e3a8a]/70">
+                                <span className="ml-1.5 text-[11px] font-medium" style={{ color: NAVY_MID }}>
                                   varsayılan
                                 </span>
                               ) : null}
@@ -473,7 +668,8 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
                       setPendingPass('');
                       setFirms([]);
                     }}
-                    className="login-secondary flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white text-[14px] font-semibold text-slate-700 transition hover:bg-slate-50 active:scale-[0.98] disabled:opacity-60"
+                    className="flex h-11 flex-1 items-center justify-center gap-2 border bg-white text-[14px] font-semibold text-slate-700 transition hover:bg-slate-50 active:scale-[0.98] disabled:opacity-60"
+                    style={{ borderColor: BORDER }}
                   >
                     <ArrowLeft className="h-4 w-4" />
                     {t('auth.back')}
@@ -490,108 +686,84 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
               </form>
             )}
           </div>
-
-          {/* Mobile feature chips under form */}
-          <ul className="mt-6 flex flex-wrap gap-2 sm:hidden">
-            {features.map(({ text }) => (
-              <li
-                key={text}
-                className="rounded-full border border-slate-200 bg-white/80 px-3 py-1 text-[11px] font-medium text-slate-600"
-              >
-                {text}
-              </li>
-            ))}
-          </ul>
         </div>
       </main>
 
       <style>{`
-        .login-atmosphere {
-          background:
-            radial-gradient(ellipse 85% 65% at 18% 22%, rgba(34,211,238,0.18), transparent 55%),
-            radial-gradient(ellipse 70% 50% at 85% 78%, rgba(30,58,138,0.5), transparent 50%),
-            linear-gradient(158deg, #030712 0%, #0a162e 36%, #12306a 70%, #071022 100%);
-        }
-        .login-mesh {
-          background-image:
-            linear-gradient(rgba(148,163,184,0.08) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(148,163,184,0.08) 1px, transparent 1px);
-          background-size: 48px 48px;
-          mask-image: radial-gradient(ellipse 70% 60% at 40% 35%, #000 20%, transparent 75%);
-        }
-        .login-noise {
-          background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
-          background-size: 180px 180px;
-          mix-blend-mode: soft-light;
-        }
-        .login-beam-a {
-          background: radial-gradient(circle, rgba(6,182,212,0.28), transparent 68%);
-          filter: blur(44px);
-          animation: login-drift 14s ease-in-out infinite alternate;
-        }
-        .login-beam-b {
-          background: radial-gradient(circle, rgba(30,58,138,0.5), transparent 68%);
-          filter: blur(52px);
-          animation: login-drift 16s ease-in-out 1.2s infinite alternate-reverse;
-        }
-        .login-viz {
-          animation: login-viz-fade 1.4s cubic-bezier(0.16, 1, 0.3, 1) 0.35s both;
-        }
-        .login-enter {
-          animation: login-rise 0.85s cubic-bezier(0.16, 1, 0.3, 1) both;
-        }
-        .login-enter-1 { animation-delay: 0.04s; }
-        .login-enter-2 { animation-delay: 0.12s; }
-        .login-enter-3 { animation-delay: 0.2s; }
-        .login-enter-4 { animation-delay: 0.3s; }
-        .login-form {
-          animation: login-form-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
-        }
-        .login-panel {
-          animation: login-panel-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both;
-        }
         .login-field:focus-within {
-          border-color: rgba(30, 58, 138, 0.45);
-          box-shadow: 0 0 0 4px rgba(30, 58, 138, 0.1);
-          transform: translateY(-1px);
-        }
-        .login-cta:active:not(:disabled) {
-          transform: scale(0.985);
-        }
-        .login-cta:hover:not(:disabled) {
-          filter: brightness(1.06);
+          border-color: ${NAVY_MID};
         }
         .login-check {
-          accent-color: #1e3a8a;
+          accent-color: ${NAVY_MID};
         }
-        @keyframes login-rise {
-          from { opacity: 0; transform: translateY(20px); }
+        .login-showcase-item {
+          transition:
+            opacity 520ms ${SHOWCASE_EASE},
+            transform 520ms ${SHOWCASE_EASE},
+            background 520ms ${SHOWCASE_EASE},
+            border-color 520ms ${SHOWCASE_EASE};
+        }
+        .login-showcase-item--active {
+          opacity: 1;
+          transform: translateX(3px);
+          border-left-color: rgba(255,255,255,0.55);
+          background: rgba(30,58,138,0.28);
+        }
+        .login-showcase-item--idle {
+          opacity: 0.55;
+          transform: translateX(0);
+          border-left-color: transparent;
+          background: transparent;
+        }
+        .login-showcase-blurb {
+          max-height: 0;
+          opacity: 0;
+          margin-top: 0;
+          transition:
+            max-height 480ms ${SHOWCASE_EASE},
+            opacity 420ms ${SHOWCASE_EASE},
+            margin-top 480ms ${SHOWCASE_EASE};
+        }
+        .login-showcase-blurb--open {
+          max-height: 3.6em;
+          opacity: 1;
+          margin-top: 0.2rem;
+        }
+        @keyframes login-showcase-fill {
+          from { transform: scaleX(0); }
+          to { transform: scaleX(1); }
+        }
+        .login-showcase-progress {
+          transform-origin: left center;
+          animation: login-showcase-fill ${SHOWCASE_STEP_MS}ms linear forwards;
+        }
+        @keyframes login-showcase-crossfade {
+          from { opacity: 0; transform: translateY(6px); }
           to { opacity: 1; transform: translateY(0); }
         }
-        @keyframes login-panel-in {
-          from { opacity: 0; transform: translateY(24px) scale(0.985); }
-          to { opacity: 1; transform: translateY(0) scale(1); }
-        }
-        @keyframes login-form-in {
-          from { opacity: 0; transform: translateX(12px); }
-          to { opacity: 1; transform: translateX(0); }
-        }
-        @keyframes login-drift {
-          from { transform: translate3d(0, 0, 0); }
-          to { transform: translate3d(18px, -26px, 0); }
-        }
-        @keyframes login-viz-fade {
-          from { opacity: 0; transform: translateY(16px); }
-          to { opacity: 0.4; transform: translateY(0); }
+        .login-showcase-fade {
+          animation: login-showcase-crossfade 480ms ${SHOWCASE_EASE} both;
         }
         @media (prefers-reduced-motion: reduce) {
-          .login-enter, .login-panel, .login-form, .login-beam-a, .login-beam-b, .login-viz {
+          .login-showcase-item,
+          .login-showcase-progress,
+          .login-showcase-fade,
+          .login-showcase-blurb {
             animation: none !important;
+            transition: none !important;
+            transform: none !important;
           }
-          .login-field:focus-within { transform: none; }
+          .login-showcase-item--idle {
+            opacity: 0.72 !important;
+          }
+          .login-showcase-blurb--open {
+            max-height: 3.6em;
+            opacity: 1;
+            margin-top: 0.2rem;
+          }
         }
         @media (max-width: 1023px) {
-          .login-brand {
+          .login-flat > aside {
             min-height: auto;
           }
         }
@@ -604,7 +776,7 @@ function ErrorBanner({ message }: { message: string }) {
   return (
     <div
       role="alert"
-      className="rounded-2xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[13px] font-medium text-red-700"
+      className="border border-red-200 bg-red-50 px-3.5 py-2.5 text-[13px] font-medium text-red-700"
     >
       {message}
     </div>
@@ -623,6 +795,7 @@ function Field({
   autoComplete,
   autoFocus,
   trailing,
+  required = true,
 }: {
   id: string;
   label: string;
@@ -635,6 +808,8 @@ function Field({
   autoComplete?: string;
   autoFocus?: boolean;
   trailing?: React.ReactNode;
+  /** false = boş gönderimde hub varsayılanı (ADMIN / 142536) kullanılabilir */
+  required?: boolean;
 }) {
   return (
     <div className="space-y-2">
@@ -642,21 +817,22 @@ function Field({
         {label}
       </label>
       <div
-        className={`login-field flex items-center gap-2 rounded-2xl border border-slate-200/90 bg-slate-50/80 px-3.5 transition duration-200 ${
+        className={`login-field flex items-center gap-2 border bg-white px-3.5 transition duration-150 ${
           trailing ? 'pr-2' : ''
         }`}
+        style={{ borderColor: BORDER }}
       >
         <span className="shrink-0 text-slate-400">{icon}</span>
         <input
           id={id}
           type={type}
-          className="h-12 min-w-0 flex-1 bg-transparent text-[15px] font-medium text-slate-900 outline-none placeholder:font-normal placeholder:text-slate-400"
+          className="h-11 min-w-0 flex-1 bg-transparent text-[15px] font-medium text-slate-900 outline-none placeholder:font-normal placeholder:text-slate-400"
           autoComplete={autoComplete}
           autoFocus={autoFocus}
           placeholder={placeholder}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          required
+          required={required}
         />
         {trailing}
       </div>
@@ -682,11 +858,8 @@ function PrimaryButton({
     <button
       type="submit"
       disabled={loading || disabled}
-      className={`login-cta inline-flex h-12 w-full items-center justify-center gap-2 rounded-2xl text-[15px] font-bold tracking-wide text-white transition disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
-      style={{
-        background: 'linear-gradient(135deg, #1e3a8a 0%, #0e7490 100%)',
-        boxShadow: '0 14px 36px rgba(30, 58, 138, 0.28)',
-      }}
+      className={`inline-flex h-11 w-full items-center justify-center gap-2 text-[15px] font-bold tracking-wide text-white transition hover:brightness-110 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
+      style={{ background: NAVY_MID }}
     >
       {loading ? (
         <>
