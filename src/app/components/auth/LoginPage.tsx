@@ -614,7 +614,7 @@ export function LoginPage({ onLoginSuccess }: LoginPageProps) {
               <form key="firms" className="space-y-5" onSubmit={handleSelectFirm}>
                 {error && <ErrorBanner message={error} />}
 
-                <div className="max-h-56 space-y-2 overflow-y-auto pr-0.5">
+                <div className="max-h-56 space-y-2 overflow-y-auto overscroll-contain pr-1 [scrollbar-gutter:stable] [scrollbar-width:thin]">
                   {firms.map((f) => {
                     const key = firmChoiceKey(f);
                     const selected = selectedFirm === key;
