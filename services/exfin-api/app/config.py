@@ -71,6 +71,16 @@ class Settings(BaseSettings):
     rate_limit_per_minute: int = 120
     max_concurrent_logo_calls: int = 3
     query_cache_ttl_sec: int = 300
+    # B2B / istemci katalog senkron aralığı (dk). 0 = yalnızca elle.
+    data_sync_interval_minutes: int = Field(
+        default=15,
+        validation_alias=AliasChoices("DATA_SYNC_INTERVAL_MINUTES"),
+    )
+    # GitHub SQL havuzu periyodik senkron (dk). 0 = yalnızca açılış / elle.
+    queries_github_sync_interval_minutes: int = Field(
+        default=0,
+        validation_alias=AliasChoices("QUERIES_GITHUB_SYNC_INTERVAL_MINUTES"),
+    )
     # Redis query cache — boşsa bellek TTL. örn. redis://127.0.0.1:6379/0
     redis_url: str = Field(
         default="",
@@ -239,6 +249,16 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("LOGO_OBJECT_MODE", "OBJECT_DESIGNER_MODE"),
     )  # auto | com | exe | stub | http
     logo_object_timeout_sec: float = 120.0
+    # Object COM oturumu kaç saat ayakta kalsın (0 = süreyle kapatma)
+    logo_object_session_hours: float = Field(
+        default=6.0,
+        validation_alias=AliasChoices("LOGO_OBJECT_SESSION_HOURS"),
+    )
+    # LObjects.exe bellek eşiği MB (0 = bellek kontrolü kapalı)
+    logo_object_max_memory_mb: int = Field(
+        default=1024,
+        validation_alias=AliasChoices("LOGO_OBJECT_MAX_MEMORY_MB"),
+    )
     logo_object_username: str = ""
     logo_object_password: str = ""
     logo_object_firm_no: str = "001"

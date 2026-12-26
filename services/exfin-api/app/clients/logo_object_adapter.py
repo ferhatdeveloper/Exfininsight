@@ -24,6 +24,8 @@ import logging
 import struct
 import subprocess
 import sys
+import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, AsyncIterator, Optional
@@ -109,6 +111,11 @@ class LogoObjectAdapter:
     def __init__(self, settings: Optional[Settings] = None) -> None:
         self.settings = settings or get_settings()
         self._com: Any = None
+        self._com_started_at = 0.0
+        self._last_recycle_reason = ""
+        self._com_busy = 0
+        self._recycle_pending = ""
+        self._com_lock = threading.Lock()
         max_c = max(1, int(getattr(self.settings, "logo_object_max_concurrent", 1) or 1))
         self._write_limiter = ConcurrentLimiter(max_c)
 
@@ -178,6 +185,22 @@ class LogoObjectAdapter:
             "idle_policy": self.idle_policy,
             "idle_policy_flag": "LOGO_OBJECT_IDLE_POLICY",
             "max_concurrent": self._write_limiter.max_concurrent,
+            "session_hours": float(
+                getattr(self.settings, "logo_object_session_hours", 6) or 0
+            ),
+            "max_memory_mb": int(
+                getattr(self.settings, "logo_object_max_memory_mb", 1024) or 0
+            ),
+            "timeout_sec": float(
+                getattr(self.settings, "logo_object_timeout_sec", 120) or 120
+            ),
+            "session_open": self._com is not None,
+            "session_age_sec": (
+                int(time.time() - self._com_started_at) if self._com_started_at else 0
+            ),
+            "last_recycle_reason": self._last_recycle_reason or None,
+            "com_busy": int(self._com_busy or 0),
+            "recycle_pending": self._recycle_pending or None,
             "write_slots": self._write_limiter.stats(),
             "write_queue": getattr(self.settings, "logo_object_write_queue", "") or None,
             "platform": sys.platform,
@@ -429,10 +452,134 @@ if (Qry.OpenDirect()) {{
             self._com_dispatch_hint(last or RuntimeError("Dispatch failed"), dll)
         ) from last
 
+    def _session_hours(self) -> float:
+        try:
+            return max(0.0, float(getattr(self.settings, "logo_object_session_hours", 6) or 0))
+        except (TypeError, ValueError):
+            return 6.0
+
+    def _max_memory_mb(self) -> int:
+        try:
+            return max(0, int(getattr(self.settings, "logo_object_max_memory_mb", 1024) or 0))
+        except (TypeError, ValueError):
+            return 1024
+
+    def _lobjects_working_set_mb(self) -> float:
+        if not sys.platform.startswith("win"):
+            return 0.0
+        try:
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            out = subprocess.check_output(
+                ["tasklist", "/FI", "IMAGENAME eq LObjects.exe", "/FO", "CSV", "/NH"],
+                timeout=8,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                creationflags=flags,
+            )
+        except Exception:
+            return 0.0
+        total_kb = 0.0
+        for line in (out or "").splitlines():
+            parts = [p.strip().strip('"') for p in line.split(",")]
+            if len(parts) < 5:
+                continue
+            mem = parts[-1].replace(".", "").replace(" K", "").replace("K", "").strip()
+            try:
+                total_kb += float(mem)
+            except ValueError:
+                continue
+        return total_kb / 1024.0
+
+    def _logout_com(self, reason: str) -> None:
+        com = self._com
+        self._com = None
+        self._com_started_at = 0.0
+        self._last_recycle_reason = reason
+        if com is None:
+            return
+        logger.info("Logo Object oturumu kapatılıyor: %s", reason)
+        for bye in ("CompanyLogout", "Logout", "Disconnect", "Close", "Quit"):
+            fn = getattr(com, bye, None)
+            if callable(fn):
+                try:
+                    fn()
+                except Exception:
+                    pass
+
+    def _recycle_due_reason(self, force: bool = False, reason: str = "") -> str:
+        if self._com is None:
+            return ""
+        hours = self._session_hours()
+        age_h = (
+            (time.time() - self._com_started_at) / 3600.0 if self._com_started_at else 0.0
+        )
+        mem_mb = self._lobjects_working_set_mb()
+        max_mb = self._max_memory_mb()
+        if force:
+            return reason or "force"
+        if hours > 0 and age_h >= hours:
+            return f"session_hours>={hours:g}"
+        if max_mb > 0 and mem_mb >= max_mb:
+            return f"memory_mb>={max_mb} ({mem_mb:.0f})"
+        return ""
+
+    def recycle_if_needed(self, force: bool = False, reason: str = "") -> bool:
+        due_reason = self._recycle_pending or self._recycle_due_reason(force, reason)
+        if not due_reason:
+            return False
+        with self._com_lock:
+            if self._com_busy > 0:
+                self._recycle_pending = due_reason
+                logger.info(
+                    "Logo Object recycle iş bitince yapılacak: %s",
+                    due_reason,
+                )
+                return False
+        self._logout_com(due_reason)
+        self._recycle_pending = ""
+        return True
+
+    def recycle_after_idle(self, reopen: bool = True) -> bool:
+        """Süren iş yoksa Logout; reopen=True ise oturumu yeniden aç."""
+        recycled = self.recycle_if_needed()
+        if recycled and reopen:
+            self.reopen_after_recycle()
+        return recycled
+
+    def reopen_after_recycle(self) -> None:
+        if not self.enabled or self._resolve_mode() != "com":
+            return
+        if not sys.platform.startswith("win"):
+            return
+        try:
+            com = self._ensure_com()
+            firm = str(self.settings.logo_object_firm_no or "001")
+            per = str(self.settings.logo_object_period or "01")
+            self._com_login(com, firm, per)
+            logger.info("Logo Object oturumu yeniden açıldı")
+        except Exception as e:
+            logger.warning("Logo Object yeniden açılamadı: %s", e)
+
+    def _begin_com_job(self) -> None:
+        with self._com_lock:
+            idle = self._com_busy == 0
+        if idle:
+            self.recycle_if_needed()
+        with self._com_lock:
+            self._com_busy += 1
+
+    def _end_com_job(self) -> None:
+        with self._com_lock:
+            self._com_busy = max(0, self._com_busy - 1)
+            idle = self._com_busy == 0
+        if idle:
+            self.recycle_after_idle(reopen=True)
+
     def _ensure_com(self) -> Any:
         if self._com is not None:
             return self._com
         self._com, used = self._dispatch_com_progid()
+        self._com_started_at = time.time()
         if used and used != (self.settings.logo_object_progid or "").strip():
             logger.info(
                 "Logo Object ProgID fallback: %s → %s",
@@ -992,59 +1139,63 @@ if (Qry.OpenDirect()) {{
                     write_enabled=self.write_enabled,
                 )
 
-        # COM path
-        com = self._ensure_com()
-        self._com_login(com, firm, per)
-
+        # COM path — süren iş varken Logout yok; iş bitince gerekirse kapat + yeniden aç
+        self._begin_com_job()
         try:
-            result = self._dispatch_com(com, op, payload, firm, per)
-            return LogoObjectResponse(
-                success=True,
-                operation=op,
-                data=_safe_serialize(result),
-                message="ok",
-                enabled=True,
-                write_enabled=self.write_enabled,
-            )
-        except LogoObjectDisabled:
-            raise
-        except LogoObjectWriteDisabled as e:
-            return LogoObjectResponse(
-                success=False,
-                operation=op,
-                data=None,
-                message=str(e),
-                enabled=True,
-                write_enabled=self.write_enabled,
-            )
-        except Exception as e:
-            logger.exception("Logo Object operation failed: %s", op)
-            try:
-                from app.logo_object_log import log_object_event
+            com = self._ensure_com()
+            self._com_login(com, firm, per)
 
-                log_object_event(
-                    "ERROR",
-                    f"operation failed: {op}",
-                    op=op,
-                    firm_no=firm,
-                    period=per,
-                    username=self.settings.logo_object_username or "",
-                    progid=self.settings.logo_object_progid or "",
-                    mode=self._resolve_mode(),
-                    success=False,
-                    error=str(e),
-                    exc=e,
+            try:
+                result = self._dispatch_com(com, op, payload, firm, per)
+                return LogoObjectResponse(
+                    success=True,
+                    operation=op,
+                    data=_safe_serialize(result),
+                    message="ok",
+                    enabled=True,
+                    write_enabled=self.write_enabled,
                 )
-            except Exception:
-                pass
-            return LogoObjectResponse(
-                success=False,
-                operation=op,
-                data=None,
-                message=str(e),
-                enabled=True,
-                write_enabled=self.write_enabled,
-            )
+            except LogoObjectDisabled:
+                raise
+            except LogoObjectWriteDisabled as e:
+                return LogoObjectResponse(
+                    success=False,
+                    operation=op,
+                    data=None,
+                    message=str(e),
+                    enabled=True,
+                    write_enabled=self.write_enabled,
+                )
+            except Exception as e:
+                logger.exception("Logo Object operation failed: %s", op)
+                try:
+                    from app.logo_object_log import log_object_event
+
+                    log_object_event(
+                        "ERROR",
+                        f"operation failed: {op}",
+                        op=op,
+                        firm_no=firm,
+                        period=per,
+                        username=self.settings.logo_object_username or "",
+                        progid=self.settings.logo_object_progid or "",
+                        mode=self._resolve_mode(),
+                        success=False,
+                        error=str(e),
+                        exc=e,
+                    )
+                except Exception:
+                    pass
+                return LogoObjectResponse(
+                    success=False,
+                    operation=op,
+                    data=None,
+                    message=str(e),
+                    enabled=True,
+                    write_enabled=self.write_enabled,
+                )
+        finally:
+            self._end_com_job()
 
 
 def _safe_serialize(value: Any) -> Any:
@@ -1070,4 +1221,6 @@ def get_logo_object_adapter() -> LogoObjectAdapter:
     global _adapter
     if _adapter is None:
         _adapter = LogoObjectAdapter()
+    else:
+        _adapter.settings = get_settings()
     return _adapter

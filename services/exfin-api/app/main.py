@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -82,7 +83,57 @@ async def lifespan(app: FastAPI):
             )
         except Exception as e:
             logger.warning("queries github sync_on_start failed: %s", e)
+
+    stop_bg = asyncio.Event()
+
+    async def _object_recycle_loop() -> None:
+        while not stop_bg.is_set():
+            try:
+                await asyncio.wait_for(stop_bg.wait(), timeout=60)
+                break
+            except asyncio.TimeoutError:
+                pass
+            try:
+                from app.clients.logo_object_adapter import get_logo_object_adapter
+
+                adapter = get_logo_object_adapter()
+                if adapter.enabled:
+                    adapter.recycle_after_idle(reopen=True)
+            except Exception as e:
+                logger.warning("logo object recycle tick failed: %s", e)
+
+    async def _github_sync_loop() -> None:
+        while not stop_bg.is_set():
+            minutes = int(getattr(get_settings(), "queries_github_sync_interval_minutes", 0) or 0)
+            wait_s = max(60, minutes * 60) if minutes > 0 else 60
+            try:
+                await asyncio.wait_for(stop_bg.wait(), timeout=wait_s)
+                break
+            except asyncio.TimeoutError:
+                pass
+            if minutes <= 0:
+                continue
+            token = (getattr(get_settings(), "queries_github_token", "") or "").strip()
+            if not token:
+                continue
+            try:
+                from app.clients.github_queries_sync import sync_queries_from_github
+
+                sync_res = await sync_queries_from_github(get_settings())
+                logger.info(
+                    "queries github interval sync ok=%s written=%s",
+                    sync_res.get("ok"),
+                    sync_res.get("files_written"),
+                )
+            except Exception as e:
+                logger.warning("queries github interval sync failed: %s", e)
+
+    recycle_task = asyncio.create_task(_object_recycle_loop())
+    github_task = asyncio.create_task(_github_sync_loop())
     yield
+    stop_bg.set()
+    recycle_task.cancel()
+    github_task.cancel()
     await poller.stop()
     await logo.stop()
     logger.info("exfin-api stopped")

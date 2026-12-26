@@ -56,6 +56,8 @@ _ENV_KEYS = (
     "LOGO_OBJECT_USERNAME",
     "LOGO_OBJECT_PASSWORD",
     "LOGO_OBJECT_TIMEOUT_SEC",
+    "LOGO_OBJECT_SESSION_HOURS",
+    "LOGO_OBJECT_MAX_MEMORY_MB",
     "LOGO_OBJECT_CUSTOM_METHODS",
     "DEFAULT_FIRM_NO",
     "DEFAULT_PERIOD",
@@ -76,6 +78,9 @@ _ENV_KEYS = (
     "QUERIES_GITHUB_PATH",
     "QUERIES_GITHUB_REF",
     "QUERIES_GITHUB_SYNC_ON_START",
+    "QUERIES_GITHUB_SYNC_INTERVAL_MINUTES",
+    "QUERY_CACHE_TTL_SEC",
+    "DATA_SYNC_INTERVAL_MINUTES",
     "PUBLIC_API_URL",
     "EXFIN_PUBLIC_API_URL",
 )
@@ -133,6 +138,8 @@ class SetupPayload(BaseModel):
     logo_object_username: str = ""
     logo_object_password: str = ""
     logo_object_timeout_sec: float = 120.0
+    logo_object_session_hours: float = 6.0
+    logo_object_max_memory_mb: int = 1024
     logo_object_custom_methods: str = ""
 
     # Defaults
@@ -141,6 +148,9 @@ class SetupPayload(BaseModel):
     postgres_url: str = ""
     auth_ai_url: str = "http://localhost:3001/ai/nl-to-sql"
     allow_env_connection_fallback: bool = True
+    query_cache_ttl_sec: int = 300
+    data_sync_interval_minutes: int = 15
+    queries_github_sync_interval_minutes: int = 0
 
     mark_completed: bool = True
 
@@ -330,6 +340,12 @@ def _payload_to_env(p: SetupPayload, settings: Settings) -> dict[str, str]:
         "LOGO_OBJECT_USERNAME": p.logo_object_username,
         "LOGO_OBJECT_PASSWORD": p.logo_object_password,
         "LOGO_OBJECT_TIMEOUT_SEC": str(p.logo_object_timeout_sec),
+        "LOGO_OBJECT_SESSION_HOURS": str(
+            max(0.0, float(p.logo_object_session_hours if p.logo_object_session_hours is not None else 6))
+        ),
+        "LOGO_OBJECT_MAX_MEMORY_MB": str(
+            max(0, int(p.logo_object_max_memory_mb if p.logo_object_max_memory_mb is not None else 1024))
+        ),
         "LOGO_OBJECT_CUSTOM_METHODS": (p.logo_object_custom_methods or "").strip(),
         "DEFAULT_FIRM_NO": p.default_firm_no or "001",
         "DEFAULT_PERIOD": p.default_period or "01",
@@ -340,6 +356,35 @@ def _payload_to_env(p: SetupPayload, settings: Settings) -> dict[str, str]:
         "POSTGRES_URL": p.postgres_url,
         "AUTH_AI_URL": p.auth_ai_url,
         "ALLOW_ENV_CONNECTION_FALLBACK": _bool_env(p.allow_env_connection_fallback),
+        "QUERY_CACHE_TTL_SEC": str(
+            max(0, int(p.query_cache_ttl_sec if p.query_cache_ttl_sec is not None else 300))
+        ),
+        "DATA_SYNC_INTERVAL_MINUTES": str(
+            max(
+                0,
+                min(
+                    24 * 60,
+                    int(
+                        p.data_sync_interval_minutes
+                        if p.data_sync_interval_minutes is not None
+                        else 15
+                    ),
+                ),
+            )
+        ),
+        "QUERIES_GITHUB_SYNC_INTERVAL_MINUTES": str(
+            max(
+                0,
+                min(
+                    24 * 60,
+                    int(
+                        p.queries_github_sync_interval_minutes
+                        if p.queries_github_sync_interval_minutes is not None
+                        else 0
+                    ),
+                ),
+            )
+        ),
         "SETUP_COMPLETED": "true" if p.mark_completed else "false",
     }
 
@@ -383,6 +428,22 @@ async def setup_status(settings: Settings = Depends(get_settings)):
         "logo_object_max_concurrent": int(
             getattr(settings, "logo_object_max_concurrent", 1) or 1
         ),
+        "logo_object_session_hours": float(
+            getattr(settings, "logo_object_session_hours", 6) or 0
+        ),
+        "logo_object_max_memory_mb": int(
+            getattr(settings, "logo_object_max_memory_mb", 1024) or 0
+        ),
+        "logo_object_timeout_sec": float(
+            getattr(settings, "logo_object_timeout_sec", 120) or 120
+        ),
+        "data_sync_interval_minutes": int(
+            getattr(settings, "data_sync_interval_minutes", 15) or 0
+        ),
+        "query_cache_ttl_sec": int(getattr(settings, "query_cache_ttl_sec", 300) or 0),
+        "queries_github_sync_interval_minutes": int(
+            getattr(settings, "queries_github_sync_interval_minutes", 0) or 0
+        ),
         "logo_object_dll_path": dll,
         "logo_object_exe_path": exe,
         "logo_object_progid": settings.logo_object_progid,
@@ -413,6 +474,24 @@ async def setup_status(settings: Settings = Depends(get_settings)):
             or "serialize",
             "logo_object_max_concurrent": int(
                 getattr(settings, "logo_object_max_concurrent", 1) or 1
+            ),
+            "logo_object_session_hours": float(
+                getattr(settings, "logo_object_session_hours", 6) or 0
+            ),
+            "logo_object_max_memory_mb": int(
+                getattr(settings, "logo_object_max_memory_mb", 1024) or 0
+            ),
+            "logo_object_timeout_sec": float(
+                getattr(settings, "logo_object_timeout_sec", 120) or 120
+            ),
+            "data_sync_interval_minutes": int(
+                getattr(settings, "data_sync_interval_minutes", 15) or 0
+            ),
+            "query_cache_ttl_sec": int(
+                getattr(settings, "query_cache_ttl_sec", 300) or 0
+            ),
+            "queries_github_sync_interval_minutes": int(
+                getattr(settings, "queries_github_sync_interval_minutes", 0) or 0
             ),
             "logo_object_write_queue": getattr(
                 settings, "logo_object_write_queue", "exfin.object.writes"

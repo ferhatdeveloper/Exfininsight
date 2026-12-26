@@ -18,7 +18,7 @@ on:
       version:
         description: 'Semver (tag api-setup-vX.Y.Z). Bos = 1.0.40'
         required: false
-        default: '1.0.40'
+        default: '1.0.41'
       create_release:
         description: 'GitHub Release olustur / guncelle'
         type: boolean
@@ -47,7 +47,7 @@ jobs:
             $ref = "${{ github.ref_name }}"
             if ($ref -match '^api-setup-v(.+)$') { $v = $Matches[1] }
           }
-          if ([string]::IsNullOrWhiteSpace($v)) { $v = "1.0.40" }
+          if ([string]::IsNullOrWhiteSpace($v)) { $v = "1.0.41" }
           $v = $v.TrimStart('v')
           echo "PACKAGE_VERSION=$v" >> $env:GITHUB_ENV
           echo "RELEASE_TAG=api-setup-v$v" >> $env:GITHUB_ENV

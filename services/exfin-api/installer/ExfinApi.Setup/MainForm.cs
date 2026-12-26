@@ -42,6 +42,12 @@ public sealed class MainForm : Form
     private readonly CheckBox _objReadViaObject = new();
     private readonly ComboBox _objIdlePolicy = new();
     private readonly NumericUpDown _objMaxConcurrent = new();
+    private readonly NumericUpDown _objSessionHours = new();
+    private readonly NumericUpDown _objMaxMemoryMb = new();
+    private readonly NumericUpDown _objTimeoutSec = new();
+    private readonly NumericUpDown _dataSyncMinutes = new();
+    private readonly NumericUpDown _queryCacheTtlSec = new();
+    private readonly NumericUpDown _githubSyncMinutes = new();
     private readonly TextBox _dllPath = new();
     private readonly TextBox _exePath = new();
     private readonly TextBox _progId = new();
@@ -372,6 +378,26 @@ public sealed class MainForm : Form
         var objEn = TryReadEnvValue("LOGO_OBJECT_ENABLED");
         if (string.Equals(objEn, "true", StringComparison.OrdinalIgnoreCase))
             _objEnabled.Checked = true;
+        var objWrite = TryReadEnvValue("LOGO_OBJECT_WRITE_ENABLED");
+        if (string.Equals(objWrite, "true", StringComparison.OrdinalIgnoreCase))
+            _objWriteEnabled.Checked = true;
+        var objRead = TryReadEnvValue("LOGO_OBJECT_READ_VIA_OBJECT");
+        if (string.Equals(objRead, "true", StringComparison.OrdinalIgnoreCase))
+            _objReadViaObject.Checked = true;
+        var idle = TryReadEnvValue("LOGO_OBJECT_IDLE_POLICY");
+        if (!string.IsNullOrWhiteSpace(idle))
+        {
+            var idx = _objIdlePolicy.Items.IndexOf(idle.Trim().ToLowerInvariant());
+            if (idx >= 0) _objIdlePolicy.SelectedIndex = idx;
+        }
+        SetNumericFromEnv(_objMaxConcurrent, "LOGO_OBJECT_MAX_CONCURRENT", 1, 8, 1);
+        SetNumericFromEnv(_objSessionHours, "LOGO_OBJECT_SESSION_HOURS", 0, 72, 6);
+        SetNumericFromEnv(_objMaxMemoryMb, "LOGO_OBJECT_MAX_MEMORY_MB", 0, 8192, 1024);
+        SetNumericFromEnv(_objTimeoutSec, "LOGO_OBJECT_TIMEOUT_SEC", 10, 600, 120);
+        SetNumericFromEnv(_dataSyncMinutes, "DATA_SYNC_INTERVAL_MINUTES", 0, 1440, 15);
+        SetNumericFromEnv(_queryCacheTtlSec, "QUERY_CACHE_TTL_SEC", 0, 86400, 300);
+        SetNumericFromEnv(_githubSyncMinutes, "QUERIES_GITHUB_SYNC_INTERVAL_MINUTES", 0, 1440, 0);
+        SyncObjectWriteCheckbox();
         var pub = TryReadEnvValue("PUBLIC_API_URL")
                   ?? TryReadEnvValue("EXFIN_PUBLIC_API_URL")
                   ?? TryReadEnvValue("VITE_EXFIN_API_URL");
@@ -913,7 +939,7 @@ public sealed class MainForm : Form
 
         var opts = UiTheme.CreateGroup("Object secenekleri");
         opts.Location = new Point(8, 60);
-        opts.Size = new Size(700, 200);
+        opts.Size = new Size(700, 320);
 
         _objEnabled.Text = "Logo Object etkin (opsiyonel — okuma havuzu yine MSSQL)";
         _objEnabled.Location = new Point(16, 28);
@@ -987,10 +1013,20 @@ public sealed class MainForm : Form
         UiTheme.StyleNumeric(_objMaxConcurrent);
         opts.Controls.Add(_objMaxConcurrent);
 
+        AddNumericRow(opts, "Oturum suresi (saat)", _objSessionHours, 188, 0, 72, 6,
+            "0 = sureyle kapatma. Sure dolunca is bitince Logout, sonra yeniden Login.");
+        AddNumericRow(opts, "Bellek esigi (MB)", _objMaxMemoryMb, 220, 0, 8192, 1024,
+            "LObjects bu boyutu gecerse is bitince Logout, sonra yeniden Login. 0 = kapali.");
+        AddNumericRow(opts, "Islem timeout (sn)", _objTimeoutSec, 252, 10, 600, 120,
+            "Tek Object cagrisi zaman asimi.");
+        _objSessionHours.Enabled = false;
+        _objMaxMemoryMb.Enabled = false;
+        _objTimeoutSec.Enabled = false;
+
         panel.Controls.Add(opts);
 
         var paths = UiTheme.CreateGroup("DLL / EXE yolu");
-        paths.Location = new Point(8, 272);
+        paths.Location = new Point(8, 392);
         paths.Size = new Size(700, 300);
 
         var y = 28;
@@ -1045,6 +1081,9 @@ public sealed class MainForm : Form
         _objReadViaObject.Enabled = on;
         _objIdlePolicy.Enabled = on;
         _objMaxConcurrent.Enabled = on;
+        _objSessionHours.Enabled = on;
+        _objMaxMemoryMb.Enabled = on;
+        _objTimeoutSec.Enabled = on;
         if (!on)
         {
             _objWriteEnabled.Checked = false;
@@ -1210,6 +1249,18 @@ public sealed class MainForm : Form
         gh.Controls.Add(ghHint);
 
         panel.Controls.Add(gh);
+
+        var sync = UiTheme.CreateGroup("Veri senkron sureleri");
+        sync.Location = new Point(8, 616);
+        sync.Size = new Size(700, 150);
+        AddNumericRow(sync, "B2B katalog (dk)", _dataSyncMinutes, 28, 0, 1440, 15,
+            "0 = yalnizca elle. B2B bu aralikla Exfin'den ceker.");
+        AddNumericRow(sync, "Sorgu cache TTL (sn)", _queryCacheTtlSec, 64, 0, 86400, 300,
+            "MSSQL sorgu onbellegi.");
+        AddNumericRow(sync, "GitHub havuz (dk)", _githubSyncMinutes, 100, 0, 1440, 0,
+            "0 = yalnizca acilis / elle senkron.");
+        panel.Controls.Add(sync);
+
         page.Controls.Add(panel);
         return page;
     }
@@ -1237,6 +1288,70 @@ public sealed class MainForm : Form
         parent.Controls.Add(lbl);
         parent.Controls.Add(box);
         return y + 40;
+    }
+
+    private static void AddNumericRow(
+        Control parent,
+        string label,
+        NumericUpDown box,
+        int y,
+        decimal min,
+        decimal max,
+        decimal value,
+        string hint)
+    {
+        var lbl = new Label
+        {
+            Text = label,
+            Location = new Point(16, y + 4),
+            AutoSize = true,
+        };
+        UiTheme.StyleLabel(lbl, muted: true);
+        parent.Controls.Add(lbl);
+
+        SetNumericRange(box, min, max, value);
+        box.Location = new Point(180, y);
+        box.Width = 80;
+        UiTheme.StyleNumeric(box);
+        parent.Controls.Add(box);
+
+        var hintLbl = new Label
+        {
+            Text = hint,
+            Location = new Point(270, y + 4),
+            AutoSize = true,
+        };
+        UiTheme.StyleLabel(hintLbl, muted: true);
+        parent.Controls.Add(hintLbl);
+    }
+
+    private static void SetNumericFromEnv(
+        NumericUpDown box,
+        string key,
+        decimal min,
+        decimal max,
+        decimal fallback)
+    {
+        var raw = TryReadEnvValue(key);
+        decimal n = fallback;
+        if (!string.IsNullOrWhiteSpace(raw) && decimal.TryParse(raw.Trim(), out var parsed))
+            n = parsed;
+        SetNumericRange(box, min, max, n);
+    }
+
+    private static void SetNumericRange(NumericUpDown box, decimal min, decimal max, decimal value)
+    {
+        if (max < min) max = min;
+        var n = value;
+        if (n < min) n = min;
+        if (n > max) n = max;
+        // Minimum'u once dusur: Value eski Maximum/Minimum disinda kalmamali
+        box.Minimum = 0;
+        box.Maximum = Math.Max(max, box.Maximum);
+        box.Value = n;
+        box.Minimum = min;
+        box.Maximum = max;
+        box.Value = n;
     }
 
     private static int AddPathField(Control parent, string label, TextBox box, int y, string filter, string title)
@@ -1629,6 +1744,12 @@ public sealed class MainForm : Form
                 : _progId.Text.Trim(),
             ["LOGO_OBJECT_MODE"] = "auto",
             ["LOGO_OBJECT_CUSTOM_METHODS"] = "",
+            ["LOGO_OBJECT_TIMEOUT_SEC"] = ((int)_objTimeoutSec.Value).ToString(),
+            ["LOGO_OBJECT_SESSION_HOURS"] = ((int)_objSessionHours.Value).ToString(),
+            ["LOGO_OBJECT_MAX_MEMORY_MB"] = ((int)_objMaxMemoryMb.Value).ToString(),
+            ["DATA_SYNC_INTERVAL_MINUTES"] = ((int)_dataSyncMinutes.Value).ToString(),
+            ["QUERY_CACHE_TTL_SEC"] = ((int)_queryCacheTtlSec.Value).ToString(),
+            ["QUERIES_GITHUB_SYNC_INTERVAL_MINUTES"] = ((int)_githubSyncMinutes.Value).ToString(),
             ["LOGO_OBJECT_USERNAME"] = logoUsername,
             ["LOGO_OBJECT_PASSWORD"] = logoPassword,
             ["LOGO_REST_USERNAME"] = logoUsername,
