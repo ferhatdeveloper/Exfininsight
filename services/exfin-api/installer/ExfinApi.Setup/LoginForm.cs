@@ -30,8 +30,8 @@ public sealed class LoginForm : Form
     public LoginForm()
     {
         Text = "EXFIN Insight — Giris";
-        Size = new Size(640, 500);
-        MinimumSize = new Size(600, 460);
+        Size = new Size(760, 500);
+        MinimumSize = new Size(720, 460);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -103,13 +103,13 @@ public sealed class LoginForm : Form
 
         _btnPrimary.Text = "Devam";
         _btnPrimary.Width = 120;
-        _btnPrimary.Location = new Point(480, 16);
+        _btnPrimary.Location = new Point(610, 16);
         UiTheme.StylePrimaryButton(_btnPrimary);
         _btnPrimary.Click += async (_, _) => await OnPrimaryAsync();
 
         _btnBack.Text = "Geri";
         _btnBack.Width = 90;
-        _btnBack.Location = new Point(378, 16);
+        _btnBack.Location = new Point(508, 16);
         _btnBack.Visible = false;
         UiTheme.StyleSecondaryButton(_btnBack);
         _btnBack.Click += (_, _) => ShowCredentialsStep();
@@ -133,7 +133,23 @@ public sealed class LoginForm : Form
             f.ShowDialog(this);
         };
 
-        var btnUpdate = new Button { Text = "Guncelle", Width = 100, Location = new Point(246, 16) };
+        var btnData = new Button { Text = "Veri guncelle", Width = 118, Location = new Point(246, 16) };
+        UiTheme.StyleSecondaryButton(btnData);
+        btnData.Click += async (_, _) =>
+        {
+            btnData.Enabled = false;
+            try
+            {
+                if (!int.TryParse(_apiPort.Text.Trim(), out var port)) port = 8000;
+                await DataRefreshHelper.RunInteractiveAsync(this, s => _status.Text = s, port);
+            }
+            finally
+            {
+                btnData.Enabled = true;
+            }
+        };
+
+        var btnUpdate = new Button { Text = "Surum", Width = 72, Location = new Point(372, 16) };
         UiTheme.StyleSecondaryButton(btnUpdate);
         btnUpdate.Click += async (_, _) =>
         {
@@ -150,6 +166,7 @@ public sealed class LoginForm : Form
 
         footer.Controls.Add(btnSetup);
         footer.Controls.Add(btnObjLog);
+        footer.Controls.Add(btnData);
         footer.Controls.Add(btnUpdate);
         footer.Controls.Add(_btnBack);
         footer.Controls.Add(_btnPrimary);

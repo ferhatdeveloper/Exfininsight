@@ -90,16 +90,33 @@ public sealed class MainForm : Form
         var footer = UiTheme.CreateFooter(80);
         _status.AutoSize = false;
         _status.Location = new Point(20, 14);
-        _status.Size = new Size(360, 52);
+        _status.Size = new Size(250, 52);
         UiTheme.StyleLabel(_status, muted: true);
         var detectedIp = ServiceHelper.GetPreferredIPv4();
         _status.Text = $"Kurulum dizini: {ServiceHelper.InstallDir}\nAlgilanan IP: {detectedIp}";
 
-        var btnSave = new Button { Text = "Kaydet ve kur", Width = 148, Location = new Point(720, 22) };
+        var btnSave = new Button { Text = "Kaydet ve kur", Width = 130, Location = new Point(750, 22) };
         UiTheme.StylePrimaryButton(btnSave);
         btnSave.Click += (_, _) => SaveAndInstall();
 
-        var btnUpdate = new Button { Text = "Guncelle", Width = 100, Location = new Point(612, 22) };
+        var btnData = new Button { Text = "Veri guncelle", Width = 118, Location = new Point(624, 22) };
+        UiTheme.StyleSecondaryButton(btnData);
+        btnData.Click += async (_, _) =>
+        {
+            btnData.Enabled = false;
+            try
+            {
+                if (!int.TryParse(_apiPort.Text.Trim(), out var port)) port = 8000;
+                await DataRefreshHelper.RunInteractiveAsync(this, s => _status.Text = s, port);
+                ReloadConnectionTestStatus();
+            }
+            finally
+            {
+                btnData.Enabled = true;
+            }
+        };
+
+        var btnUpdate = new Button { Text = "Surum", Width = 72, Location = new Point(544, 22) };
         UiTheme.StyleSecondaryButton(btnUpdate);
         btnUpdate.Click += async (_, _) =>
         {
@@ -114,11 +131,11 @@ public sealed class MainForm : Form
             }
         };
 
-        var btnTest = new Button { Text = "MSSQL test", Width = 100, Location = new Point(392, 22) };
+        var btnTest = new Button { Text = "MSSQL test", Width = 100, Location = new Point(268, 22) };
         UiTheme.StyleSecondaryButton(btnTest);
         btnTest.Click += (_, _) => TestMssql();
 
-        var btnObjLog = new Button { Text = "Object log", Width = 100, Location = new Point(500, 22) };
+        var btnObjLog = new Button { Text = "Object log", Width = 100, Location = new Point(376, 22) };
         UiTheme.StyleSecondaryButton(btnObjLog);
         btnObjLog.Click += (_, _) =>
         {
@@ -130,6 +147,7 @@ public sealed class MainForm : Form
         footer.Controls.Add(btnTest);
         footer.Controls.Add(btnObjLog);
         footer.Controls.Add(btnUpdate);
+        footer.Controls.Add(btnData);
         footer.Controls.Add(btnSave);
 
         Controls.Add(tabs);
@@ -700,6 +718,28 @@ public sealed class MainForm : Form
         }
         _integrations.EndUpdate();
         SyncDefaultFieldsToMssqlBoxes();
+    }
+
+    /// <summary>Veri guncelle sonrasi diskteki last_test alanlarini listeye yansit.</summary>
+    private void ReloadConnectionTestStatus()
+    {
+        var disk = FirmRegistry.ListLocalConnections();
+        foreach (var mem in _connections)
+        {
+            var row = disk.FirstOrDefault(c =>
+                string.Equals(c.Id, mem.Id, StringComparison.OrdinalIgnoreCase));
+            if (row is null) continue;
+            mem.LastTestAt = row.LastTestAt;
+            mem.LastTestStatus = row.LastTestStatus;
+        }
+        foreach (ListViewItem item in _integrations.Items)
+        {
+            if (item.Tag is not LocalConnection c) continue;
+            var test = c.LastTestStatus == "ok" ? "OK" : (c.LastTestStatus ?? "—");
+            if (c.IsDefault) test += " ★";
+            if (item.SubItems.Count > 5)
+                item.SubItems[5].Text = test;
+        }
     }
 
     private void SyncDefaultFieldsToMssqlBoxes()

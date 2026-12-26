@@ -16,9 +16,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Semver (tag api-setup-vX.Y.Z). Bos = 1.0.39'
+        description: 'Semver (tag api-setup-vX.Y.Z). Bos = 1.0.40'
         required: false
-        default: '1.0.39'
+        default: '1.0.40'
       create_release:
         description: 'GitHub Release olustur / guncelle'
         type: boolean
@@ -47,7 +47,7 @@ jobs:
             $ref = "${{ github.ref_name }}"
             if ($ref -match '^api-setup-v(.+)$') { $v = $Matches[1] }
           }
-          if ([string]::IsNullOrWhiteSpace($v)) { $v = "1.0.39" }
+          if ([string]::IsNullOrWhiteSpace($v)) { $v = "1.0.40" }
           $v = $v.TrimStart('v')
           echo "PACKAGE_VERSION=$v" >> $env:GITHUB_ENV
           echo "RELEASE_TAG=api-setup-v$v" >> $env:GITHUB_ENV
@@ -176,7 +176,7 @@ jobs:
 
           NSIS + WinForms + **ExfinApi.exe** (self-contained). **API / kullanici sunucusuna** kurun.
           SQL baska makinede olabilir; ODBC surucusu kurulumda **bu API sunucusuna** kurulur (yeni Windows: Driver 18, eski Windows: Driver 17 / yerlesik SQL Server).
-          lanly.app origin API sunucusunun LAN IP adresidir. Setup icinde **Guncelle** ile yeni paket alinabilir.
+          lanly.app origin API sunucusunun LAN IP adresidir. WinForms **Veri guncelle** cache + MSSQL yeniler; **Surum** yeni Setup paketini kurar.
           Python PATH gerekmez.
 
           ### Dosya
