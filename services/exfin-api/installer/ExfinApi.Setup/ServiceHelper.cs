@@ -42,6 +42,20 @@ public static class ServiceHelper
         return GetLocalIPv4Fallback();
     }
 
+    /// <summary>
+    /// Named lanly.app origin: LAN IPv4 of THIS API host.
+    /// Central tunnel connector is not on loopback of the API machine.
+    /// </summary>
+    public static string GetLanlyOriginUrl(int port)
+    {
+        var ip = GetLocalIPv4Fallback();
+        if (string.IsNullOrWhiteSpace(ip) || ip == "127.0.0.1")
+            ip = GetPreferredIPv4();
+        if (string.IsNullOrWhiteSpace(ip))
+            ip = "127.0.0.1";
+        return $"http://{ip}:{port}";
+    }
+
     /// <summary>True when GetPreferredIPv4 used a public endpoint (not local NIC).</summary>
     public static bool LastHostWasPublic { get; private set; }
 

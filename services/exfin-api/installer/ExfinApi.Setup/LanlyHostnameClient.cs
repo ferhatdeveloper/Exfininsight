@@ -63,6 +63,15 @@ public static class LanlyHostnameClient
                 Message = "Origin http(s):// olmali.",
             };
         }
+        if (IsLoopbackOrigin(origin))
+        {
+            return new Result
+            {
+                Ok = false,
+                Error = "origin_loopback",
+                Message = "Origin 127.0.0.1 olamaz; lanly.app tuneli API makinesinin LAN IP adresine gider.",
+            };
+        }
 
         var payload = new Dictionary<string, object?>
         {
@@ -135,6 +144,60 @@ public static class LanlyHostnameClient
                 Message = ex.Message,
             };
         }
+    }
+
+    public static bool IsLoopbackOrigin(string? origin)
+    {
+        var raw = (origin ?? "").Trim();
+        if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri))
+            return raw.Contains("127.0.0.1", StringComparison.OrdinalIgnoreCase)
+                || raw.Contains("localhost", StringComparison.OrdinalIgnoreCase);
+        var host = uri.Host;
+        return host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase)
+            || host.Equals("::1", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Public hostname gercekten bu API'ye gidiyor mu?
+    /// </summary>
+    public static async Task<(bool Ok, string Message)> VerifyPublicHealthAsync(
+        string publicUrl,
+        int attempts = 8,
+        CancellationToken ct = default)
+    {
+        var baseUrl = (publicUrl ?? "").Trim().TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(baseUrl))
+            return (false, "Public URL bos.");
+
+        Exception? last = null;
+        for (var i = 0; i < Math.Max(1, attempts); i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+                http.DefaultRequestHeaders.TryAddWithoutValidation(
+                    "User-Agent", "EXFIN-Insight-API-Setup/1.0");
+                using var res = await http.GetAsync(baseUrl + "/api/v1/health", ct)
+                    .ConfigureAwait(false);
+                var body = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                if (res.IsSuccessStatusCode
+                    && body.Contains("exfin-api", StringComparison.OrdinalIgnoreCase)
+                    && body.Contains("\"status\"", StringComparison.OrdinalIgnoreCase))
+                {
+                    return (true, "Public health OK: " + baseUrl);
+                }
+                last = new InvalidOperationException(
+                    $"HTTP {(int)res.StatusCode} {Trunc(body, 120)}");
+            }
+            catch (Exception ex)
+            {
+                last = ex;
+            }
+            await Task.Delay(1500, ct).ConfigureAwait(false);
+        }
+        return (false, last?.Message ?? "Public health yanit vermedi.");
     }
 
     private static string Trunc(string? s, int max)

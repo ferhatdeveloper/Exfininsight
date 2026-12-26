@@ -69,8 +69,8 @@ public sealed class MainForm : Form
     {
         _forceSetup = forceSetup;
         Text = "EXFIN API — Ilk kurulum";
-        Size = new Size(780, 820);
-        MinimumSize = new Size(700, 720);
+        Size = new Size(900, 820);
+        MinimumSize = new Size(820, 720);
         StartPosition = FormStartPosition.CenterScreen;
         UiTheme.ApplyForm(this);
 
@@ -90,20 +90,35 @@ public sealed class MainForm : Form
         var footer = UiTheme.CreateFooter(80);
         _status.AutoSize = false;
         _status.Location = new Point(20, 14);
-        _status.Size = new Size(460, 52);
+        _status.Size = new Size(360, 52);
         UiTheme.StyleLabel(_status, muted: true);
         var detectedIp = ServiceHelper.GetPreferredIPv4();
         _status.Text = $"Kurulum dizini: {ServiceHelper.InstallDir}\nAlgilanan IP: {detectedIp}";
 
-        var btnSave = new Button { Text = "Kaydet ve kur", Width = 148, Location = new Point(600, 22) };
+        var btnSave = new Button { Text = "Kaydet ve kur", Width = 148, Location = new Point(720, 22) };
         UiTheme.StylePrimaryButton(btnSave);
         btnSave.Click += (_, _) => SaveAndInstall();
 
-        var btnTest = new Button { Text = "MSSQL test", Width = 100, Location = new Point(380, 22) };
+        var btnUpdate = new Button { Text = "Guncelle", Width = 100, Location = new Point(612, 22) };
+        UiTheme.StyleSecondaryButton(btnUpdate);
+        btnUpdate.Click += async (_, _) =>
+        {
+            btnUpdate.Enabled = false;
+            try
+            {
+                await UpdateHelper.RunInteractiveAsync(this, s => _status.Text = s);
+            }
+            finally
+            {
+                btnUpdate.Enabled = true;
+            }
+        };
+
+        var btnTest = new Button { Text = "MSSQL test", Width = 100, Location = new Point(392, 22) };
         UiTheme.StyleSecondaryButton(btnTest);
         btnTest.Click += (_, _) => TestMssql();
 
-        var btnObjLog = new Button { Text = "Object log", Width = 100, Location = new Point(488, 22) };
+        var btnObjLog = new Button { Text = "Object log", Width = 100, Location = new Point(500, 22) };
         UiTheme.StyleSecondaryButton(btnObjLog);
         btnObjLog.Click += (_, _) =>
         {
@@ -114,6 +129,7 @@ public sealed class MainForm : Form
         footer.Controls.Add(_status);
         footer.Controls.Add(btnTest);
         footer.Controls.Add(btnObjLog);
+        footer.Controls.Add(btnUpdate);
         footer.Controls.Add(btnSave);
 
         Controls.Add(tabs);
@@ -1620,16 +1636,14 @@ public sealed class MainForm : Form
             {
                 _status.Text = "lanly.app hostname (Cloudflare DNS + tunnel)...";
                 Application.DoEvents();
-                var originIp = ServiceHelper.GetPreferredIPv4();
-                var originHttp = $"http://{originIp}:{apiPort}";
-                // Named tunnel tercihen loopback origin (cloudflared aynı makinede)
-                var lanlyOrigin = $"http://127.0.0.1:{apiPort}";
+                // Named tunel operator makinesinde calisir; origin API host LAN IP olmali.
+                var lanlyOrigin = ServiceHelper.GetLanlyOriginUrl(apiPort);
+                var originHttp = $"http://{ServiceHelper.GetPreferredIPv4()}:{apiPort}";
                 var lanly = LanlyHostnameClient.ProvisionAsync(firmCode, lanlyOrigin, firmName)
                     .GetAwaiter()
                     .GetResult();
-                if (!lanly.Ok)
+                if (!lanly.Ok && !string.Equals(originHttp, lanlyOrigin, StringComparison.OrdinalIgnoreCase))
                 {
-                    // Fallback: kamu/LAN origin (eski davranış)
                     lanly = LanlyHostnameClient.ProvisionAsync(firmCode, originHttp, firmName)
                         .GetAwaiter()
                         .GetResult();
@@ -1935,6 +1949,37 @@ public sealed class MainForm : Form
             _status.Text = ok
                 ? $"Servis kuruldu. Firma={firmCode} URL={clientUrl}"
                 : $"Servis uyarisi - kayit tamam. URL={clientUrl}";
+
+            if (ok && clientUrl.Contains(".lanly.app", StringComparison.OrdinalIgnoreCase))
+            {
+                _status.Text = "Public URL dogrulaniyor: " + clientUrl;
+                Application.DoEvents();
+                var verify = LanlyHostnameClient.VerifyPublicHealthAsync(clientUrl)
+                    .GetAwaiter()
+                    .GetResult();
+                if (!verify.Ok)
+                {
+                    var lanIpOrigin = ServiceHelper.GetLanlyOriginUrl(apiPort);
+                    _ = LanlyHostnameClient.ProvisionAsync(firmCode, lanIpOrigin, firmName)
+                        .GetAwaiter()
+                        .GetResult();
+                    verify = LanlyHostnameClient.VerifyPublicHealthAsync(clientUrl)
+                        .GetAwaiter()
+                        .GetResult();
+                }
+                if (verify.Ok)
+                {
+                    msg += "\nPublic URL: OK " + clientUrl;
+                    lanlyMsg = (lanlyMsg + " · public health OK").Trim(' ', '·');
+                }
+                else
+                {
+                    svcOk = false;
+                    msg += "\nPublic URL HATA: " + clientUrl + "\n" + verify.Message +
+                           "\nYerel API ayakta olsa da lanly.app origin LAN IP olmali.";
+                    _status.Text = "Public URL yanit vermiyor: " + clientUrl;
+                }
+            }
         }
         else
         {
