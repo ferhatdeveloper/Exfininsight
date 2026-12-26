@@ -9,20 +9,18 @@ if (-not $InstallDir) {
     $InstallDir = if ($env:EXFIN_API_HOME) { $env:EXFIN_API_HOME } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 }
 
+# Windows always has legacy "SQL Server". Only Driver 13/17/18 count as ready.
 $Preferred = @(
     'ODBC Driver 18 for SQL Server',
     'ODBC Driver 17 for SQL Server',
-    'ODBC Driver 13 for SQL Server',
-    'SQL Server Native Client 11.0',
-    'SQL Server'
+    'ODBC Driver 13 for SQL Server'
 )
 $DownloadUrl = 'https://go.microsoft.com/fwlink/?linkid=2378279'
 
 function Get-InstalledSqlOdbcDrivers {
     $names = New-Object System.Collections.Generic.List[string]
     $paths = @(
-        'HKLM:\SOFTWARE\ODBC\ODBCINST.INI\ODBC Drivers',
-        'HKLM:\SOFTWARE\WOW6432Node\ODBC\ODBCINST.INI\ODBC Drivers'
+        'HKLM:\SOFTWARE\ODBC\ODBCINST.INI\ODBC Drivers'
     )
     foreach ($p in $paths) {
         if (-not (Test-Path -LiteralPath $p)) { continue }

@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
-PREFERRED_DRIVERS = (
+MODERN_DRIVERS = (
     "ODBC Driver 18 for SQL Server",
     "ODBC Driver 17 for SQL Server",
     "ODBC Driver 13 for SQL Server",
+)
+
+# Windows ships legacy "SQL Server" (SQLSRV32). Do not treat it as sufficient.
+LEGACY_DRIVERS = (
     "SQL Server Native Client 11.0",
     "SQL Server",
 )
+
+PREFERRED_DRIVERS = MODERN_DRIVERS + LEGACY_DRIVERS
 
 DEFAULT_DRIVER = "ODBC Driver 18 for SQL Server"
 
@@ -31,12 +37,31 @@ def installed_sql_drivers() -> list[str]:
     return found
 
 
+def is_modern_driver(name: str | None) -> bool:
+    n = (name or "").strip().lower()
+    return any(n == d.lower() for d in MODERN_DRIVERS)
+
+
 def resolve_mssql_driver(requested: str | None = None) -> str:
     wanted = (requested or "").strip() or DEFAULT_DRIVER
     installed = installed_sql_drivers()
     if not installed:
         return wanted
-    for name in installed:
-        if name.lower() == wanted.lower():
-            return name
+    lower_map = {n.lower(): n for n in installed}
+    if is_modern_driver(wanted) and wanted.lower() in lower_map:
+        return lower_map[wanted.lower()]
+    for modern in MODERN_DRIVERS:
+        hit = lower_map.get(modern.lower())
+        if hit:
+            return hit
+    if wanted.lower() in lower_map:
+        return lower_map[wanted.lower()]
     return installed[0]
+
+
+def odbc_extra_attrs(driver: str, *, encrypt: bool, trust: bool) -> str:
+    if not is_modern_driver(driver):
+        return ""
+    encrypt_s = "yes" if encrypt else "no"
+    trust_s = "yes" if trust else "no"
+    return f"Encrypt={encrypt_s};TrustServerCertificate={trust_s};"

@@ -613,11 +613,8 @@ try {{
 
         var ensure = OdbcSupport.EnsureDriverInstalled();
         var drv = OdbcSupport.ResolveDriver(driver);
-        // Escape } in driver name for ODBC brace syntax
-        var drvEsc = drv.Replace("}", "}}");
-        var cs =
-            $"Driver={{{drvEsc}}};Server={host.Trim()},{port};Database={database.Trim()};" +
-            $"Uid={user.Trim()};Pwd={password};Encrypt=no;TrustServerCertificate=yes;";
+        var cs = OdbcSupport.BuildConnectionString(
+            drv, host, port, database, user, password);
 
         try
         {
@@ -641,6 +638,14 @@ try {{
             {
                 var extra = ensure.Ok ? "" : " " + ensure.Message;
                 return (false, OdbcSupport.MissingDriverMessage(driver) + extra);
+            }
+            if (msg.Contains("28000", StringComparison.OrdinalIgnoreCase) ||
+                msg.Contains("Login failed", StringComparison.OrdinalIgnoreCase))
+            {
+                return (false,
+                    "SQL kullanici/sifre reddedildi (login failed). " +
+                    "Sunucu ve port dogru; 'sa' sifresini ve SQL Server Authentication (mixed mode) acik oldugunu kontrol edin. " +
+                    "Surucu: " + drv + ". " + msg);
             }
             return (false, $"MSSQL baglanti hatasi: {msg}");
         }

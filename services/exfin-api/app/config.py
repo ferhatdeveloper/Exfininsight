@@ -390,7 +390,7 @@ class Settings(BaseSettings):
         p = port if port is not None else self.mssql_port
         uid = user if user is not None else self.mssql_user
         pwd = password if password is not None else self.mssql_password
-        from app.clients.odbc_driver import resolve_mssql_driver
+        from app.clients.odbc_driver import odbc_extra_attrs, resolve_mssql_driver
 
         drv = resolve_mssql_driver(driver or self.mssql_driver)
         enc = self.mssql_encrypt if encrypt is None else encrypt
@@ -399,16 +399,14 @@ class Settings(BaseSettings):
             if trust_server_certificate is None
             else trust_server_certificate
         )
-        encrypt_s = "yes" if enc else "no"
-        trust_s = "yes" if trust else "no"
+        extra = odbc_extra_attrs(drv, encrypt=enc, trust=trust)
         return (
             f"DRIVER={{{drv}}};"
             f"SERVER={h},{p};"
             f"DATABASE={db};"
             f"UID={uid};"
             f"PWD={pwd};"
-            f"Encrypt={encrypt_s};"
-            f"TrustServerCertificate={trust_s};"
+            f"{extra}"
         )
 
 

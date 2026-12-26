@@ -11,32 +11,50 @@ public static class OdbcSupport
     public const string Driver18 = "ODBC Driver 18 for SQL Server";
     public const string Driver17 = "ODBC Driver 17 for SQL Server";
 
-    private static readonly string[] Preferred =
+    // Windows always ships legacy "SQL Server" (SQLSRV32). That is NOT enough.
+    private static readonly string[] Modern =
     {
         Driver18,
         Driver17,
         "ODBC Driver 13 for SQL Server",
+    };
+
+    private static readonly string[] Legacy =
+    {
         "SQL Server Native Client 11.0",
         "SQL Server",
     };
 
+    private static readonly string[] Preferred = Modern.Concat(Legacy).ToArray();
+
     public static IReadOnlyList<string> ListInstalledSqlDrivers()
     {
         var found = new List<string>();
+        // Setup / API are win-x64; 32-bit drivers are invisible to this process.
         Collect(RegistryView.Registry64, found);
-        Collect(RegistryView.Registry32, found);
         return found;
     }
 
     public static string? BestInstalledDriver()
     {
+        return BestModernDriver() ?? BestLegacyDriver();
+    }
+
+    public static string? BestModernDriver()
+    {
         var installed = ListInstalledSqlDrivers();
-        foreach (var pref in Preferred)
+        foreach (var pref in Modern)
         {
             if (installed.Contains(pref, StringComparer.OrdinalIgnoreCase))
                 return pref;
         }
-        return installed.Count > 0 ? installed[0] : null;
+        return null;
+    }
+
+    public static bool IsModernDriver(string? name)
+    {
+        var n = (name ?? "").Trim();
+        return Modern.Contains(n, StringComparer.OrdinalIgnoreCase);
     }
 
     public static string ResolveDriver(string? requested)
@@ -44,16 +62,33 @@ public static class OdbcSupport
         var installed = ListInstalledSqlDrivers();
         var want = (requested ?? "").Trim();
         if (!string.IsNullOrWhiteSpace(want) &&
+            IsModernDriver(want) &&
             installed.Contains(want, StringComparer.OrdinalIgnoreCase))
             return want;
-        return BestInstalledDriver() ?? (string.IsNullOrWhiteSpace(want) ? Driver18 : want);
+        return BestModernDriver()
+            ?? BestLegacyDriver()
+            ?? (string.IsNullOrWhiteSpace(want) ? Driver18 : want);
+    }
+
+    public static string BuildConnectionString(
+        string driver, string host, int port, string database, string user, string password)
+    {
+        var drvEsc = driver.Replace("}", "}}");
+        var cs =
+            $"Driver={{{drvEsc}}};Server={host.Trim()},{port};Database={database.Trim()};" +
+            $"Uid={user.Trim()};Pwd={password};";
+        // Encrypt / TrustServerCertificate are Driver 13+ attributes.
+        // Legacy "SQL Server" returns 01S00 Gecersiz baglanti dize ozniteligi.
+        if (IsModernDriver(driver))
+            cs += "Encrypt=no;TrustServerCertificate=yes;";
+        return cs;
     }
 
     public static (bool Ok, string Message) EnsureDriverInstalled()
     {
-        var best = BestInstalledDriver();
-        if (!string.IsNullOrWhiteSpace(best))
-            return (true, "ODBC OK: " + best);
+        var modern = BestModernDriver();
+        if (!string.IsNullOrWhiteSpace(modern))
+            return (true, "ODBC OK: " + modern);
 
         var msi = FindMsi();
         if (msi is null)
@@ -62,9 +97,9 @@ public static class OdbcSupport
             if (File.Exists(script))
             {
                 var (ok, output) = RunPowerShell(script);
-                best = BestInstalledDriver();
-                if (!string.IsNullOrWhiteSpace(best))
-                    return (true, "ODBC kuruldu: " + best);
+                modern = BestModernDriver();
+                if (!string.IsNullOrWhiteSpace(modern))
+                    return (true, "ODBC kuruldu: " + modern);
                 return (false, string.IsNullOrWhiteSpace(output)
                     ? "ODBC Driver 18 kurulamadi (MSI yok / internet yok)."
                     : output);
@@ -75,9 +110,9 @@ public static class OdbcSupport
         }
 
         var code = RunMsiexec(msi);
-        best = BestInstalledDriver();
-        if (!string.IsNullOrWhiteSpace(best))
-            return (true, "ODBC kuruldu: " + best);
+        modern = BestModernDriver();
+        if (!string.IsNullOrWhiteSpace(modern))
+            return (true, "ODBC kuruldu: " + modern);
         return (false, "ODBC Driver 18 kurulumu basarisiz (msiexec " + code + ").");
     }
 
@@ -91,6 +126,17 @@ public static class OdbcSupport
             "Istenen: " + (string.IsNullOrWhiteSpace(requested) ? Driver17 : requested.Trim()) +
             ". Yuklu: " + listed +
             ". Kurulum ODBC Driver 18'i bu sunucuya kurar; sonra tekrar test edin.";
+    }
+
+    private static string? BestLegacyDriver()
+    {
+        var installed = ListInstalledSqlDrivers();
+        foreach (var pref in Legacy)
+        {
+            if (installed.Contains(pref, StringComparer.OrdinalIgnoreCase))
+                return pref;
+        }
+        return null;
     }
 
     private static void Collect(RegistryView view, List<string> found)
