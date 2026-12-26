@@ -612,43 +612,48 @@ try {{
         }
 
         var ensure = OdbcSupport.EnsureDriverInstalled();
-        var drv = OdbcSupport.ResolveDriver(driver);
-        var cs = OdbcSupport.BuildConnectionString(
-            drv, host, port, database, user, password);
+        string lastMsg = "";
+        string lastDrv = OdbcSupport.ResolveDriver(driver);
+        foreach (var drv in OdbcSupport.CandidateDrivers(driver))
+        {
+            lastDrv = drv;
+            var cs = OdbcSupport.BuildConnectionString(
+                drv, host, port, database, user, password);
+            try
+            {
+                using var conn = new System.Data.Odbc.OdbcConnection(cs);
+                conn.ConnectionTimeout = 8;
+                conn.Open();
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "SELECT 1";
+                cmd.CommandTimeout = 8;
+                var v = cmd.ExecuteScalar();
+                return (true,
+                    $"MSSQL OK ({host.Trim()}:{port}/{database.Trim()}) driver={drv} — SELECT 1 = {v}");
+            }
+            catch (Exception ex)
+            {
+                lastMsg = ex.Message ?? "";
+                if (lastMsg.Contains("28000", StringComparison.OrdinalIgnoreCase) ||
+                    lastMsg.Contains("Login failed", StringComparison.OrdinalIgnoreCase))
+                {
+                    return (false,
+                        "SQL kullanici/sifre reddedildi (login failed). " +
+                        "Sunucu ve port dogru; 'sa' sifresini ve SQL Server Authentication (mixed mode) acik oldugunu kontrol edin. " +
+                        "Surucu: " + drv + ". " + lastMsg);
+                }
+            }
+        }
 
-        try
+        if (lastMsg.Contains("IM002", StringComparison.OrdinalIgnoreCase) ||
+            lastMsg.Contains("data source name", StringComparison.OrdinalIgnoreCase) ||
+            lastMsg.Contains("Veri kaynağı adı", StringComparison.OrdinalIgnoreCase) ||
+            lastMsg.Contains("varsayılan sürücü", StringComparison.OrdinalIgnoreCase))
         {
-            using var conn = new System.Data.Odbc.OdbcConnection(cs);
-            conn.ConnectionTimeout = 8;
-            conn.Open();
-            using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT 1";
-            cmd.CommandTimeout = 8;
-            var v = cmd.ExecuteScalar();
-            return (true,
-                $"MSSQL OK ({host.Trim()}:{port}/{database.Trim()}) driver={drv} — SELECT 1 = {v}");
+            var extra = ensure.Ok ? "" : " " + ensure.Message;
+            return (false, OdbcSupport.MissingDriverMessage(driver) + extra);
         }
-        catch (Exception ex)
-        {
-            var msg = ex.Message ?? "";
-            if (msg.Contains("IM002", StringComparison.OrdinalIgnoreCase) ||
-                msg.Contains("data source name", StringComparison.OrdinalIgnoreCase) ||
-                msg.Contains("Veri kaynağı adı", StringComparison.OrdinalIgnoreCase) ||
-                msg.Contains("varsayılan sürücü", StringComparison.OrdinalIgnoreCase))
-            {
-                var extra = ensure.Ok ? "" : " " + ensure.Message;
-                return (false, OdbcSupport.MissingDriverMessage(driver) + extra);
-            }
-            if (msg.Contains("28000", StringComparison.OrdinalIgnoreCase) ||
-                msg.Contains("Login failed", StringComparison.OrdinalIgnoreCase))
-            {
-                return (false,
-                    "SQL kullanici/sifre reddedildi (login failed). " +
-                    "Sunucu ve port dogru; 'sa' sifresini ve SQL Server Authentication (mixed mode) acik oldugunu kontrol edin. " +
-                    "Surucu: " + drv + ". " + msg);
-            }
-            return (false, $"MSSQL baglanti hatasi: {msg}");
-        }
+        return (false, $"MSSQL baglanti hatasi: {lastMsg} (son surucu: {lastDrv})");
     }
 
     /// <summary>

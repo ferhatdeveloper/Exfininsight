@@ -93,26 +93,34 @@ Copy-Item (Join-Path $InstallerRoot "create-desktop-shortcut.ps1") $Stage -Force
 Copy-Item (Join-Path $InstallerRoot "diagnose-service.ps1") $Stage -Force
 Copy-Item (Join-Path $InstallerRoot "ensure-odbc-driver.ps1") $Stage -Force
 
-# Microsoft ODBC Driver 18 x64 — installed on the API host (SQL may be remote)
-$odbcUrl = "https://go.microsoft.com/fwlink/?linkid=2378279"
-$odbcTools = Join-Path $InstallerRoot "tools\msodbcsql.msi"
+# Microsoft ODBC Driver 18 + 17 x64 — OS picks which one to install on the API host
 $odbcStageDir = Join-Path $Stage "redist"
 New-Item -ItemType Directory -Force -Path $odbcStageDir | Out-Null
-$odbcStage = Join-Path $odbcStageDir "msodbcsql.msi"
-if (-not (Test-Path -LiteralPath $odbcTools)) {
-    Write-Host "Downloading Microsoft ODBC Driver 18 x64 MSI..."
-    New-Item -ItemType Directory -Force -Path (Join-Path $InstallerRoot "tools") | Out-Null
-    Invoke-WebRequest -Uri $odbcUrl -OutFile $odbcTools -UseBasicParsing
+New-Item -ItemType Directory -Force -Path (Join-Path $InstallerRoot "tools") | Out-Null
+
+function Get-OdbcMsi([string]$Url, [string]$ToolsName, [string]$Label) {
+    $toolsPath = Join-Path $InstallerRoot ("tools\" + $ToolsName)
+    if (-not (Test-Path -LiteralPath $toolsPath)) {
+        Write-Host ("Downloading Microsoft " + $Label + " x64 MSI...")
+        Invoke-WebRequest -Uri $Url -OutFile $toolsPath -UseBasicParsing
+    }
+    if (-not (Test-Path -LiteralPath $toolsPath)) {
+        Write-Error ($ToolsName + " missing after download: " + $toolsPath)
+    }
+    $item = Get-Item -LiteralPath $toolsPath
+    if ($item.Length -lt 1MB) {
+        Write-Error ($ToolsName + " too small: " + $item.Length)
+    }
+    return $item
 }
-if (-not (Test-Path -LiteralPath $odbcTools)) {
-    Write-Error "msodbcsql.msi missing after download: $odbcTools"
-}
-$odbcItem = Get-Item -LiteralPath $odbcTools
-if ($odbcItem.Length -lt 1MB) {
-    Write-Error ("msodbcsql.msi too small: " + $odbcItem.Length)
-}
-Copy-Item $odbcTools $odbcStage -Force
-Write-Host ("Staging ODBC MSI: " + [math]::Round($odbcItem.Length / 1MB, 2) + " MB")
+
+$odbc18 = Get-OdbcMsi "https://go.microsoft.com/fwlink/?linkid=2378279" "msodbcsql18.msi" "ODBC Driver 18"
+$odbc17 = Get-OdbcMsi "https://go.microsoft.com/fwlink/?linkid=2266337" "msodbcsql17.msi" "ODBC Driver 17"
+Copy-Item $odbc18.FullName (Join-Path $odbcStageDir "msodbcsql18.msi") -Force
+Copy-Item $odbc18.FullName (Join-Path $odbcStageDir "msodbcsql.msi") -Force
+Copy-Item $odbc17.FullName (Join-Path $odbcStageDir "msodbcsql17.msi") -Force
+Write-Host ("Staging ODBC Driver 18 MSI: " + [math]::Round($odbc18.Length / 1MB, 2) + " MB")
+Write-Host ("Staging ODBC Driver 17 MSI: " + [math]::Round($odbc17.Length / 1MB, 2) + " MB")
 
 # Batch launcher: no here-string. Build @echo off with string concat (ASCII).
 $echoOff = '@' + 'echo off'

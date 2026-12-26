@@ -108,18 +108,32 @@ class MssqlClient:
         limit = max_rows or self.settings.mssql_max_rows
         # Never log password — only host/db for diagnostics
         logger.debug("MSSQL connect host=%s database=%s", host or self.settings.mssql_host, database or self.settings.mssql_database)
-        conn_str = self._conn_str(
-            host=host,
-            database=database,
-            port=port,
-            user=user,
-            password=password,
-            driver=driver,
-            encrypt=encrypt,
-            trust_server_certificate=trust_server_certificate,
+        from app.clients.odbc_driver import connect_with_driver_fallback
+
+        h = host or self.settings.mssql_host
+        db = database or self.settings.mssql_database
+        p = port if port is not None else self.settings.mssql_port
+        uid = user if user is not None else self.settings.mssql_user
+        pwd = password if password is not None else self.settings.mssql_password
+        enc = self.settings.mssql_encrypt if encrypt is None else encrypt
+        trust = (
+            self.settings.mssql_trust_server_certificate
+            if trust_server_certificate is None
+            else trust_server_certificate
         )
         try:
-            conn = pyodbc.connect(conn_str, timeout=self.settings.mssql_query_timeout_sec)
+            conn = connect_with_driver_fallback(
+                pyodbc,
+                host=h,
+                port=int(p),
+                database=db,
+                user=uid,
+                password=pwd,
+                driver=driver or self.settings.mssql_driver,
+                encrypt=bool(enc),
+                trust=bool(trust),
+                timeout=int(self.settings.mssql_query_timeout_sec),
+            )
         except Exception as e:
             raise MssqlError(f"MSSQL connection failed: {e}", status_code=502) from e
 

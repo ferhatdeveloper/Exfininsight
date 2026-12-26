@@ -5,24 +5,35 @@ namespace ExfinApi.Setup;
 
 /// <summary>
 /// ODBC driver lives on the API/Setup host. Remote SQL only needs host/port.
+/// New Windows: Driver 18. Older Windows: Driver 17, then Native Client / built-in SQL Server.
 /// </summary>
 public static class OdbcSupport
 {
     public const string Driver18 = "ODBC Driver 18 for SQL Server";
     public const string Driver17 = "ODBC Driver 17 for SQL Server";
+    public const string Driver13 = "ODBC Driver 13 for SQL Server";
+    public const string Driver11 = "ODBC Driver 11 for SQL Server";
+    public const string NativeClient11 = "SQL Server Native Client 11.0";
+    public const string NativeClient10 = "SQL Server Native Client 10.0";
+    public const string LegacySqlServer = "SQL Server";
 
-    // Windows always ships legacy "SQL Server" (SQLSRV32). That is NOT enough.
+    public const string Driver18Url = "https://go.microsoft.com/fwlink/?linkid=2378279";
+    // 17.10.6.1: broader older-Windows coverage than the newest 17.x line.
+    public const string Driver17Url = "https://go.microsoft.com/fwlink/?linkid=2266337";
+
     private static readonly string[] Modern =
     {
         Driver18,
         Driver17,
-        "ODBC Driver 13 for SQL Server",
+        Driver13,
+        Driver11,
     };
 
     private static readonly string[] Legacy =
     {
-        "SQL Server Native Client 11.0",
-        "SQL Server",
+        NativeClient11,
+        NativeClient10,
+        LegacySqlServer,
     };
 
     private static readonly string[] Preferred = Modern.Concat(Legacy).ToArray();
@@ -30,7 +41,6 @@ public static class OdbcSupport
     public static IReadOnlyList<string> ListInstalledSqlDrivers()
     {
         var found = new List<string>();
-        // Setup / API are win-x64; 32-bit drivers are invisible to this process.
         Collect(RegistryView.Registry64, found);
         return found;
     }
@@ -57,17 +67,46 @@ public static class OdbcSupport
         return Modern.Contains(n, StringComparer.OrdinalIgnoreCase);
     }
 
+    public static bool SupportsEncryptAttrs(string? name)
+    {
+        var n = (name ?? "").Trim();
+        if (string.IsNullOrWhiteSpace(n)) return false;
+        if (n.Equals(LegacySqlServer, StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (IsModernDriver(n)) return true;
+        if (n.IndexOf("Native Client", StringComparison.OrdinalIgnoreCase) >= 0)
+            return true;
+        return false;
+    }
+
     public static string ResolveDriver(string? requested)
     {
         var installed = ListInstalledSqlDrivers();
         var want = (requested ?? "").Trim();
         if (!string.IsNullOrWhiteSpace(want) &&
-            IsModernDriver(want) &&
             installed.Contains(want, StringComparer.OrdinalIgnoreCase))
             return want;
-        return BestModernDriver()
-            ?? BestLegacyDriver()
-            ?? (string.IsNullOrWhiteSpace(want) ? Driver18 : want);
+        return BestInstalledDriver()
+            ?? (string.IsNullOrWhiteSpace(want) ? PreferredDriverForThisWindows() : want);
+    }
+
+    public static IReadOnlyList<string> CandidateDrivers(string? requested)
+    {
+        var installed = ListInstalledSqlDrivers();
+        var list = new List<string>();
+        void Add(string? name)
+        {
+            var n = (name ?? "").Trim();
+            if (n.Length == 0) return;
+            if (!list.Contains(n, StringComparer.OrdinalIgnoreCase))
+                list.Add(n);
+        }
+
+        Add(ResolveDriver(requested));
+        foreach (var d in installed) Add(d);
+        if (list.Count == 0)
+            Add(string.IsNullOrWhiteSpace(requested) ? PreferredDriverForThisWindows() : requested);
+        return list;
     }
 
     public static string BuildConnectionString(
@@ -77,9 +116,8 @@ public static class OdbcSupport
         var cs =
             $"Driver={{{drvEsc}}};Server={host.Trim()},{port};Database={database.Trim()};" +
             $"Uid={user.Trim()};Pwd={password};";
-        // Encrypt / TrustServerCertificate are Driver 13+ attributes.
-        // Legacy "SQL Server" returns 01S00 Gecersiz baglanti dize ozniteligi.
-        if (IsModernDriver(driver))
+        // Encrypt / TrustServerCertificate are invalid on the built-in "SQL Server" driver (01S00).
+        if (SupportsEncryptAttrs(driver))
             cs += "Encrypt=no;TrustServerCertificate=yes;";
         return cs;
     }
@@ -90,30 +128,48 @@ public static class OdbcSupport
         if (!string.IsNullOrWhiteSpace(modern))
             return (true, "ODBC OK: " + modern);
 
-        var msi = FindMsi();
-        if (msi is null)
+        var notes = new List<string>();
+        foreach (var pack in PreferredInstallersForThisWindows())
         {
-            var script = Path.Combine(ServiceHelper.InstallDir, "ensure-odbc-driver.ps1");
-            if (File.Exists(script))
+            var msi = FindMsi(pack.FileNames);
+            if (msi is null)
+                msi = TryDownloadMsi(pack.Url, pack.FileNames[0]);
+            if (msi is null)
             {
-                var (ok, output) = RunPowerShell(script);
-                modern = BestModernDriver();
-                if (!string.IsNullOrWhiteSpace(modern))
-                    return (true, "ODBC kuruldu: " + modern);
-                return (false, string.IsNullOrWhiteSpace(output)
-                    ? "ODBC Driver 18 kurulamadi (MSI yok / internet yok)."
-                    : output);
+                notes.Add(pack.Label + " MSI yok");
+                continue;
             }
-            return (false,
-                "Bu API sunucusunda SQL Server ODBC surucusu yok. " +
-                "DB uzak olsa da surucu bu makineye kurulur. redist\\msodbcsql.msi bulunamadi.");
+
+            var code = RunMsiexec(msi);
+            modern = BestModernDriver();
+            if (!string.IsNullOrWhiteSpace(modern))
+                return (true, "ODBC kuruldu: " + modern);
+            notes.Add(pack.Label + " msiexec " + code);
         }
 
-        var code = RunMsiexec(msi);
-        modern = BestModernDriver();
-        if (!string.IsNullOrWhiteSpace(modern))
-            return (true, "ODBC kuruldu: " + modern);
-        return (false, "ODBC Driver 18 kurulumu basarisiz (msiexec " + code + ").");
+        var script = Path.Combine(ServiceHelper.InstallDir, "ensure-odbc-driver.ps1");
+        if (File.Exists(script))
+        {
+            var (_, output) = RunPowerShell(script);
+            modern = BestModernDriver();
+            if (!string.IsNullOrWhiteSpace(modern))
+                return (true, "ODBC kuruldu: " + modern);
+            if (!string.IsNullOrWhiteSpace(output))
+                notes.Add(output);
+        }
+
+        var fallback = BestLegacyDriver();
+        if (!string.IsNullOrWhiteSpace(fallback))
+        {
+            return (true,
+                "ODBC OK: " + fallback +
+                " (bu Windows surumunde modern surucu kurulamadi; yerlesik surucu kullanilacak)");
+        }
+
+        var detail = notes.Count == 0 ? "MSI yok / internet yok" : string.Join("; ", notes);
+        return (false,
+            "Bu API sunucusunda SQL Server ODBC surucusu yok. " +
+            "DB uzak olsa da surucu bu makineye kurulur. " + detail);
     }
 
     public static string MissingDriverMessage(string? requested)
@@ -123,9 +179,48 @@ public static class OdbcSupport
         return
             "ODBC IM002: istenen surucu bu API sunucusunda kayitli degil. " +
             "SQL IP dogru olsa da surucu DB sunucusuna degil, API/Setup makinesine kurulur. " +
-            "Istenen: " + (string.IsNullOrWhiteSpace(requested) ? Driver17 : requested.Trim()) +
+            "Istenen: " + (string.IsNullOrWhiteSpace(requested) ? PreferredDriverForThisWindows() : requested.Trim()) +
             ". Yuklu: " + listed +
-            ". Kurulum ODBC Driver 18'i bu sunucuya kurar; sonra tekrar test edin.";
+            ". Kurulum yeni Windows'ta Driver 18, eski Windows'ta Driver 17 dener; sonra tekrar test edin.";
+    }
+
+    public static bool PrefersDriver18()
+    {
+        // Driver 18: Windows 10 1607+ / Server 2016+ (build 14393).
+        return WindowsBuild() >= 14393;
+    }
+
+    public static string PreferredDriverForThisWindows()
+    {
+        return PrefersDriver18() ? Driver18 : Driver17;
+    }
+
+    private static int WindowsBuild()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+            var raw = key?.GetValue("CurrentBuildNumber") as string
+                      ?? key?.GetValue("CurrentBuild") as string;
+            if (int.TryParse(raw, out var build) && build > 0)
+                return build;
+        }
+        catch
+        {
+            // fall through
+        }
+        var v = Environment.OSVersion.Version;
+        if (v.Major >= 10) return 14393;
+        return 0;
+    }
+
+    private sealed record InstallerPack(string Label, string Url, string[] FileNames);
+
+    private static InstallerPack[] PreferredInstallersForThisWindows()
+    {
+        var d18 = new InstallerPack("Driver 18", Driver18Url, new[] { "msodbcsql18.msi", "msodbcsql.msi" });
+        var d17 = new InstallerPack("Driver 17", Driver17Url, new[] { "msodbcsql17.msi" });
+        return PrefersDriver18() ? new[] { d18, d17 } : new[] { d17, d18 };
     }
 
     private static string? BestLegacyDriver()
@@ -160,7 +255,7 @@ public static class OdbcSupport
         }
     }
 
-    private static string? FindMsi()
+    private static string? FindMsi(IEnumerable<string> names)
     {
         var roots = new[]
         {
@@ -170,13 +265,35 @@ public static class OdbcSupport
         foreach (var root in roots)
         {
             if (string.IsNullOrWhiteSpace(root)) continue;
-            foreach (var rel in new[] { Path.Combine("redist", "msodbcsql.msi"), "msodbcsql.msi" })
+            foreach (var name in names)
             {
-                var p = Path.Combine(root, rel);
-                if (File.Exists(p)) return p;
+                foreach (var rel in new[] { Path.Combine("redist", name), name })
+                {
+                    var p = Path.Combine(root, rel);
+                    if (File.Exists(p)) return p;
+                }
             }
         }
         return null;
+    }
+
+    private static string? TryDownloadMsi(string url, string fileName)
+    {
+        try
+        {
+            var redist = Path.Combine(ServiceHelper.InstallDir, "redist");
+            Directory.CreateDirectory(redist);
+            var dest = Path.Combine(redist, fileName);
+            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+            var bytes = http.GetByteArrayAsync(url).GetAwaiter().GetResult();
+            if (bytes.Length < 1_000_000) return null;
+            File.WriteAllBytes(dest, bytes);
+            return dest;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static int RunMsiexec(string msi)

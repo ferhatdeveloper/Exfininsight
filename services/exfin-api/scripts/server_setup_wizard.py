@@ -110,14 +110,24 @@ def test_mssql(
         import pyodbc  # type: ignore
     except ImportError:
         return False, "pyodbc yok. pip install pyodbc (ve ODBC Driver for SQL Server)"
-    enc = "yes" if encrypt else "no"
-    tr = "yes" if trust else "no"
-    cs = (
-        f"DRIVER={{{driver}}};SERVER={host},{port};DATABASE={database};"
-        f"UID={user};PWD={password};Encrypt={enc};TrustServerCertificate={tr};"
-    )
     try:
-        conn = pyodbc.connect(cs, timeout=8)
+        root = str(ROOT)
+        if root not in sys.path:
+            sys.path.insert(0, root)
+        from app.clients.odbc_driver import connect_with_driver_fallback
+
+        conn = connect_with_driver_fallback(
+            pyodbc,
+            host=host,
+            port=int(port),
+            database=database,
+            user=user,
+            password=password,
+            driver=driver,
+            encrypt=encrypt,
+            trust=trust,
+            timeout=8,
+        )
         cur = conn.cursor()
         cur.execute("SELECT 1")
         cur.fetchone()

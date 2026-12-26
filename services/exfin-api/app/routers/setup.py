@@ -591,22 +591,22 @@ async def setup_test_mssql(body: MssqlTestPayload):
             detail="pyodbc yüklü değil. pip install pyodbc",
         ) from e
 
-    from app.clients.odbc_driver import odbc_extra_attrs, resolve_mssql_driver
+    from app.clients.odbc_driver import connect_with_driver_fallback, resolve_mssql_driver
 
     driver = resolve_mssql_driver(body.driver)
-    extra = odbc_extra_attrs(
-        driver, encrypt=bool(body.encrypt), trust=bool(body.trust_server_certificate)
-    )
-    cs = (
-        f"DRIVER={{{driver}}};"
-        f"SERVER={body.host},{body.port};"
-        f"DATABASE={body.database};"
-        f"UID={body.username};"
-        f"PWD={body.password};"
-        f"{extra}"
-    )
     try:
-        conn = pyodbc.connect(cs, timeout=8)
+        conn = connect_with_driver_fallback(
+            pyodbc,
+            host=body.host,
+            port=int(body.port),
+            database=body.database,
+            user=body.username,
+            password=body.password,
+            driver=driver,
+            encrypt=bool(body.encrypt),
+            trust=bool(body.trust_server_certificate),
+            timeout=8,
+        )
         cur = conn.cursor()
         cur.execute("SELECT 1")
         cur.fetchone()

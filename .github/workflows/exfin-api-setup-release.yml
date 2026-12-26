@@ -16,9 +16,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Semver (tag api-setup-vX.Y.Z). Bos = 1.0.37'
+        description: 'Semver (tag api-setup-vX.Y.Z). Bos = 1.0.38'
         required: false
-        default: '1.0.37'
+        default: '1.0.38'
       create_release:
         description: 'GitHub Release olustur / guncelle'
         type: boolean
@@ -47,7 +47,7 @@ jobs:
             $ref = "${{ github.ref_name }}"
             if ($ref -match '^api-setup-v(.+)$') { $v = $Matches[1] }
           }
-          if ([string]::IsNullOrWhiteSpace($v)) { $v = "1.0.37" }
+          if ([string]::IsNullOrWhiteSpace($v)) { $v = "1.0.38" }
           $v = $v.TrimStart('v')
           echo "PACKAGE_VERSION=$v" >> $env:GITHUB_ENV
           echo "RELEASE_TAG=api-setup-v$v" >> $env:GITHUB_ENV
@@ -147,8 +147,10 @@ jobs:
           if (-not (Test-Path $staged)) { throw "payload\ExfinApi.exe missing after build" }
           $stagedNssm = Join-Path (Get-Location) "payload\nssm.exe"
           if (-not (Test-Path $stagedNssm)) { throw "payload\nssm.exe missing after build" }
-          $stagedOdbc = Join-Path (Get-Location) "payload\redist\msodbcsql.msi"
-          if (-not (Test-Path $stagedOdbc)) { throw "payload\redist\msodbcsql.msi missing after build" }
+          $stagedOdbc = Join-Path (Get-Location) "payload\redist\msodbcsql18.msi"
+          if (-not (Test-Path $stagedOdbc)) { throw "payload\redist\msodbcsql18.msi missing after build" }
+          $stagedOdbc17 = Join-Path (Get-Location) "payload\redist\msodbcsql17.msi"
+          if (-not (Test-Path $stagedOdbc17)) { throw "payload\redist\msodbcsql17.msi missing after build" }
           echo "INSTALLER_PATH=$($item.FullName)" >> $env:GITHUB_ENV
 
       - name: Upload artifact
@@ -173,7 +175,7 @@ jobs:
           ## EXFIN Insight API - veri sunucusu kurulumu
 
           NSIS + WinForms + **ExfinApi.exe** (self-contained). **API / kullanici sunucusuna** kurun.
-          SQL baska makinede olabilir; ODBC Driver 18 kurulumda **bu API sunucusuna** kurulur.
+          SQL baska makinede olabilir; ODBC surucusu kurulumda **bu API sunucusuna** kurulur (yeni Windows: Driver 18, eski Windows: Driver 17 / yerlesik SQL Server).
           Python PATH gerekmez.
 
           ### Dosya
