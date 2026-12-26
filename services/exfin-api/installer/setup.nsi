@@ -236,6 +236,17 @@ Section "EXFIN API" SecMain
 
   Call RestoreEnvFile
 
+  ; ODBC driver belongs on THIS API host, even when MSSQL is a remote server.
+  DetailPrint "Ensuring Microsoft ODBC Driver for SQL Server..."
+  IfFileExists "$INSTDIR\ensure-odbc-driver.ps1" 0 odbc_skip
+    nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\ensure-odbc-driver.ps1" -InstallDir "$INSTDIR"'
+    Pop $0
+    DetailPrint "ODBC ensure exit=$0"
+    Goto odbc_done
+  odbc_skip:
+    DetailPrint "ensure-odbc-driver.ps1 missing (skip)"
+  odbc_done:
+
   FileOpen $0 "$INSTDIR\exfin_install_prefix.txt" w
   FileWrite $0 "$INSTDIR"
   FileClose $0

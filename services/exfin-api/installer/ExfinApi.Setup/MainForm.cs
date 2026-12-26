@@ -124,10 +124,10 @@ public sealed class MainForm : Form
         _logoUser.Text = "";
         _logoPass.Text = "";
         SyncLogoCredentialsHint();
-        _mssqlHost.Text = "127.0.0.1";
+        _mssqlHost.Text = "";
         _mssqlPort.Text = "1433";
         _mssqlUser.Text = "sa";
-        _driver.Text = "ODBC Driver 17 for SQL Server";
+        _driver.Text = OdbcSupport.ResolveDriver(null);
         _progId.Text = "UnityObjects.UnityApplication";
         _apiPort.Text = "8000";
         _firm.Text = "001";
@@ -263,9 +263,7 @@ public sealed class MainForm : Form
                 MssqlDatabase = _mssqlDb.Text.Trim(),
                 MssqlUser = _mssqlUser.Text.Trim(),
                 MssqlPassword = _mssqlPass.Text,
-                MssqlDriver = string.IsNullOrWhiteSpace(_driver.Text)
-                    ? "ODBC Driver 17 for SQL Server"
-                    : _driver.Text.Trim(),
+                MssqlDriver = OdbcSupport.ResolveDriver(_driver.Text),
                 LogoUsername = DefaultLoginCredentials.LogoUsername,
                 LogoPassword = DefaultLoginCredentials.LogoPassword,
                 IsDefault = true,
@@ -653,7 +651,8 @@ public sealed class MainForm : Form
         _integrationsHint.Location = new Point(16, 368);
         _integrationsHint.Size = new Size(660, 100);
         _integrationsHint.Text =
-            "LAN ornek (tek Hub @ .9): LOGO2026 = 127.0.0.1, LOGO2025 = 192.168.1.10.\n" +
+            "SQL ayni makinede: 127.0.0.1. SQL uzak sunucuda: DB IP (ornek 192.168.0.221) + 1433.\n" +
+            "ODBC surucusu DB'de degil, bu API sunucusunda olmali; kurulum Driver 18'i buraya kurar.\n" +
             "Farkli SQL host = iki satir; her biri ayri tenant_code (login dataset).\n" +
             "Varsayilan → .env MSSQL_* ve servis baslangic baglantisi.\n" +
             "ADMIN / 142536 bos birakilirsa her baglantiya yazilir.\n" +
@@ -697,7 +696,7 @@ public sealed class MainForm : Form
         _mssqlDb.Text = d.MssqlDatabase;
         _mssqlUser.Text = d.MssqlUser;
         _mssqlPass.Text = d.MssqlPassword;
-        _driver.Text = d.MssqlDriver;
+        _driver.Text = OdbcSupport.ResolveDriver(d.MssqlDriver);
         if (!string.IsNullOrWhiteSpace(d.FirmNo)) _firm.Text = d.FirmNo;
         if (!string.IsNullOrWhiteSpace(d.Period)) _period.Text = d.Period;
     }
@@ -712,12 +711,10 @@ public sealed class MainForm : Form
     {
         var seed = new LocalConnection
         {
-            MssqlHost = string.IsNullOrWhiteSpace(_mssqlHost.Text) ? "127.0.0.1" : _mssqlHost.Text.Trim(),
+            MssqlHost = _mssqlHost.Text.Trim(),
             MssqlPort = int.TryParse(_mssqlPort.Text, out var p) ? p : 1433,
             MssqlUser = string.IsNullOrWhiteSpace(_mssqlUser.Text) ? "sa" : _mssqlUser.Text.Trim(),
-            MssqlDriver = string.IsNullOrWhiteSpace(_driver.Text)
-                ? "ODBC Driver 17 for SQL Server"
-                : _driver.Text.Trim(),
+            MssqlDriver = OdbcSupport.ResolveDriver(_driver.Text),
             FirmNo = string.IsNullOrWhiteSpace(_firm.Text) ? "001" : _firm.Text.Trim(),
             Period = string.IsNullOrWhiteSpace(_period.Text) ? "01" : _period.Text.Trim(),
             LogoUsername = string.IsNullOrWhiteSpace(_logoUser.Text)

@@ -591,10 +591,13 @@ async def setup_test_mssql(body: MssqlTestPayload):
             detail="pyodbc yüklü değil. pip install pyodbc",
         ) from e
 
+    from app.clients.odbc_driver import resolve_mssql_driver
+
     encrypt = "yes" if body.encrypt else "no"
     trust = "yes" if body.trust_server_certificate else "no"
+    driver = resolve_mssql_driver(body.driver)
     cs = (
-        f"DRIVER={{{body.driver}}};"
+        f"DRIVER={{{driver}}};"
         f"SERVER={body.host},{body.port};"
         f"DATABASE={body.database};"
         f"UID={body.username};"

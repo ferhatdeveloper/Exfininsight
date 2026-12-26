@@ -9,6 +9,8 @@ coverage/
 .vite/
 services/exfin-api/installer/payload/**
 !services/exfin-api/installer/payload/.gitkeep
+services/exfin-api/installer/tools/*.msi
+services/exfin-api/installer/tools/*.exe
 services/exfin-api/installer/output/
 services/exfin-api/installer/**/bin/
 services/exfin-api/installer/**/obj/

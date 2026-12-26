@@ -91,6 +91,28 @@ Copy-Item (Join-Path $InstallerRoot "install-service.ps1") $Stage -Force
 Copy-Item (Join-Path $InstallerRoot "uninstall-service.ps1") $Stage -Force
 Copy-Item (Join-Path $InstallerRoot "create-desktop-shortcut.ps1") $Stage -Force
 Copy-Item (Join-Path $InstallerRoot "diagnose-service.ps1") $Stage -Force
+Copy-Item (Join-Path $InstallerRoot "ensure-odbc-driver.ps1") $Stage -Force
+
+# Microsoft ODBC Driver 18 x64 — installed on the API host (SQL may be remote)
+$odbcUrl = "https://go.microsoft.com/fwlink/?linkid=2378279"
+$odbcTools = Join-Path $InstallerRoot "tools\msodbcsql.msi"
+$odbcStageDir = Join-Path $Stage "redist"
+New-Item -ItemType Directory -Force -Path $odbcStageDir | Out-Null
+$odbcStage = Join-Path $odbcStageDir "msodbcsql.msi"
+if (-not (Test-Path -LiteralPath $odbcTools)) {
+    Write-Host "Downloading Microsoft ODBC Driver 18 x64 MSI..."
+    New-Item -ItemType Directory -Force -Path (Join-Path $InstallerRoot "tools") | Out-Null
+    Invoke-WebRequest -Uri $odbcUrl -OutFile $odbcTools -UseBasicParsing
+}
+if (-not (Test-Path -LiteralPath $odbcTools)) {
+    Write-Error "msodbcsql.msi missing after download: $odbcTools"
+}
+$odbcItem = Get-Item -LiteralPath $odbcTools
+if ($odbcItem.Length -lt 1MB) {
+    Write-Error ("msodbcsql.msi too small: " + $odbcItem.Length)
+}
+Copy-Item $odbcTools $odbcStage -Force
+Write-Host ("Staging ODBC MSI: " + [math]::Round($odbcItem.Length / 1MB, 2) + " MB")
 
 # Batch launcher: no here-string. Build @echo off with string concat (ASCII).
 $echoOff = '@' + 'echo off'

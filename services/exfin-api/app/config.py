@@ -118,7 +118,7 @@ class Settings(BaseSettings):
     mssql_database: str = ""
     mssql_user: str = ""
     mssql_password: str = ""
-    mssql_driver: str = "ODBC Driver 17 for SQL Server"
+    mssql_driver: str = "ODBC Driver 18 for SQL Server"
     mssql_encrypt: bool = False
     mssql_trust_server_certificate: bool = True
     mssql_query_timeout_sec: int = 60
@@ -390,7 +390,9 @@ class Settings(BaseSettings):
         p = port if port is not None else self.mssql_port
         uid = user if user is not None else self.mssql_user
         pwd = password if password is not None else self.mssql_password
-        drv = driver or self.mssql_driver
+        from app.clients.odbc_driver import resolve_mssql_driver
+
+        drv = resolve_mssql_driver(driver or self.mssql_driver)
         enc = self.mssql_encrypt if encrypt is None else encrypt
         trust = (
             self.mssql_trust_server_certificate

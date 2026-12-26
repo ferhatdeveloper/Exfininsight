@@ -646,6 +646,15 @@ if ($Status) {
 # Install / uninstall / start require elevation (Program Files + service control).
 Assert-Administrator
 
+$odbcScript = Join-Path $Root 'ensure-odbc-driver.ps1'
+if (Test-Path -LiteralPath $odbcScript) {
+    Write-Host 'Ensuring Microsoft ODBC Driver on this API host...'
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $odbcScript -InstallDir $Root
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host ('WARNING ODBC ensure exit ' + $LASTEXITCODE + ' — SQL remote olsa da surucu bu sunucuda gerekli')
+    }
+}
+
 $NssmEarly = Resolve-Nssm
 
 if ($Uninstall) {

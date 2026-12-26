@@ -46,12 +46,12 @@ public sealed class LocalConnection
     public string Name { get; set; } = "";
     public string FirmNo { get; set; } = "001";
     public string Period { get; set; } = "01";
-    public string MssqlHost { get; set; } = "127.0.0.1";
+    public string MssqlHost { get; set; } = "";
     public int MssqlPort { get; set; } = 1433;
     public string MssqlDatabase { get; set; } = "";
     public string MssqlUser { get; set; } = "sa";
     public string MssqlPassword { get; set; } = "";
-    public string MssqlDriver { get; set; } = "ODBC Driver 17 for SQL Server";
+    public string MssqlDriver { get; set; } = "ODBC Driver 18 for SQL Server";
     public string LogoUsername { get; set; } = DefaultLoginCredentials.LogoUsername;
     public string LogoPassword { get; set; } = DefaultLoginCredentials.LogoPassword;
     public string ApiBaseUrl { get; set; } = "";
@@ -253,9 +253,7 @@ public static class FirmRegistry
                 ["mssql_database"] = (c.MssqlDatabase ?? "").Trim(),
                 ["mssql_user"] = (c.MssqlUser ?? "").Trim(),
                 ["mssql_password"] = c.MssqlPassword ?? "",
-                ["mssql_driver"] = string.IsNullOrWhiteSpace(c.MssqlDriver)
-                    ? "ODBC Driver 17 for SQL Server"
-                    : c.MssqlDriver.Trim(),
+                ["mssql_driver"] = OdbcSupport.ResolveDriver(c.MssqlDriver),
                 ["mssql_encrypt"] = false,
                 ["mssql_trust_server_certificate"] = true,
                 ["logo_username"] = c.LogoUsername.Trim(),
@@ -329,9 +327,7 @@ public static class FirmRegistry
         existing.MssqlDatabase = database.Trim();
         existing.MssqlUser = user.Trim();
         existing.MssqlPassword = password;
-        existing.MssqlDriver = string.IsNullOrWhiteSpace(driver)
-            ? "ODBC Driver 17 for SQL Server"
-            : driver.Trim();
+        existing.MssqlDriver = OdbcSupport.ResolveDriver(driver);
         existing.LogoUsername = string.IsNullOrWhiteSpace(logoUsername)
             ? DefaultLoginCredentials.LogoUsername
             : logoUsername.Trim();
@@ -469,9 +465,10 @@ public static class FirmRegistry
                     ? Str("mssql_user", "mssqlUser")
                     : "sa",
                 MssqlPassword = Str("mssql_password", "mssqlPassword"),
-                MssqlDriver = Str("mssql_driver", "mssqlDriver").Length > 0
-                    ? Str("mssql_driver", "mssqlDriver")
-                    : "ODBC Driver 17 for SQL Server",
+                MssqlDriver = OdbcSupport.ResolveDriver(
+                    Str("mssql_driver", "mssqlDriver").Length > 0
+                        ? Str("mssql_driver", "mssqlDriver")
+                        : null),
                 LogoUsername = Str("logo_username", "logoUsername").Length > 0
                     ? Str("logo_username", "logoUsername")
                     : DefaultLoginCredentials.LogoUsername,

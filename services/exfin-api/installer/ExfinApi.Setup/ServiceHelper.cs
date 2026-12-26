@@ -611,9 +611,8 @@ try {{
             return (false, $"TCP hata: {ex.Message}");
         }
 
-        var drv = string.IsNullOrWhiteSpace(driver)
-            ? "ODBC Driver 17 for SQL Server"
-            : driver.Trim();
+        var ensure = OdbcSupport.EnsureDriverInstalled();
+        var drv = OdbcSupport.ResolveDriver(driver);
         // Escape } in driver name for ODBC brace syntax
         var drvEsc = drv.Replace("}", "}}");
         var cs =
@@ -630,11 +629,20 @@ try {{
             cmd.CommandTimeout = 8;
             var v = cmd.ExecuteScalar();
             return (true,
-                $"MSSQL OK ({host.Trim()}:{port}/{database.Trim()}) — SELECT 1 = {v}");
+                $"MSSQL OK ({host.Trim()}:{port}/{database.Trim()}) driver={drv} — SELECT 1 = {v}");
         }
         catch (Exception ex)
         {
-            return (false, $"MSSQL baglanti hatasi: {ex.Message}");
+            var msg = ex.Message ?? "";
+            if (msg.Contains("IM002", StringComparison.OrdinalIgnoreCase) ||
+                msg.Contains("data source name", StringComparison.OrdinalIgnoreCase) ||
+                msg.Contains("Veri kaynağı adı", StringComparison.OrdinalIgnoreCase) ||
+                msg.Contains("varsayılan sürücü", StringComparison.OrdinalIgnoreCase))
+            {
+                var extra = ensure.Ok ? "" : " " + ensure.Message;
+                return (false, OdbcSupport.MissingDriverMessage(driver) + extra);
+            }
+            return (false, $"MSSQL baglanti hatasi: {msg}");
         }
     }
 

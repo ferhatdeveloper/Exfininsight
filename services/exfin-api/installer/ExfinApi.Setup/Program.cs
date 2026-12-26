@@ -24,6 +24,16 @@ static class Program
             return;
         }
 
+        var odbc = OdbcSupport.EnsureDriverInstalled();
+        if (!odbc.Ok)
+        {
+            MessageBox.Show(
+                odbc.Message + "\n\nSQL baska sunucuda olsa da ODBC surucusu bu API makinesine kurulur.",
+                "ODBC surucusu",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+        }
+
         var forceSetup = args.Any(a =>
             string.Equals(a, "--setup", StringComparison.OrdinalIgnoreCase)
             || string.Equals(a, "/setup", StringComparison.OrdinalIgnoreCase));

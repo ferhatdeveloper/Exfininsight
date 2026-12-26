@@ -71,7 +71,7 @@ public sealed class ConnectionEditForm : Form
         _type.SelectedIndex = 0;
         y = AddCombo(group, "Tip", _type, y);
         y = AddField(group, "Sunucu", _host, y);
-        _host.PlaceholderText = "127.0.0.1 veya 192.168.1.10";
+        _host.PlaceholderText = "DB sunucu IP (uzak SQL: 192.168.0.221)";
         y = AddField(group, "Port", _port, y);
         y = AddField(group, "Veritabani", _database, y);
         _database.PlaceholderText = "LOGO2026 veya LOGO2025";
@@ -146,14 +146,13 @@ public sealed class ConnectionEditForm : Form
         var tip = string.IsNullOrWhiteSpace(_draft.IntegrationType) ? "TigerWings" : _draft.IntegrationType;
         var idx = _type.Items.IndexOf(tip);
         _type.SelectedIndex = idx >= 0 ? idx : 0;
-        _host.Text = string.IsNullOrWhiteSpace(_draft.MssqlHost) ? "127.0.0.1" : _draft.MssqlHost;
+        _host.Text = _draft.MssqlHost ?? "";
+        _host.PlaceholderText = "DB sunucu IP (ornek: 192.168.0.221)";
         _port.Text = _draft.MssqlPort > 0 ? _draft.MssqlPort.ToString() : "1433";
         _database.Text = _draft.MssqlDatabase;
         _user.Text = string.IsNullOrWhiteSpace(_draft.MssqlUser) ? "sa" : _draft.MssqlUser;
         _pass.Text = _draft.MssqlPassword;
-        _driver.Text = string.IsNullOrWhiteSpace(_draft.MssqlDriver)
-            ? "ODBC Driver 17 for SQL Server"
-            : _draft.MssqlDriver;
+        _driver.Text = OdbcSupport.ResolveDriver(_draft.MssqlDriver);
         _firmNo.Text = string.IsNullOrWhiteSpace(_draft.FirmNo) ? "001" : _draft.FirmNo;
         _period.Text = string.IsNullOrWhiteSpace(_draft.Period) ? "01" : _draft.Period;
         _logoUser.Text = string.IsNullOrWhiteSpace(_draft.LogoUsername)
@@ -184,9 +183,7 @@ public sealed class ConnectionEditForm : Form
             MssqlDatabase = _database.Text.Trim(),
             MssqlUser = _user.Text.Trim(),
             MssqlPassword = _pass.Text,
-            MssqlDriver = string.IsNullOrWhiteSpace(_driver.Text)
-                ? "ODBC Driver 17 for SQL Server"
-                : _driver.Text.Trim(),
+            MssqlDriver = OdbcSupport.ResolveDriver(_driver.Text),
             LogoUsername = string.IsNullOrWhiteSpace(_logoUser.Text)
                 ? DefaultLoginCredentials.LogoUsername
                 : _logoUser.Text.Trim(),
