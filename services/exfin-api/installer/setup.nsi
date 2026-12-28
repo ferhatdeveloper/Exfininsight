@@ -22,10 +22,13 @@ ShowInstDetails show
 ; were dropping ExfinApi.Setup.exe before the canary check.
 !define STAGE_DIR "$PROGRAMFILES64\EXFIN\api-setup-stage"
 !define SETUP_LOG "$COMMONPROGRAMDATA\EXFIN\exfin-api-setup.log"
+!define CLEAN_API_DIR "$PROGRAMFILES64\EXFIN\API"
+!define VERSION_API_DIR "$PROGRAMFILES64\EXFIN\API-${PRODUCT_VERSION}"
+!define INSIGHT_DIR "$PROGRAMFILES64\EXFIN\InsightAPI"
 
 Name "${PRODUCT_NAME} ${PRODUCT_VERSION}"
 OutFile "__OUTFILE__"
-InstallDir "$PROGRAMFILES64\EXFIN\API"
+InstallDir "${CLEAN_API_DIR}"
 InstallDirRegKey HKLM "${UNINSTKEY}" "InstallLocation"
 ShowInstDetails show
 
@@ -42,6 +45,10 @@ ShowInstDetails show
 !insertmacro MUI_UNPAGE_INSTFILES
 
 !insertmacro MUI_LANGUAGE "English"
+
+Var PrevInstDir
+Var RepairExit
+Var PayloadOk
 
 ; $R4 = full path. Rename to .old so a failed extract can restore the previous file.
 ; $R5 = 1 if original path is free, 0 if still present.
@@ -61,16 +68,6 @@ Function StashLockedFile
   stash_done:
 FunctionEnd
 
-; $R4 = original path. Put .old back when the replacement is missing.
-Function RestoreStashedFile
-  IfFileExists "$R4" restore_done
-    IfFileExists "$R4.old" 0 restore_done
-      ClearErrors
-      Rename "$R4.old" "$R4"
-      DetailPrint "Restored previous file: $R4"
-  restore_done:
-FunctionEnd
-
 ; $R5 = 1 when $INSTDIR\ExfinApi.Setup.exe exists and is at least 5 MiB.
 Function VerifyInstSetupExe
   StrCpy $R5 0
@@ -87,29 +84,6 @@ Function VerifyInstSetupExe
     verify_setup_small:
       DetailPrint "ExfinApi.Setup.exe too small: $R8"
   verify_setup_done:
-FunctionEnd
-
-; $R5 = 1 when staged Setup.exe (>= 5 MiB) and logo_object_adapter.py exist.
-; $R9 = missing path when $R5 = 0.
-Function VerifyStageCanaries
-  StrCpy $R5 0
-  StrCpy $R9 "${STAGE_DIR}\ExfinApi.Setup.exe"
-  IfFileExists "${STAGE_DIR}\ExfinApi.Setup.exe" 0 verify_stage_done
-    ClearErrors
-    FileOpen $R7 "${STAGE_DIR}\ExfinApi.Setup.exe" r
-    IfErrors verify_stage_done
-      FileSeek $R7 0 END $R8
-      FileClose $R7
-      IntCmp $R8 5242880 verify_stage_small verify_stage_py verify_stage_py
-    verify_stage_small:
-      DetailPrint "Staged ExfinApi.Setup.exe too small: $R8"
-      Goto verify_stage_done
-    verify_stage_py:
-      StrCpy $R9 "${STAGE_DIR}\app\clients\logo_object_adapter.py"
-      IfFileExists "${STAGE_DIR}\app\clients\logo_object_adapter.py" 0 verify_stage_done
-        StrCpy $R5 1
-        StrCpy $R9 ""
-  verify_stage_done:
 FunctionEnd
 
 ; Kill processes that keep $INSTDIR payload files open.
@@ -179,7 +153,7 @@ Function ProbeInstallDirWritable
   probe_done:
 FunctionEnd
 
-; Unlock $R0 so File /r can overwrite exes and app\*.py without Abort/Retry/Ignore.
+; Unlock $R0 so a later extract can write. Never takeown /R.
 Function PrepareInstallTree
   Call StopLockingProcesses
   Call RepairInstallDirAcl
@@ -189,74 +163,116 @@ Function PrepareInstallTree
     DetailPrint "Retrying permissions on $R0..."
     Call StopLockingProcesses
     Call RepairInstallDirAcl
-    Call TakeInstallDirOwnership
-    Call RepairInstallDirAcl
     Call ProbeInstallDirWritable
   prepare_tree_done:
 FunctionEnd
 
-; Move leftover payload dirs aside so File /r writes a fresh tree.
-; Never touches .env or data.
-Function RelocateOnePayloadDir
-  IfFileExists "$R0\$R8" 0 relocate_one_done
-    RMDir /r "$R0\$R8.old"
-    ClearErrors
-    Rename "$R0\$R8" "$R0\$R8.old"
-    IfFileExists "$R0\$R8" 0 relocate_one_done
-      RMDir /r "$R0\$R8"
-  relocate_one_done:
+; $R5 = 1 when $R0 still has payload leftovers that File /r would overwrite.
+Function DirHasPayloadLeftovers
+  StrCpy $R5 0
+  IfFileExists "$R0\ExfinApi.exe" leftovers_yes
+  IfFileExists "$R0\ExfinApi.Setup.exe" leftovers_yes
+  IfFileExists "$R0\nssm.exe" leftovers_yes
+  IfFileExists "$R0\app\clients\logo_object_adapter.py" leftovers_yes
+  IfFileExists "$R0\app\clients\mssql.py" leftovers_yes
+  IfFileExists "$R0\app\main.py" leftovers_yes
+  IfFileExists "$R0\scripts\rabbit_worker.py" leftovers_yes
+  IfFileExists "$R0\redist\msodbcsql18.msi" leftovers_yes
+  Goto leftovers_done
+  leftovers_yes:
+    StrCpy $R5 1
+  leftovers_done:
 FunctionEnd
 
-Function RelocatePayloadTrees
-  DetailPrint "Moving previous app/config trees aside (keep .env and data)..."
-  StrCpy $R8 "app"
-  Call RelocateOnePayloadDir
-  StrCpy $R8 "config"
-  Call RelocateOnePayloadDir
-  StrCpy $R8 "fixtures"
-  Call RelocateOnePayloadDir
-  StrCpy $R8 "scripts"
-  Call RelocateOnePayloadDir
+; Remove payload leftovers in $R0. Keep .env and data.
+Function ClearPayloadKeepSettings
+  IfFileExists "$R0" 0 clear_payload_keep_done
+  DetailPrint "Clearing payload leftovers in $R0 (keep .env and data)..."
+  nsExec::ExecToLog 'cmd /c attrib -R "$R0\*.*" /S /D >nul 2>&1'
+  Pop $0
+  RMDir /r "$R0\app"
+  RMDir /r "$R0\config"
+  RMDir /r "$R0\fixtures"
+  RMDir /r "$R0\scripts"
+  RMDir /r "$R0\logs"
+  RMDir /r "$R0\redist"
+  RMDir /r "$R0\app.old"
+  RMDir /r "$R0\config.old"
+  Delete "$R0\ExfinApi.Setup.exe"
+  Delete "$R0\ExfinApi.exe"
+  Delete "$R0\nssm.exe"
+  Delete "$R0\cloudflared.exe"
+  Delete "$R0\Uninstall.exe"
+  Delete "$R0\PAYLOAD_VERSION.txt"
+  StrCpy $R4 "$R0\ExfinApi.Setup.exe"
+  Call StashLockedFile
+  StrCpy $R4 "$R0\ExfinApi.exe"
+  Call StashLockedFile
+  StrCpy $R4 "$R0\app\clients\logo_object_adapter.py"
+  Call StashLockedFile
+  StrCpy $R4 "$R0\app\clients\mssql.py"
+  Call StashLockedFile
+  clear_payload_keep_done:
 FunctionEnd
 
-; If extract/copy failed, put app/config back so the previous install still starts.
-Function RestoreRelocatedTrees
-  IfFileExists "$INSTDIR\app" restore_config
-    IfFileExists "$INSTDIR\app.old" 0 restore_config
-      Rename "$INSTDIR\app.old" "$INSTDIR\app"
-  restore_config:
-  IfFileExists "$INSTDIR\config" restore_fixtures
-    IfFileExists "$INSTDIR\config.old" 0 restore_fixtures
-      Rename "$INSTDIR\config.old" "$INSTDIR\config"
-  restore_fixtures:
-  IfFileExists "$INSTDIR\fixtures" restore_scripts
-    IfFileExists "$INSTDIR\fixtures.old" 0 restore_scripts
-      Rename "$INSTDIR\fixtures.old" "$INSTDIR\fixtures"
-  restore_scripts:
-  IfFileExists "$INSTDIR\scripts" restore_bins
-    IfFileExists "$INSTDIR\scripts.old" 0 restore_bins
-      Rename "$INSTDIR\scripts.old" "$INSTDIR\scripts"
-  restore_bins:
-  StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
-  Call RestoreStashedFile
-  StrCpy $R4 "$INSTDIR\ExfinApi.exe"
-  Call RestoreStashedFile
+; $R0 = candidate. $R6 = 1 when folder is writable and has no payload leftovers.
+Function TryReadyInstallDir
+  CreateDirectory "$PROGRAMFILES64\EXFIN"
+  CreateDirectory "$R0"
+  Call StopLockingProcesses
+  Call RepairInstallDirAcl
+  Call ClearPayloadKeepSettings
+  Call ProbeInstallDirWritable
+  Call DirHasPayloadLeftovers
+  IntCmp $R5 0 try_ready_check_write try_ready_fail try_ready_fail
+  try_ready_check_write:
+    IntCmp $R6 1 try_ready_done try_ready_fail try_ready_fail
+  try_ready_fail:
+    StrCpy $R6 0
+    DetailPrint "Folder not ready for extract: $R0"
+  try_ready_done:
 FunctionEnd
 
-; Last resort when Program Files folder is not writable after icacls.
-; Folder-scoped only. Turkish Windows takeown uses /D E.
-Function TakeInstallDirOwnership
-  DetailPrint "Taking ownership of $R0..."
-  nsExec::ExecToLog 'cmd /c takeown /F "$R0" /A'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c takeown /F "$R0" /A /R /D Y'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c takeown /F "$R0" /A /R /D E'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c icacls "$R0" /grant *S-1-5-32-544:(OI)(CI)F /T /C /Q'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c icacls "$R0" /grant *S-1-5-18:(OI)(CI)F /T /C /Q'
-  Pop $0
+; Never extract onto the broken InsightAPI tree or leftover payload files.
+Function ChooseCleanInstallDir
+  StrCpy $PrevInstDir $INSTDIR
+  StrCpy $R1 "STEP previous dir $PrevInstDir"
+  Call AppendSetupLog
+
+  ${If} $INSTDIR == "${INSIGHT_DIR}"
+    DetailPrint "InsightAPI leftover tree detected; installing into a clean folder."
+    Goto choose_try_api
+  ${EndIf}
+
+  StrCpy $R0 "$INSTDIR"
+  Call TryReadyInstallDir
+  IntCmp $R6 1 choose_keep choose_try_api choose_try_api
+
+  choose_try_api:
+    StrCpy $R0 "${CLEAN_API_DIR}"
+    Call TryReadyInstallDir
+    IntCmp $R6 1 choose_use_api choose_use_version choose_use_version
+
+  choose_use_api:
+    StrCpy $INSTDIR "${CLEAN_API_DIR}"
+    Goto choose_done
+
+  choose_use_version:
+    StrCpy $INSTDIR "${VERSION_API_DIR}"
+    CreateDirectory "$INSTDIR"
+    StrCpy $R0 "$INSTDIR"
+    Call TryReadyInstallDir
+    Goto choose_done
+
+  choose_keep:
+    StrCpy $INSTDIR "$PrevInstDir"
+
+  choose_done:
+    CreateDirectory "$INSTDIR"
+    SetOutPath "$INSTDIR"
+    StrCpy $R1 "STEP install dir $INSTDIR"
+    Call AppendSetupLog
+    DetailPrint "Install folder: $INSTDIR"
 FunctionEnd
 
 Function DeleteLeftoverOldFiles
@@ -265,6 +281,7 @@ Function DeleteLeftoverOldFiles
   Delete "$INSTDIR\nssm.exe.old"
   Delete "$INSTDIR\cloudflared.exe.old"
   Delete "$INSTDIR\app\clients\logo_object_adapter.py.old"
+  Delete "$INSTDIR\app\clients\mssql.py.old"
   RMDir /r "$INSTDIR\app.old"
   RMDir /r "$INSTDIR\config.old"
   RMDir /r "$INSTDIR\fixtures.old"
@@ -357,13 +374,25 @@ Function StopAndRemoveExfinService
   Sleep 400
 FunctionEnd
 
-; Backup $INSTDIR\.env to ${ENV_BACKUP} if present.
+; $R4 = source folder. Keep the first .env found.
+Function BackupEnvFromDir
+  IfFileExists "${ENV_BACKUP}" backup_env_from_done
+  IfFileExists "$R4\.env" 0 backup_env_from_done
+    DetailPrint "Backing up .env from $R4"
+    CopyFiles /SILENT "$R4\.env" "${ENV_BACKUP}"
+  backup_env_from_done:
+FunctionEnd
+
 Function BackupEnvFile
   Delete "${ENV_BACKUP}"
-  IfFileExists "$INSTDIR\.env" 0 backup_done
-    DetailPrint "Backing up .env to ${ENV_BACKUP}"
-    CopyFiles /SILENT "$INSTDIR\.env" "${ENV_BACKUP}"
-  backup_done:
+  StrCpy $R4 "$INSTDIR"
+  Call BackupEnvFromDir
+  StrCpy $R4 "${INSIGHT_DIR}"
+  Call BackupEnvFromDir
+  StrCpy $R4 "${CLEAN_API_DIR}"
+  Call BackupEnvFromDir
+  StrCpy $R4 "${VERSION_API_DIR}"
+  Call BackupEnvFromDir
 FunctionEnd
 
 ; Restore ${ENV_BACKUP} to $INSTDIR\.env after payload copy.
@@ -375,16 +404,30 @@ Function RestoreEnvFile
   restore_done:
 FunctionEnd
 
-Function BackupDataDir
-  IfFileExists "$INSTDIR\data\*.*" 0 backup_data_done
-    DetailPrint "Backing up data folder..."
+; $R4 = source folder. Keep the first data tree found.
+Function BackupDataFromDir
+  IfFileExists "${DATA_BACKUP}\*.*" backup_data_from_done
+  IfFileExists "$R4\data\*.*" 0 backup_data_from_done
+    DetailPrint "Backing up data folder from $R4..."
     RMDir /r "${DATA_BACKUP}"
     CreateDirectory "${DATA_BACKUP}"
     ${DisableX64FSRedirection}
-    nsExec::ExecToLog '"$SYSDIR\robocopy.exe" "$INSTDIR\data" "${DATA_BACKUP}" /E /R:2 /W:1 /NFL /NDL /NP'
+    nsExec::ExecToLog '"$SYSDIR\robocopy.exe" "$R4\data" "${DATA_BACKUP}" /E /R:2 /W:1 /NFL /NDL /NP'
     Pop $0
     ${EnableX64FSRedirection}
-  backup_data_done:
+  backup_data_from_done:
+FunctionEnd
+
+Function BackupDataDir
+  RMDir /r "${DATA_BACKUP}"
+  StrCpy $R4 "$INSTDIR"
+  Call BackupDataFromDir
+  StrCpy $R4 "${INSIGHT_DIR}"
+  Call BackupDataFromDir
+  StrCpy $R4 "${CLEAN_API_DIR}"
+  Call BackupDataFromDir
+  StrCpy $R4 "${VERSION_API_DIR}"
+  Call BackupDataFromDir
 FunctionEnd
 
 Function RestoreDataDir
@@ -408,12 +451,12 @@ Function RunPreviousUninstaller
     StrCpy $R3 "$INSTDIR\Uninstall.exe"
     Goto uninst_run
   uninst_try_api:
-  IfFileExists "$PROGRAMFILES64\EXFIN\API\Uninstall.exe" 0 uninst_try_insight
-    StrCpy $R3 "$PROGRAMFILES64\EXFIN\API\Uninstall.exe"
+  IfFileExists "${CLEAN_API_DIR}\Uninstall.exe" 0 uninst_try_insight
+    StrCpy $R3 "${CLEAN_API_DIR}\Uninstall.exe"
     Goto uninst_run
   uninst_try_insight:
-  IfFileExists "$PROGRAMFILES64\EXFIN\InsightAPI\Uninstall.exe" 0 uninst_missing
-    StrCpy $R3 "$PROGRAMFILES64\EXFIN\InsightAPI\Uninstall.exe"
+  IfFileExists "${INSIGHT_DIR}\Uninstall.exe" 0 uninst_missing
+    StrCpy $R3 "${INSIGHT_DIR}\Uninstall.exe"
     Goto uninst_run
 
   uninst_missing:
@@ -439,124 +482,7 @@ Function RunPreviousUninstaller
   uninst_force_clean:
     StrCpy $R0 "$INSTDIR"
     Call StopLockingProcesses
-    nsExec::ExecToLog 'cmd /c attrib -R "$INSTDIR\*.*" /S /D >nul 2>&1'
-    Pop $0
-    ; If uninstall left locked leftovers, drop payload trees so copy is clean.
-    IfFileExists "$INSTDIR\ExfinApi.exe" 0 uninst_clean_setup
-      Delete "$INSTDIR\ExfinApi.exe"
-    uninst_clean_setup:
-    IfFileExists "$INSTDIR\ExfinApi.Setup.exe" 0 uninst_clean_app
-      Delete "$INSTDIR\ExfinApi.Setup.exe"
-    uninst_clean_app:
-    RMDir /r "$INSTDIR\app"
-    RMDir /r "$INSTDIR\config"
-    RMDir /r "$INSTDIR\fixtures"
-    RMDir /r "$INSTDIR\scripts"
-FunctionEnd
-
-; After backup + uninstall: drop the old tree so NSIS can write a fresh folder.
-; .env and data are already copied to TEMP.
-Function WipeInstallDir
-  DetailPrint "Removing previous files in $INSTDIR..."
-  StrCpy $R0 "$INSTDIR"
-  Call StopLockingProcesses
-  Call RepairInstallDirAcl
-  nsExec::ExecToLog 'cmd /c attrib -R "$INSTDIR\*.*" /S /D >nul 2>&1'
-  Pop $0
-  RMDir /r "$INSTDIR"
-  IfFileExists "$INSTDIR\ExfinApi.exe" 0 wipe_check_app
-    Goto wipe_retry
-  wipe_check_app:
-  IfFileExists "$INSTDIR\app\*.*" 0 wipe_create
-  wipe_retry:
-    DetailPrint "Install folder still present; unlocking and retrying wipe..."
-    Call StopLockingProcesses
-    Call TakeInstallDirOwnership
-    Call RepairInstallDirAcl
-    RMDir /r "$INSTDIR"
-  wipe_create:
-  CreateDirectory "$INSTDIR"
-  IfFileExists "$INSTDIR\ExfinApi.exe" 0 wipe_check_py
-    DetailPrint "Could not remove locked files in $INSTDIR"
-  wipe_check_py:
-  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" 0 wipe_done
-    DetailPrint "Leftover locked file: $INSTDIR\app\clients\logo_object_adapter.py"
-  wipe_done:
-FunctionEnd
-
-; Delete leftover payload files, or rename them aside. Rename often works when
-; overwrite/delete fails on a locked or ACL-broken file.
-Function ClearLeftoverPayloadFiles
-  IfFileExists "$INSTDIR" 0 clear_payload_done
-  DetailPrint "Clearing leftover files in $INSTDIR (delete or rename aside)..."
-  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -Command "& { $$root = [string]''$INSTDIR''; if (-not (Test-Path -LiteralPath $$root)) { return }; Get-ChildItem -LiteralPath $$root -Recurse -Force -File -EA SilentlyContinue | ForEach-Object { try { $$_.Attributes = ''Normal''; Remove-Item -LiteralPath $$_.FullName -Force -EA Stop } catch { try { Rename-Item -LiteralPath $$_.FullName -NewName ($$_.Name + ''.bak'') -Force -EA Stop } catch {} } } }"'
-  Pop $0
-  StrCpy $R4 "$INSTDIR\app\clients\logo_object_adapter.py"
-  Call StashLockedFile
-  StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
-  Call StashLockedFile
-  StrCpy $R4 "$INSTDIR\ExfinApi.exe"
-  Call StashLockedFile
-  clear_payload_done:
-FunctionEnd
-
-; If InsightAPI still has an unwritable leftover, install into a clean API folder.
-Function UseFreshInstallDirIfBlocked
-  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" 0 fresh_dir_done
-    DetailPrint "InsightAPI leftover still present; switching to a clean folder."
-    StrCpy $INSTDIR "$PROGRAMFILES64\EXFIN\API"
-    CreateDirectory "$PROGRAMFILES64\EXFIN"
-    CreateDirectory "$INSTDIR"
-    DetailPrint "Install folder is now $INSTDIR"
-  fresh_dir_done:
-FunctionEnd
-
-; Copy critical files from the Program Files stage. Do not delete a good destination
-; file before the replacement is verified.
-Function WriteCriticalPayloadFiles
-  CreateDirectory "$INSTDIR"
-  SetOutPath "$INSTDIR"
-  Call VerifyInstSetupExe
-  IntCmp $R5 1 write_api_exe write_setup_copy write_setup_copy
-  write_setup_copy:
-    DetailPrint "Copying ExfinApi.Setup.exe into $INSTDIR..."
-    StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
-    Call StashLockedFile
-    ClearErrors
-    CopyFiles /SILENT "${STAGE_DIR}\ExfinApi.Setup.exe" "$INSTDIR\ExfinApi.Setup.exe"
-    Sleep 600
-    Call VerifyInstSetupExe
-    IntCmp $R5 1 write_api_exe write_setup_retry write_setup_retry
-  write_setup_retry:
-    DetailPrint "Retrying ExfinApi.Setup.exe copy..."
-    StrCpy $R0 "$INSTDIR"
-    Call PrepareInstallTree
-    CopyFiles /SILENT "${STAGE_DIR}\ExfinApi.Setup.exe" "$INSTDIR\ExfinApi.Setup.exe"
-    Sleep 800
-    Call VerifyInstSetupExe
-    IntCmp $R5 1 write_api_exe write_setup_restore write_setup_restore
-  write_setup_restore:
-    StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
-    Call RestoreStashedFile
-
-  write_api_exe:
-  IfFileExists "$INSTDIR\ExfinApi.exe" write_adapter_py write_api_copy
-  write_api_copy:
-    StrCpy $R4 "$INSTDIR\ExfinApi.exe"
-    Call StashLockedFile
-    CopyFiles /SILENT "${STAGE_DIR}\ExfinApi.exe" "$INSTDIR\ExfinApi.exe"
-    IfFileExists "$INSTDIR\ExfinApi.exe" write_adapter_py write_api_restore
-  write_api_restore:
-    StrCpy $R4 "$INSTDIR\ExfinApi.exe"
-    Call RestoreStashedFile
-
-  write_adapter_py:
-  CreateDirectory "$INSTDIR\app\clients"
-  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" write_crit_done write_adapter_copy
-  write_adapter_copy:
-    CopyFiles /SILENT "${STAGE_DIR}\app\clients\logo_object_adapter.py" "$INSTDIR\app\clients\logo_object_adapter.py"
-  write_crit_done:
-  SetOutPath "$INSTDIR"
+    Call ClearPayloadKeepSettings
 FunctionEnd
 
 ; $R1 = log line
@@ -575,9 +501,53 @@ Function RunPreExtractRepair
   StrCpy $R1 "STEP repair $INSTDIR"
   Call AppendSetupLog
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\pre-extract-repair.ps1" -InstallDir "$INSTDIR" -LogPath "${SETUP_LOG}"'
-  Pop $0
-  StrCpy $R1 "STEP repair exit=$0"
+  Pop $RepairExit
+  StrCpy $R1 "STEP repair exit=$RepairExit"
   Call AppendSetupLog
+FunctionEnd
+
+; Write packed payload into $INSTDIR, then force the WinForms exe last.
+Function ExtractPackedPayload
+  SetOutPath "$INSTDIR"
+  SetOverwrite on
+  File /r "__STAGE_DIR__\*.*"
+  SetOutPath "$INSTDIR"
+  SetOverwrite on
+  File "__STAGE_DIR__\ExfinApi.Setup.exe"
+  File "__STAGE_DIR__\ExfinApi.exe"
+  Sleep 800
+FunctionEnd
+
+Function EnsureWinFormsExe
+  Call VerifyInstSetupExe
+  IntCmp $R5 1 winforms_ok winforms_rewrite winforms_rewrite
+  winforms_rewrite:
+    DetailPrint "Rewriting ExfinApi.Setup.exe into $INSTDIR..."
+    StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
+    Call StashLockedFile
+    SetOutPath "$INSTDIR"
+    SetOverwrite on
+    File "__STAGE_DIR__\ExfinApi.Setup.exe"
+    Sleep 1000
+    Call VerifyInstSetupExe
+  winforms_ok:
+FunctionEnd
+
+Function VerifyPayloadComplete
+  StrCpy $PayloadOk 0
+  Call VerifyInstSetupExe
+  IntCmp $R5 1 0 payload_incomplete payload_incomplete
+  IfFileExists "$INSTDIR\ExfinApi.exe" 0 payload_incomplete
+  IfFileExists "$INSTDIR\nssm.exe" 0 payload_incomplete
+  IfFileExists "$INSTDIR\install-service.ps1" 0 payload_incomplete
+  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" 0 payload_incomplete
+  IfFileExists "$INSTDIR\app\clients\logo_rest.py" 0 payload_incomplete
+  IfFileExists "$INSTDIR\app\clients\mssql.py" 0 payload_incomplete
+  IfFileExists "$INSTDIR\app\clients\object_catalog.py" 0 payload_incomplete
+  IfFileExists "$INSTDIR\app\clients\odbc_driver.py" 0 payload_incomplete
+  IfFileExists "$INSTDIR\app\clients\rest_catalog.py" 0 payload_incomplete
+  StrCpy $PayloadOk 1
+  payload_incomplete:
 FunctionEnd
 
 Function .onInit
@@ -601,13 +571,13 @@ Function .onInit
     Abort
   ${EndIf}
   SetRegView 64
-  ; Upgrade: keep previous InsightAPI folder if that install is already registered.
+  ; Upgrade: remember previous folder, but extract happens in a clean dir later.
   ReadRegStr $R2 HKLM "${UNINSTKEY}" "InstallLocation"
   ${If} $R2 != ""
     StrCpy $INSTDIR $R2
   ${Else}
-    IfFileExists "$PROGRAMFILES64\EXFIN\InsightAPI\ExfinApi.exe" 0 keep_api_dir
-      StrCpy $INSTDIR "$PROGRAMFILES64\EXFIN\InsightAPI"
+    IfFileExists "${INSIGHT_DIR}\ExfinApi.exe" 0 keep_api_dir
+      StrCpy $INSTDIR "${INSIGHT_DIR}"
     keep_api_dir:
   ${EndIf}
 FunctionEnd
@@ -626,7 +596,6 @@ Section "EXFIN API" SecMain
   StrCpy $R1 "EXFIN API ${PRODUCT_VERSION} setup start INSTDIR=$INSTDIR"
   Call AppendSetupLog
 
-  ; Uninstall first, then diagnose/repair leftovers, then extract.
   StrCpy $R1 "STEP backup settings"
   Call AppendSetupLog
   Call BackupEnvFile
@@ -646,15 +615,32 @@ Section "EXFIN API" SecMain
     Call StopLockingProcesses
   ${EndIf}
 
+  StrCpy $R0 "${INSIGHT_DIR}"
+  Call StopLockingProcesses
+  StrCpy $R0 "${CLEAN_API_DIR}"
+  Call StopLockingProcesses
+
   StrCpy $R1 "STEP uninstall previous version and wait"
   Call AppendSetupLog
   Call RunPreviousUninstaller
-  Call WipeInstallDir
-  Call ClearLeftoverPayloadFiles
+  Call ChooseCleanInstallDir
   Call RunPreExtractRepair
-  Call UseFreshInstallDirIfBlocked
-  RMDir /r "${STAGE_DIR}"
 
+  StrCpy $R0 "$INSTDIR"
+  Call DirHasPayloadLeftovers
+  IntCmp $R5 0 check_repair_exit switch_version_dir switch_version_dir
+  check_repair_exit:
+  IntCmp $RepairExit 2 switch_version_dir extract_ready extract_ready
+
+  switch_version_dir:
+    StrCpy $R1 "STEP leftovers remain; switching to ${VERSION_API_DIR}"
+    Call AppendSetupLog
+    StrCpy $INSTDIR "${VERSION_API_DIR}"
+    CreateDirectory "$INSTDIR"
+    StrCpy $R0 "$INSTDIR"
+    Call TryReadyInstallDir
+
+  extract_ready:
   StrCpy $R0 "$INSTDIR"
   Call StopLockingProcesses
   CreateDirectory "$INSTDIR"
@@ -666,85 +652,54 @@ Section "EXFIN API" SecMain
   canary_unwritable:
     StrCpy $R1 "FAIL folder not writable $INSTDIR log=${SETUP_LOG}"
     Call AppendSetupLog
-    MessageBox MB_OK|MB_ICONSTOP "Cannot write to $INSTDIR (ACL / ownership). Log: ${SETUP_LOG}"
+    StrCpy $INSTDIR "${VERSION_API_DIR}"
+    CreateDirectory "$INSTDIR"
+    StrCpy $R0 "$INSTDIR"
+    Call PrepareInstallTree
+    IntCmp $R6 1 extract_payload extract_abort_acl extract_abort_acl
+  extract_abort_acl:
+    MessageBox MB_OK|MB_ICONSTOP "Cannot write to $INSTDIR (ACL). Log: ${SETUP_LOG}"
     Abort
 
   extract_payload:
-  Call ClearLeftoverPayloadFiles
-  Call RunPreExtractRepair
-  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" 0 extract_write
-    Call UseFreshInstallDirIfBlocked
-    Call ClearLeftoverPayloadFiles
-    Call RunPreExtractRepair
-  extract_write:
-  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" 0 extract_go
-    StrCpy $R1 "FAIL cannot replace logo_object_adapter.py log=${SETUP_LOG}"
-    Call AppendSetupLog
-    MessageBox MB_OK|MB_ICONSTOP "Cannot replace leftover app\clients\logo_object_adapter.py. Log: ${SETUP_LOG}"
-    Abort
-  extract_go:
   StrCpy $R1 "STEP extract into $INSTDIR"
   Call AppendSetupLog
-  SetOutPath "$INSTDIR"
-  SetOverwrite on
-  File /r "__STAGE_DIR__\*.*"
+  Call ExtractPackedPayload
+  Call EnsureWinFormsExe
+  Call VerifyPayloadComplete
+  IntCmp $PayloadOk 1 extract_ok extract_retry extract_retry
 
-  Call VerifyInstSetupExe
-  IntCmp $R5 1 extract_py_check extract_retry extract_retry
-  extract_py_check:
-  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" 0 extract_retry
-  IfFileExists "$INSTDIR\app\clients\logo_rest.py" 0 extract_retry
-  IfFileExists "$INSTDIR\app\clients\mssql.py" 0 extract_retry
-  IfFileExists "$INSTDIR\app\clients\object_catalog.py" 0 extract_retry
-  IfFileExists "$INSTDIR\app\clients\odbc_driver.py" 0 extract_retry
-  IfFileExists "$INSTDIR\app\clients\rest_catalog.py" extract_ok extract_retry
   extract_retry:
-    StrCpy $R1 "STEP extract incomplete; repair and retry"
+    StrCpy $R1 "STEP extract incomplete; retry in ${VERSION_API_DIR}"
     Call AppendSetupLog
-    Call WipeInstallDir
-    Call ClearLeftoverPayloadFiles
-    Call UseFreshInstallDirIfBlocked
-    Call RunPreExtractRepair
+    StrCpy $INSTDIR "${VERSION_API_DIR}"
+    CreateDirectory "$INSTDIR"
+    StrCpy $R0 "$INSTDIR"
+    Call TryReadyInstallDir
     Call PrepareInstallTree
-    IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" 0 extract_retry_write
-      StrCpy $R1 "FAIL retry cannot replace logo_object_adapter.py log=${SETUP_LOG}"
-      Call AppendSetupLog
-      MessageBox MB_OK|MB_ICONSTOP "Cannot replace leftover app\clients\logo_object_adapter.py. Log: ${SETUP_LOG}"
-      Abort
-    extract_retry_write:
-    SetOutPath "$INSTDIR"
-    SetOverwrite on
-    File /r "__STAGE_DIR__\*.*"
+    Call ExtractPackedPayload
+    Call EnsureWinFormsExe
+    Call VerifyPayloadComplete
+    IntCmp $PayloadOk 1 extract_ok extract_fail extract_fail
+
+  extract_fail:
+    StrCpy $R1 "FAIL payload incomplete in $INSTDIR log=${SETUP_LOG}"
+    Call AppendSetupLog
+    MessageBox MB_OK|MB_ICONSTOP "Install did not write a complete payload (ExfinApi.Setup.exe or app\clients files missing). Log: ${SETUP_LOG}"
+    Abort
+
   extract_ok:
     StrCpy $R1 "STEP extract ok $INSTDIR"
     Call AppendSetupLog
 
-  Sleep 800
   Call VerifyInstSetupExe
   IntCmp $R5 1 setup_exe_present setup_exe_missing setup_exe_missing
   setup_exe_missing:
-    Call RestoreRelocatedTrees
-    MessageBox MB_OK|MB_ICONSTOP "ExfinApi.Setup.exe missing after install in $INSTDIR. Restore it from Windows Security Protection history if quarantined. If you add an antivirus exclusion, use only this install folder. Then run Setup as Administrator."
+    MessageBox MB_OK|MB_ICONSTOP "ExfinApi.Setup.exe missing after install in $INSTDIR. Restore it from Windows Security Protection history if quarantined. Then run Setup as Administrator."
     Abort
   setup_exe_present:
-  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" adapter_py_present
-    Call RestoreRelocatedTrees
-    MessageBox MB_OK|MB_ICONSTOP "app\clients\logo_object_adapter.py missing after install. Close EXFIN API, allow this folder in antivirus, then run Setup as Administrator."
-    Abort
-  adapter_py_present:
-  IfFileExists "$INSTDIR\app\clients\logo_rest.py" 0 payload_py_missing
-  IfFileExists "$INSTDIR\app\clients\mssql.py" 0 payload_py_missing
-  IfFileExists "$INSTDIR\app\clients\object_catalog.py" 0 payload_py_missing
-  IfFileExists "$INSTDIR\app\clients\odbc_driver.py" 0 payload_py_missing
-  IfFileExists "$INSTDIR\app\clients\rest_catalog.py" payload_py_ok
-  payload_py_missing:
-    Call RestoreRelocatedTrees
-    MessageBox MB_OK|MB_ICONSTOP "Payload Python files missing after install (ACL or write failure). Repair folder permissions and run Setup as Administrator. Do not click Ignore."
-    Abort
-  payload_py_ok:
   IfFileExists "$INSTDIR\ExfinApi.exe" api_exe_present
-    Call RestoreRelocatedTrees
-    MessageBox MB_OK|MB_ICONSTOP "ExfinApi.exe missing after install. Close EXFIN API, allow this folder in antivirus, then run Setup as Administrator."
+    MessageBox MB_OK|MB_ICONSTOP "ExfinApi.exe missing after install. Close EXFIN API, then run Setup as Administrator."
     Abort
   api_exe_present:
 
@@ -811,7 +766,10 @@ Section "EXFIN API" SecMain
 
   ; Launch WinForms setup wizard after files are on disk
   DetailPrint "Launching configuration wizard..."
-  IfFileExists "$INSTDIR\ExfinApi.Setup.exe" 0 launch_missing
+  Call EnsureWinFormsExe
+  Call VerifyInstSetupExe
+  IntCmp $R5 1 launch_ok launch_missing launch_missing
+  launch_ok:
     ExecShell "open" "$INSTDIR\ExfinApi.Setup.exe"
     Goto launch_done
   launch_missing:

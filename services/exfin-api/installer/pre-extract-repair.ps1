@@ -1,5 +1,6 @@
-# Diagnose and repair leftover EXFIN API files before NSIS extract.
-# Exit 0 = install dir is ready (canary file absent). Exit 2 = still blocked.
+# Diagnose leftover EXFIN API files before NSIS extract.
+# Exit 0 = payload leftovers cleared or absent. Exit 2 = still blocked.
+# Never take ownership of the tree (takeown /R triggered Defender quarantine).
 param(
     [Parameter(Mandatory = $true)][string]$InstallDir,
     [string]$LogPath = ""
@@ -97,17 +98,22 @@ function Clear-OneFile([string]$Path) {
 Write-SetupLog "==== pre-extract repair ===="
 Write-SetupLog ("InstallDir=" + $InstallDir)
 Write-SetupLog ("User=" + [Security.Principal.WindowsIdentity]::GetCurrent().Name)
-Write-SetupLog ("IsAdminCheck start")
 
 $canary = Join-Path $InstallDir "app\clients\logo_object_adapter.py"
+$setupExe = Join-Path $InstallDir "ExfinApi.Setup.exe"
+$mssqlPy = Join-Path $InstallDir "app\clients\mssql.py"
 Write-SetupLog ("Canary exists=" + (Test-Path -LiteralPath $canary))
+Write-SetupLog ("SetupExe exists=" + (Test-Path -LiteralPath $setupExe))
+Write-SetupLog ("mssql.py exists=" + (Test-Path -LiteralPath $mssqlPy))
 
 if (Test-Path -LiteralPath $InstallDir) {
     Invoke-LoggedCmd ('icacls "' + $InstallDir + '"')
-    if (Test-Path -LiteralPath $canary) {
-        Invoke-LoggedCmd ('icacls "' + $canary + '"')
-        Invoke-LoggedCmd ('attrib "' + $canary + '"')
-        [void](Test-ExclusiveOpen $canary)
+    foreach ($probe in @($canary, $setupExe, $mssqlPy)) {
+        if (Test-Path -LiteralPath $probe) {
+            Invoke-LoggedCmd ('icacls "' + $probe + '"')
+            Invoke-LoggedCmd ('attrib "' + $probe + '"')
+            [void](Test-ExclusiveOpen $probe)
+        }
     }
 } else {
     Write-SetupLog "InstallDir missing (fresh extract target)."
@@ -118,20 +124,6 @@ Start-Sleep -Milliseconds 800
 
 if (Test-Path -LiteralPath $InstallDir) {
     Invoke-LoggedCmd ('attrib -R "' + $InstallDir + '\*.*" /S /D')
-    Invoke-LoggedCmd ('icacls "' + $InstallDir + '" /grant *S-1-5-32-544:(OI)(CI)F /T /C /Q')
-    Invoke-LoggedCmd ('icacls "' + $InstallDir + '" /grant *S-1-5-18:(OI)(CI)F /T /C /Q')
-}
-
-$blocked = $false
-if (Test-Path -LiteralPath $canary) {
-    if (-not (Test-ExclusiveOpen $canary)) { $blocked = $true }
-}
-
-if ($blocked -and (Test-Path -LiteralPath $InstallDir)) {
-    Write-SetupLog "Canary still locked; taking ownership of install folder only."
-    Invoke-LoggedCmd ('takeown /F "' + $InstallDir + '" /A')
-    Invoke-LoggedCmd ('takeown /F "' + $InstallDir + '" /A /R /D Y')
-    Invoke-LoggedCmd ('takeown /F "' + $InstallDir + '" /A /R /D E')
     Invoke-LoggedCmd ('icacls "' + $InstallDir + '" /grant *S-1-5-32-544:(OI)(CI)F /T /C /Q')
     Invoke-LoggedCmd ('icacls "' + $InstallDir + '" /grant *S-1-5-18:(OI)(CI)F /T /C /Q')
 }
@@ -152,14 +144,20 @@ foreach ($name in @("ExfinApi.Setup.exe", "ExfinApi.exe", "nssm.exe", "cloudflar
     [void](Clear-OneFile (Join-Path $InstallDir $name))
 }
 
-if (Test-Path -LiteralPath $canary) {
-    Write-SetupLog "RESULT blocked: canary still present"
-    if (Test-Path -LiteralPath $canary) {
-        Invoke-LoggedCmd ('icacls "' + $canary + '"')
-        [void](Test-ExclusiveOpen $canary)
+$blocked = $false
+foreach ($probe in @($canary, $setupExe, $mssqlPy)) {
+    if (Test-Path -LiteralPath $probe) {
+        Write-SetupLog ("RESULT leftover still present: " + $probe)
+        Invoke-LoggedCmd ('icacls "' + $probe + '"')
+        [void](Test-ExclusiveOpen $probe)
+        $blocked = $true
     }
+}
+
+if ($blocked) {
+    Write-SetupLog "RESULT blocked: leftovers remain; installer should use a clean folder"
     exit 2
 }
 
-Write-SetupLog "RESULT ready: canary absent, extract can create a new file"
+Write-SetupLog "RESULT ready: payload leftovers absent, extract can create new files"
 exit 0
