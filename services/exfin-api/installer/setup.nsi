@@ -6,7 +6,7 @@ Unicode true
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 SilentInstall normal
-ShowInstDetails hide
+ShowInstDetails show
 
 !include "MUI2.nsh"
 !include "x64.nsh"
@@ -17,12 +17,13 @@ ShowInstDetails hide
 !define PRODUCT_PUBLISHER "EXFIN"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ExfinInsightApi"
 !define ENV_BACKUP "$TEMP\exfin_api.env.bak"
+!define STAGE_TMP "$TEMP\exfin-api-stage"
 
 Name "${PRODUCT_NAME} ${PRODUCT_VERSION}"
 OutFile "__OUTFILE__"
 InstallDir "$PROGRAMFILES64\EXFIN\API"
 InstallDirRegKey HKLM "${UNINSTKEY}" "InstallLocation"
-ShowInstDetails hide
+ShowInstDetails show
 
 !define MUI_ABORTWARNING
 !define MUI_ICON "__ICON__"
@@ -161,6 +162,8 @@ Function PrepareInstallTree
     DetailPrint "Retrying permissions on $R0..."
     Call StopLockingProcesses
     Call RepairInstallDirAcl
+    Call TakeInstallDirOwnership
+    Call RepairInstallDirAcl
     Call ProbeInstallDirWritable
   prepare_tree_done:
 FunctionEnd
@@ -187,6 +190,46 @@ Function RelocatePayloadTrees
   Call RelocateOnePayloadDir
   StrCpy $R8 "scripts"
   Call RelocateOnePayloadDir
+FunctionEnd
+
+; If extract/copy failed, put app/config back so the previous install still starts.
+Function RestoreRelocatedTrees
+  IfFileExists "$INSTDIR\app" restore_config
+    IfFileExists "$INSTDIR\app.old" 0 restore_config
+      Rename "$INSTDIR\app.old" "$INSTDIR\app"
+  restore_config:
+  IfFileExists "$INSTDIR\config" restore_fixtures
+    IfFileExists "$INSTDIR\config.old" 0 restore_fixtures
+      Rename "$INSTDIR\config.old" "$INSTDIR\config"
+  restore_fixtures:
+  IfFileExists "$INSTDIR\fixtures" restore_scripts
+    IfFileExists "$INSTDIR\fixtures.old" 0 restore_scripts
+      Rename "$INSTDIR\fixtures.old" "$INSTDIR\fixtures"
+  restore_scripts:
+  IfFileExists "$INSTDIR\scripts" restore_bins
+    IfFileExists "$INSTDIR\scripts.old" 0 restore_bins
+      Rename "$INSTDIR\scripts.old" "$INSTDIR\scripts"
+  restore_bins:
+  StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
+  Call RestoreStashedFile
+  StrCpy $R4 "$INSTDIR\ExfinApi.exe"
+  Call RestoreStashedFile
+FunctionEnd
+
+; Last resort when Program Files folder is not writable after icacls.
+; Folder-scoped only. Turkish Windows takeown uses /D E.
+Function TakeInstallDirOwnership
+  DetailPrint "Taking ownership of $R0..."
+  nsExec::ExecToLog 'cmd /c takeown /F "$R0" /A'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c takeown /F "$R0" /A /R /D Y'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c takeown /F "$R0" /A /R /D E'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c icacls "$R0" /grant *S-1-5-32-544:(OI)(CI)F /T /C /Q'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c icacls "$R0" /grant *S-1-5-18:(OI)(CI)F /T /C /Q'
+  Pop $0
 FunctionEnd
 
 Function DeleteLeftoverOldFiles
@@ -305,19 +348,9 @@ Function RestoreEnvFile
   restore_done:
 FunctionEnd
 
-; Extract critical files to $PLUGINSDIR first, then copy into $INSTDIR.
-; Do not delete a good destination file before the replacement is verified.
+; Copy critical files from the TEMP stage. Do not delete a good destination
+; file before the replacement is verified.
 Function WriteCriticalPayloadFiles
-  InitPluginsDir
-  CreateDirectory "$PLUGINSDIR\exfin_stage"
-  SetOutPath "$PLUGINSDIR\exfin_stage"
-  SetOverwrite on
-  File "/oname=ExfinApi.Setup.exe" "__STAGE_DIR__\ExfinApi.Setup.exe"
-  File "/oname=ExfinApi.exe" "__STAGE_DIR__\ExfinApi.exe"
-  CreateDirectory "$PLUGINSDIR\exfin_stage\clients"
-  SetOutPath "$PLUGINSDIR\exfin_stage\clients"
-  File "/oname=logo_object_adapter.py" "__STAGE_DIR__\app\clients\logo_object_adapter.py"
-
   CreateDirectory "$INSTDIR"
   SetOutPath "$INSTDIR"
   Call VerifyInstSetupExe
@@ -326,9 +359,8 @@ Function WriteCriticalPayloadFiles
     DetailPrint "Copying ExfinApi.Setup.exe into $INSTDIR..."
     StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
     Call StashLockedFile
-    SetOverwrite on
     ClearErrors
-    CopyFiles /SILENT "$PLUGINSDIR\exfin_stage\ExfinApi.Setup.exe" "$INSTDIR\ExfinApi.Setup.exe"
+    CopyFiles /SILENT "${STAGE_TMP}\ExfinApi.Setup.exe" "$INSTDIR\ExfinApi.Setup.exe"
     Sleep 600
     Call VerifyInstSetupExe
     IntCmp $R5 1 write_api_exe write_setup_retry write_setup_retry
@@ -336,8 +368,7 @@ Function WriteCriticalPayloadFiles
     DetailPrint "Retrying ExfinApi.Setup.exe copy..."
     StrCpy $R0 "$INSTDIR"
     Call PrepareInstallTree
-    SetOverwrite on
-    CopyFiles /SILENT "$PLUGINSDIR\exfin_stage\ExfinApi.Setup.exe" "$INSTDIR\ExfinApi.Setup.exe"
+    CopyFiles /SILENT "${STAGE_TMP}\ExfinApi.Setup.exe" "$INSTDIR\ExfinApi.Setup.exe"
     Sleep 800
     Call VerifyInstSetupExe
     IntCmp $R5 1 write_api_exe write_setup_restore write_setup_restore
@@ -350,8 +381,7 @@ Function WriteCriticalPayloadFiles
   write_api_copy:
     StrCpy $R4 "$INSTDIR\ExfinApi.exe"
     Call StashLockedFile
-    SetOverwrite on
-    CopyFiles /SILENT "$PLUGINSDIR\exfin_stage\ExfinApi.exe" "$INSTDIR\ExfinApi.exe"
+    CopyFiles /SILENT "${STAGE_TMP}\ExfinApi.exe" "$INSTDIR\ExfinApi.exe"
     IfFileExists "$INSTDIR\ExfinApi.exe" write_adapter_py write_api_restore
   write_api_restore:
     StrCpy $R4 "$INSTDIR\ExfinApi.exe"
@@ -361,9 +391,7 @@ Function WriteCriticalPayloadFiles
   CreateDirectory "$INSTDIR\app\clients"
   IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" write_crit_done write_adapter_copy
   write_adapter_copy:
-    SetOutPath "$INSTDIR\app\clients"
-    SetOverwrite on
-    CopyFiles /SILENT "$PLUGINSDIR\exfin_stage\clients\logo_object_adapter.py" "$INSTDIR\app\clients\logo_object_adapter.py"
+    CopyFiles /SILENT "${STAGE_TMP}\app\clients\logo_object_adapter.py" "$INSTDIR\app\clients\logo_object_adapter.py"
   write_crit_done:
   SetOutPath "$INSTDIR"
 FunctionEnd
@@ -426,11 +454,24 @@ Section "EXFIN API" SecMain
   StrCpy $R0 "$INSTDIR"
   Call StopAndRemoveExfinService
 
-  ; Ensure dir exists for File /r
+  ; Extract to TEMP first so locked Program Files targets cannot raise Abort/Retry/Ignore.
+  DetailPrint "Extracting payload to ${STAGE_TMP}..."
+  RMDir /r "${STAGE_TMP}"
+  CreateDirectory "${STAGE_TMP}"
+  SetOutPath "${STAGE_TMP}"
+  SetOverwrite on
+  File /r "__STAGE_DIR__\*.*"
+  IfFileExists "${STAGE_TMP}\ExfinApi.Setup.exe" 0 stage_missing
+  IfFileExists "${STAGE_TMP}\app\clients\logo_object_adapter.py" stage_ok stage_missing
+  stage_missing:
+    MessageBox MB_OK|MB_ICONSTOP "Setup could not unpack files to TEMP. Free disk space and run Setup as Administrator."
+    Abort
+  stage_ok:
+
   CreateDirectory "$INSTDIR"
   SetOutPath "$INSTDIR"
 
-  ; Unlock the whole tree before extract (exe locks + ReadOnly app\*.py + ACL)
+  ; Unlock the whole tree before copy (exe locks + ReadOnly app\*.py + ACL)
   StrCpy $R0 "$INSTDIR"
   DetailPrint "Pre-extract unlock (folder ACL, ReadOnly, WinForms, API, python)..."
   Call PrepareInstallTree
@@ -443,7 +484,7 @@ Section "EXFIN API" SecMain
   ; Move app/config aside first so hundreds of .py/.pyc files are not overwritten in place.
   StrCpy $R0 "$INSTDIR"
   Call RelocatePayloadTrees
-  ; Stash canary files; restore them if extract cannot write a replacement.
+  ; Stash canary files; restore them if copy cannot write a replacement.
   StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
   Call StashLockedFile
   IntCmp $R5 1 canary_api canary_locked canary_locked
@@ -452,26 +493,23 @@ Section "EXFIN API" SecMain
   Call StashLockedFile
   IntCmp $R5 1 canary_py canary_locked canary_locked
   canary_py:
-  StrCpy $R4 "$INSTDIR\app\clients\logo_object_adapter.py"
-  Call StashLockedFile
-  IntCmp $R5 1 canary_nssm canary_locked canary_locked
-  canary_nssm:
   StrCpy $R4 "$INSTDIR\nssm.exe"
   Call StashLockedFile
   StrCpy $R4 "$INSTDIR\cloudflared.exe"
   Call StashLockedFile
-  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" canary_locked extract_payload
+  Goto copy_payload
   canary_locked:
-    StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
-    Call RestoreStashedFile
-    StrCpy $R4 "$INSTDIR\ExfinApi.exe"
-    Call RestoreStashedFile
+    Call RestoreRelocatedTrees
     MessageBox MB_OK|MB_ICONSTOP "Install files are locked in $INSTDIR. Close EXFIN API / WinForms, run Setup as Administrator, then retry. Do not click Ignore."
     Abort
-  extract_payload:
+  copy_payload:
 
-  SetOverwrite on
-  File /r "__STAGE_DIR__\*.*"
+  DetailPrint "Copying payload into $INSTDIR..."
+  ${DisableX64FSRedirection}
+  nsExec::ExecToLog '"$SYSDIR\robocopy.exe" "${STAGE_TMP}" "$INSTDIR" /E /IS /IT /R:3 /W:1 /NFL /NDL /NP'
+  Pop $0
+  ${EnableX64FSRedirection}
+  DetailPrint "robocopy exit=$0"
 
   Call VerifyInstSetupExe
   IntCmp $R5 1 extract_py_check extract_retry extract_retry
@@ -483,12 +521,14 @@ Section "EXFIN API" SecMain
   IfFileExists "$INSTDIR\app\clients\odbc_driver.py" 0 extract_retry
   IfFileExists "$INSTDIR\app\clients\rest_catalog.py" extract_ok extract_retry
   extract_retry:
-    DetailPrint "Payload incomplete after extract; unlocking and retrying..."
+    DetailPrint "Payload incomplete after copy; unlocking and retrying..."
     StrCpy $R0 "$INSTDIR"
     Call PrepareInstallTree
     Call RelocatePayloadTrees
-    SetOverwrite on
-    File /r "__STAGE_DIR__\*.*"
+    ${DisableX64FSRedirection}
+    nsExec::ExecToLog '"$SYSDIR\robocopy.exe" "${STAGE_TMP}" "$INSTDIR" /E /IS /IT /R:3 /W:1 /NFL /NDL /NP'
+    Pop $0
+    ${EnableX64FSRedirection}
   extract_ok:
 
   Call WriteCriticalPayloadFiles
@@ -496,14 +536,12 @@ Section "EXFIN API" SecMain
   Call VerifyInstSetupExe
   IntCmp $R5 1 setup_exe_present setup_exe_missing setup_exe_missing
   setup_exe_missing:
-    StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
-    Call RestoreStashedFile
-    StrCpy $R4 "$INSTDIR\ExfinApi.exe"
-    Call RestoreStashedFile
+    Call RestoreRelocatedTrees
     MessageBox MB_OK|MB_ICONSTOP "ExfinApi.Setup.exe missing after install in $INSTDIR. Restore it from Windows Security Protection history if quarantined. If you add an antivirus exclusion, use only this install folder. Then run Setup as Administrator."
     Abort
   setup_exe_present:
   IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" adapter_py_present
+    Call RestoreRelocatedTrees
     MessageBox MB_OK|MB_ICONSTOP "app\clients\logo_object_adapter.py missing after install. Close EXFIN API, allow this folder in antivirus, then run Setup as Administrator."
     Abort
   adapter_py_present:
@@ -513,16 +551,19 @@ Section "EXFIN API" SecMain
   IfFileExists "$INSTDIR\app\clients\odbc_driver.py" 0 payload_py_missing
   IfFileExists "$INSTDIR\app\clients\rest_catalog.py" payload_py_ok
   payload_py_missing:
+    Call RestoreRelocatedTrees
     MessageBox MB_OK|MB_ICONSTOP "Payload Python files missing after install (ACL or write failure). Repair folder permissions and run Setup as Administrator. Do not click Ignore."
     Abort
   payload_py_ok:
   IfFileExists "$INSTDIR\ExfinApi.exe" api_exe_present
+    Call RestoreRelocatedTrees
     MessageBox MB_OK|MB_ICONSTOP "ExfinApi.exe missing after install. Close EXFIN API, allow this folder in antivirus, then run Setup as Administrator."
     Abort
   api_exe_present:
 
   Call DeleteLeftoverOldFiles
   Call RestoreEnvFile
+  RMDir /r "${STAGE_TMP}"
 
   ; ODBC driver belongs on THIS API host, even when MSSQL is a remote server.
   DetailPrint "Ensuring Microsoft ODBC Driver for SQL Server..."
