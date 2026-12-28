@@ -23,6 +23,7 @@ from app.routers import (
     connections,
     database,
     health,
+    host_admin,
     jobs,
     logo_users,
     metrics_router,
@@ -243,6 +244,7 @@ def create_app() -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(setup.router)
+    app.include_router(host_admin.router)
     app.include_router(metrics_router.router)
     app.include_router(auth.router)
     app.include_router(connections.router)
@@ -270,6 +272,7 @@ def create_app() -> FastAPI:
             "docs": "/docs",
             "health": "/api/v1/health",
             "setup": "/api/v1/setup/status",
+            "host_admin": "/api/v1/host/status",
             "metrics": "/metrics",
             "query_pool": "/api/v1/queries",
             "connections": "/api/v1/connections",

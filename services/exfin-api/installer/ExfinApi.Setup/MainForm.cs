@@ -92,6 +92,7 @@ public sealed class MainForm : Form
         tabs.TabPages.Add(BuildObjectTab());
         tabs.TabPages.Add(BuildApiTab());
         tabs.TabPages.Add(BuildOptionalTab());
+        tabs.TabPages.Add(BuildHostTab());
 
         var footer = UiTheme.CreateFooter(80);
         _status.AutoSize = false;
@@ -1261,6 +1262,59 @@ public sealed class MainForm : Form
             "0 = yalnizca acilis / elle senkron.");
         panel.Controls.Add(sync);
 
+        page.Controls.Add(panel);
+        return page;
+    }
+
+    private TabPage BuildHostTab()
+    {
+        var page = new TabPage("6. Sunucu");
+        UiTheme.StyleTabPage(page);
+        var panel = new Panel
+        {
+            Dock = DockStyle.Fill,
+            Padding = new Padding(8),
+            AutoScroll = true,
+            BackColor = UiTheme.Background,
+        };
+
+        var g = UiTheme.CreateGroup("Windows host yonetimi");
+        g.Location = new Point(8, 8);
+        g.Size = new Size(700, 280);
+
+        var hint = UiTheme.CreateSectionHint(
+            "Oturum listesi, kullanici atma / sign-out, servis restart,\n" +
+            "sunucu yeniden baslatma, yerel sifre, programlar ve performans.\n" +
+            "API servisi ayakta olmali. Admin JWT (Logo ADMIN) veya .env API_KEY gerekir.\n" +
+            "AUTH_REQUIRED kapali olsa bile bu uclar kimlik ister. Oturum 0 korunur.",
+            660);
+        hint.Location = new Point(16, 32);
+        hint.Size = new Size(660, 88);
+
+        var btnOpen = new Button
+        {
+            Text = "Sunucu yonetimini ac",
+            Width = 200,
+            Location = new Point(16, 132),
+        };
+        UiTheme.StylePrimaryButton(btnOpen);
+        btnOpen.Click += (_, _) =>
+        {
+            using var f = new HostAdminForm();
+            f.ShowDialog(this);
+        };
+
+        var note = UiTheme.CreateSectionHint(
+            "Yikici islemler (sunucu/servis restart, oturum kapat, sifre, baglanti kes) onay ister.\n" +
+            "Servis LocalSystem ise Windows haklari yeterlidir.",
+            660);
+        note.Location = new Point(16, 180);
+        note.Size = new Size(660, 48);
+
+        g.Controls.Add(hint);
+        g.Controls.Add(btnOpen);
+        g.Controls.Add(note);
+        panel.Controls.Add(g);
         page.Controls.Add(panel);
         return page;
     }

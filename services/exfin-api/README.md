@@ -264,6 +264,7 @@ cd C:\path\to\Exfininsight-main\services\exfin-api
 | Method | Path | Açıklama |
 |--------|------|----------|
 | GET | `/api/v1/health` | Sağlık |
+| GET | `/api/v1/host/*` | **Windows host yönetimi** (admin JWT / API_KEY; AUTH_REQUIRED kapalı olsa da kimlik ister) |
 | GET/POST | `/api/v1/connections` | **Firma MSSQL/Logo bağlantıları** |
 | PUT | `/api/v1/tenants/{code}/connection` | Kod ile bağlantı upsert |
 | GET | `/api/v1/companies/companies` | Firmalar |
@@ -293,3 +294,29 @@ Logo Object container içinde yok; MSSQL + havuz kullanılır.
 - Log’larda parola yazılmaz (yalnızca host/database).
 - Execute yalnızca SELECT/WITH (DDL/DML engelli).
 - Üretimde `ALLOW_ENV_CONNECTION_FALLBACK=false` ve güçlü `CREDENTIALS_ENCRYPTION_KEY` kullanın.
+- `/api/v1/host/*` yalnızca admin JWT (Logo ADMIN) veya `API_KEY`. Normal kullanıcı 403. Parola loglanmaz.
+- Host işlemleri NSSM `ExfinApi` hesabı **LocalSystem** iken çalışır (oturum, restart, yerel şifre). Kısıtlı hesapta Win32 5/1314.
+
+## Windows host yönetimi
+
+WinForms: Setup sekmesi **6. Sunucu** veya Login → **Sunucu**. Yıkıcı işlemler onay + `confirm=true`.
+
+| Method | Path | Açıklama |
+|--------|------|----------|
+| GET | `/api/v1/host/status` | Platform + yetki notu |
+| GET | `/api/v1/host/sessions` | Oturumlar (`qwinsta` / WTS) |
+| POST | `/api/v1/host/sessions/{id}/disconnect` | Bağlantıyı kes (`confirm=true`; oturum 0 yasak) |
+| POST | `/api/v1/host/sessions/{id}/logoff` | Sign out (`confirm=true`) |
+| POST | `/api/v1/host/restart` | Windows yeniden başlat (`confirm=true`, `delay_sec`) |
+| GET | `/api/v1/host/users` | Yerel Windows kullanıcıları |
+| POST | `/api/v1/host/users/{username}/password` | Yerel şifre (`confirm=true`; parola yanıtta yok) |
+| GET | `/api/v1/host/programs` | Kurulu programlar (Uninstall 32/64) |
+| GET | `/api/v1/host/performance` | CPU, RAM, disk, uptime, üst süreçler |
+| GET | `/api/v1/host/services` | Windows servisleri (ad, görünen ad, durum, start type) |
+| POST | `/api/v1/host/services/{name}/start` | Servisi başlat |
+| POST | `/api/v1/host/services/{name}/stop` | Servisi durdur (`confirm=true`; kritik OS için `confirm_critical=true`) |
+| POST | `/api/v1/host/services/{name}/restart` | Servisi yeniden başlat (`confirm=true`) |
+
+`ExfinApi` / `ExfinInsightApi` stop/restart HTTP yanıtından sonra gecikmeli uygulanır. `ExfinApiWorker` ve `ExfinCloudflared` normal restart edilir. Kritik OS servisleri ek onay ister.
+
+Windows dışında bu uçlar 501 döner.

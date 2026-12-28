@@ -31,6 +31,7 @@ RetailEX DeskApp / Portable modeline benzer **hafif** Windows kurulum:
 3. **Object DLL** — Okuma: MSSQL. Opsiyonel “Yazma: Object”, “Object ile okuma (önerilmez)”, idle policy / max concurrent (`WRITE_ENABLED`, `READ_VIA_OBJECT`; MSSQL DML açılmaz).
 4. **API & servis** — Port, Logo firma no / dönem, LocalSystem Windows Service, AUTH_REQUIRED, **Firewall TCP (varsayılan seçili)**.
 5. **Redis / RQ / Deploy** — Opsiyonel `REDIS_URL`, `RABBITMQ_URL` (+ `ExfinApiWorker`), Dokploy webhook (`DOKPLOY_WEBHOOK_URL`).
+6. **Sunucu** — Windows host: oturumlar, sign-out, servis restart, sunucu yeniden başlatma, yerel şifre, kurulu programlar, performans. Admin JWT / API_KEY. Login ekranında **Sunucu** aynı paneli açar.
 
 Web **Server Code** = Hub firma kodu (küçük harf). SQL: `db/seed/merkez/011_exfin_tenant_registry_license.sql`.
 
@@ -43,6 +44,8 @@ Firma kodu **önce sorulmaz** (web’de Server Code → Hub URL).
 3. **Bağlan** — Seçilen API’ye `POST /api/v1/auth/logo-login` → JWT. Oturum `data/user_session.json` (`firmCode` + `apiBaseUrl`).
 
 Tek dataset varsa adım 2 atlanır. Kurulum tamamsa EXE doğrudan **Login** açar; `--setup` ile sihirbaz tekrarlanır.
+
+**Sunucu** (Login alt çubuk): bağlı Windows oturumları, bağlantı kes / oturum kapat, servis listesi / restart, yerel şifre, program listesi, performans. Yeniden başlatma, servis restart ve oturum kapatma onay ister. `ExfinApi` restart yanıt sonrası gecikmelidir. API `ExfinApi` LocalSystem olarak çalışmalıdır.
 
 ### Multi-dataset (tek Hub) + Multi-API (çok Hub)
 

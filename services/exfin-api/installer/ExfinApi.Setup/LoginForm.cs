@@ -30,8 +30,8 @@ public sealed class LoginForm : Form
     public LoginForm()
     {
         Text = "EXFIN Insight — Giris";
-        Size = new Size(760, 500);
-        MinimumSize = new Size(720, 460);
+        Size = new Size(860, 500);
+        MinimumSize = new Size(820, 460);
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -103,13 +103,13 @@ public sealed class LoginForm : Form
 
         _btnPrimary.Text = "Devam";
         _btnPrimary.Width = 120;
-        _btnPrimary.Location = new Point(610, 16);
+        _btnPrimary.Location = new Point(710, 16);
         UiTheme.StylePrimaryButton(_btnPrimary);
         _btnPrimary.Click += async (_, _) => await OnPrimaryAsync();
 
         _btnBack.Text = "Geri";
         _btnBack.Width = 90;
-        _btnBack.Location = new Point(508, 16);
+        _btnBack.Location = new Point(612, 16);
         _btnBack.Visible = false;
         UiTheme.StyleSecondaryButton(_btnBack);
         _btnBack.Click += (_, _) => ShowCredentialsStep();
@@ -164,10 +164,19 @@ public sealed class LoginForm : Form
             }
         };
 
+        var btnHost = new Button { Text = "Sunucu", Width = 80, Location = new Point(524, 16) };
+        UiTheme.StyleSecondaryButton(btnHost);
+        btnHost.Click += (_, _) =>
+        {
+            using var f = new HostAdminForm();
+            f.ShowDialog(this);
+        };
+
         footer.Controls.Add(btnSetup);
         footer.Controls.Add(btnObjLog);
         footer.Controls.Add(btnData);
         footer.Controls.Add(btnUpdate);
+        footer.Controls.Add(btnHost);
         footer.Controls.Add(_btnBack);
         footer.Controls.Add(_btnPrimary);
 
