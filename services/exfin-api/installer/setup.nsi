@@ -82,24 +82,42 @@ Function StopLockingProcesses
   Sleep 1200
 FunctionEnd
 
-; Clear ReadOnly and grant Administrators+SYSTEM full control. Keeps .env and data.
+; takeown + icacls + attrib. Keeps .env and data. Turkish Windows: takeown /D E, SID grants.
 Function RepairInstallDirAcl
   IfFileExists "$R0" 0 repair_acl_done
-  DetailPrint "Clearing ReadOnly and repairing folder permissions..."
+  DetailPrint "Repairing ownership and ACLs on $R0..."
+  ; /A = Administrators group. /D Y English, /D E Turkish Evet.
+  nsExec::ExecToLog 'cmd /c takeown /F "$R0" /A /R /D Y'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c takeown /F "$R0" /A /R /D E'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c takeown /F "$R0" /R /D Y'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c takeown /F "$R0" /R /D E'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c icacls "$R0" /reset /T /C /Q'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c icacls "$R0" /inheritance:e /C /Q'
+  Pop $0
+  ; SID grants work on Turkish Windows (Administrators / SYSTEM localized names differ)
+  nsExec::ExecToLog 'cmd /c icacls "$R0" /grant *S-1-5-32-544:(OI)(CI)F /T /C /Q'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c icacls "$R0" /grant *S-1-5-18:(OI)(CI)F /T /C /Q'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c icacls "$R0" /grant Administrators:F /T /C /Q'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c icacls "$R0" /grant SYSTEM:F /T /C /Q'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c icacls "$R0" /grant *S-1-5-32-544:F /T /C /Q'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c icacls "$R0" /grant *S-1-5-18:F /T /C /Q'
+  Pop $0
+  DetailPrint "Clearing ReadOnly on $R0..."
   nsExec::ExecToLog 'cmd /c attrib -R -S -H "$R0\*.*" /S /D'
   Pop $0
   nsExec::ExecToLog 'cmd /c attrib -R -S -H "$R0"'
   Pop $0
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "& { $$d = [string]''$R0''; if (-not (Test-Path -LiteralPath $$d)) { return }; Get-ChildItem -LiteralPath $$d -Recurse -Force -EA SilentlyContinue | ForEach-Object { try { $$_.Attributes = $$_.Attributes -band (-bnot [IO.FileAttributes]::ReadOnly) } catch {} } }"'
-  Pop $0
-  ; SIDs: Administrators S-1-5-32-544, SYSTEM S-1-5-18 (Turkish Windows group names differ)
-  nsExec::ExecToLog 'cmd /c takeown /F "$R0" /R /D Y'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c icacls "$R0" /inheritance:e /C /Q'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c icacls "$R0" /grant *S-1-5-32-544:(OI)(CI)F /T /C /Q'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c icacls "$R0" /grant *S-1-5-18:(OI)(CI)F /T /C /Q'
   Pop $0
   repair_acl_done:
 FunctionEnd
@@ -113,6 +131,15 @@ Function ProbeInstallDirWritable
     FileWrite $R7 "ok"
     FileClose $R7
     Delete "$R0\exfin_write_probe.tmp"
+  ; Deep probe: 1.0.43 failed on app\clients\*.py even when the folder root looked writable.
+  CreateDirectory "$R0\app"
+  CreateDirectory "$R0\app\clients"
+  ClearErrors
+  FileOpen $R7 "$R0\app\clients\exfin_write_probe.tmp" w
+  IfErrors probe_fail
+    FileWrite $R7 "ok"
+    FileClose $R7
+    Delete "$R0\app\clients\exfin_write_probe.tmp"
     StrCpy $R6 1
     Goto probe_done
   probe_fail:
@@ -415,7 +442,7 @@ Section "EXFIN API" SecMain
   Call PrepareInstallTree
   IntCmp $R6 1 extract_canaries canary_unwritable canary_unwritable
   canary_unwritable:
-    MessageBox MB_OK|MB_ICONSTOP "Cannot write to $INSTDIR. Run Setup as Administrator, allow the folder in antivirus / Controlled Folder Access, then retry."
+    MessageBox MB_OK|MB_ICONSTOP "Cannot write to $INSTDIR (ACL / ownership). Run Setup as Administrator. If this persists, take ownership of the folder and retry. Do not click Ignore."
     Abort
 
   extract_canaries:
@@ -450,7 +477,12 @@ Section "EXFIN API" SecMain
   File /r "__STAGE_DIR__\*.*"
 
   IfFileExists "$INSTDIR\ExfinApi.Setup.exe" 0 extract_retry
-  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" extract_ok extract_retry
+  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" 0 extract_retry
+  IfFileExists "$INSTDIR\app\clients\logo_rest.py" 0 extract_retry
+  IfFileExists "$INSTDIR\app\clients\mssql.py" 0 extract_retry
+  IfFileExists "$INSTDIR\app\clients\object_catalog.py" 0 extract_retry
+  IfFileExists "$INSTDIR\app\clients\odbc_driver.py" 0 extract_retry
+  IfFileExists "$INSTDIR\app\clients\rest_catalog.py" extract_ok extract_retry
   extract_retry:
     DetailPrint "Payload incomplete after extract; unlocking and retrying..."
     StrCpy $R0 "$INSTDIR"
@@ -475,6 +507,15 @@ Section "EXFIN API" SecMain
     MessageBox MB_OK|MB_ICONSTOP "app\clients\logo_object_adapter.py missing after install. Close EXFIN API, allow this folder in antivirus, then run Setup as Administrator."
     Abort
   adapter_py_present:
+  IfFileExists "$INSTDIR\app\clients\logo_rest.py" 0 payload_py_missing
+  IfFileExists "$INSTDIR\app\clients\mssql.py" 0 payload_py_missing
+  IfFileExists "$INSTDIR\app\clients\object_catalog.py" 0 payload_py_missing
+  IfFileExists "$INSTDIR\app\clients\odbc_driver.py" 0 payload_py_missing
+  IfFileExists "$INSTDIR\app\clients\rest_catalog.py" payload_py_ok
+  payload_py_missing:
+    MessageBox MB_OK|MB_ICONSTOP "Payload Python files missing after install (ACL or write failure). Repair folder permissions and run Setup as Administrator. Do not click Ignore."
+    Abort
+  payload_py_ok:
   IfFileExists "$INSTDIR\ExfinApi.exe" api_exe_present
     MessageBox MB_OK|MB_ICONSTOP "ExfinApi.exe missing after install. Close EXFIN API, allow this folder in antivirus, then run Setup as Administrator."
     Abort
