@@ -183,9 +183,8 @@ public static class UpdateHelper
             var path = await DownloadAsync(latest, progress).ConfigureAwait(true);
             setStatus?.Invoke("Kurulum baslatiliyor: " + latest.Version);
             LaunchInstaller(path);
-            MessageBox.Show(owner,
-                "Yeni kurulum acildi. Bu pencereyi kapatip kurulumu tamamlayin.",
-                "Guncelle", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            setStatus?.Invoke("Kurulum acildi; bu pencere kapanacak.");
+            Application.Exit();
         }
         catch (Exception ex)
         {

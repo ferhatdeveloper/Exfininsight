@@ -38,6 +38,118 @@ ShowInstDetails hide
 
 !insertmacro MUI_LANGUAGE "English"
 
+; $R4 = full path. Delete, or rename to .old when the file stays locked.
+; $R5 = 1 if original path is free, 0 if still present.
+Function TryFreeLockedFile
+  StrCpy $R5 1
+  IfFileExists "$R4" 0 tfl_done
+    Delete "$R4.old"
+    ClearErrors
+    Delete "$R4"
+    IfFileExists "$R4" 0 tfl_done
+      DetailPrint "Locked, renaming aside: $R4"
+      ClearErrors
+      Rename "$R4" "$R4.old"
+      Delete "$R4.old"
+      IfFileExists "$R4" 0 tfl_done
+        StrCpy $R5 0
+        DetailPrint "Still locked: $R4"
+  tfl_done:
+FunctionEnd
+
+; Kill processes that keep $INSTDIR payload files open.
+; Python is stopped only when its path/command line is under $R0.
+Function StopLockingProcesses
+  DetailPrint "Stopping processes that lock the install folder..."
+  nsExec::ExecToLog 'cmd /c net stop ExfinApi /y >nul 2>&1'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c net stop ExfinApiWorker /y >nul 2>&1'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c net stop ExfinCloudflared /y >nul 2>&1'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c taskkill /F /IM ExfinApi.Setup.exe /T >nul 2>&1'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c taskkill /F /IM ExfinApi.exe /T >nul 2>&1'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c taskkill /F /IM nssm.exe /T >nul 2>&1'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c taskkill /F /IM cloudflared.exe /T >nul 2>&1'
+  Pop $0
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "& { $$d = [string]''$R0''; if ([string]::IsNullOrWhiteSpace($$d)) { return }; Get-CimInstance Win32_Process -EA SilentlyContinue | Where-Object { ($$_.Name -eq ''python.exe'' -or $$_.Name -eq ''pythonw.exe'') -and ( (($$_.ExecutablePath) -and $$_.ExecutablePath.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase)) -or (($$_.CommandLine) -and $$_.CommandLine.ToLower().Contains($$d.ToLower())) ) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -EA SilentlyContinue } }"'
+  Pop $0
+  Sleep 1200
+FunctionEnd
+
+; Clear ReadOnly and grant Administrators+SYSTEM full control. Keeps .env and data.
+Function RepairInstallDirAcl
+  IfFileExists "$R0" 0 repair_acl_done
+  DetailPrint "Clearing ReadOnly and repairing folder permissions..."
+  nsExec::ExecToLog 'cmd /c attrib -R -S -H "$R0\*.*" /S /D'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c attrib -R -S -H "$R0"'
+  Pop $0
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "& { $$d = [string]''$R0''; if (-not (Test-Path -LiteralPath $$d)) { return }; Get-ChildItem -LiteralPath $$d -Recurse -Force -EA SilentlyContinue | ForEach-Object { try { $$_.Attributes = $$_.Attributes -band (-bnot [IO.FileAttributes]::ReadOnly) } catch {} } }"'
+  Pop $0
+  ; SIDs: Administrators S-1-5-32-544, SYSTEM S-1-5-18 (Turkish Windows group names differ)
+  nsExec::ExecToLog 'cmd /c takeown /F "$R0" /R /D Y'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c icacls "$R0" /inheritance:e /C /Q'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c icacls "$R0" /grant *S-1-5-32-544:(OI)(CI)F /T /C /Q'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c icacls "$R0" /grant *S-1-5-18:(OI)(CI)F /T /C /Q'
+  Pop $0
+  repair_acl_done:
+FunctionEnd
+
+Function ProbeInstallDirWritable
+  StrCpy $R6 0
+  CreateDirectory "$R0"
+  ClearErrors
+  FileOpen $R7 "$R0\exfin_write_probe.tmp" w
+  IfErrors probe_fail
+    FileWrite $R7 "ok"
+    FileClose $R7
+    Delete "$R0\exfin_write_probe.tmp"
+    StrCpy $R6 1
+    Goto probe_done
+  probe_fail:
+    DetailPrint "Install folder is not writable: $R0"
+  probe_done:
+FunctionEnd
+
+; Unlock $R0 so File /r can overwrite exes and app\*.py without Abort/Retry/Ignore.
+Function PrepareInstallTree
+  Call StopLockingProcesses
+  Call RepairInstallDirAcl
+  StrCpy $R4 "$R0\ExfinApi.Setup.exe"
+  Call TryFreeLockedFile
+  StrCpy $R4 "$R0\ExfinApi.exe"
+  Call TryFreeLockedFile
+  StrCpy $R4 "$R0\nssm.exe"
+  Call TryFreeLockedFile
+  StrCpy $R4 "$R0\cloudflared.exe"
+  Call TryFreeLockedFile
+  StrCpy $R4 "$R0\app\clients\logo_object_adapter.py"
+  Call TryFreeLockedFile
+  Call ProbeInstallDirWritable
+  IntCmp $R6 1 prepare_tree_done prepare_tree_retry prepare_tree_retry
+  prepare_tree_retry:
+    DetailPrint "Retrying ownership and permissions on $R0..."
+    Call StopLockingProcesses
+    Call RepairInstallDirAcl
+    Call ProbeInstallDirWritable
+  prepare_tree_done:
+FunctionEnd
+
+Function DeleteLeftoverOldFiles
+  Delete "$INSTDIR\ExfinApi.Setup.exe.old"
+  Delete "$INSTDIR\ExfinApi.exe.old"
+  Delete "$INSTDIR\nssm.exe.old"
+  Delete "$INSTDIR\cloudflared.exe.old"
+  Delete "$INSTDIR\app\clients\logo_object_adapter.py.old"
+FunctionEnd
+
 ; Stop ExfinApi service and remove it (nssm preferred, sc fallback).
 ; Only acts when sc query succeeds — avoids "The service name is invalid" noise.
 ; $R0 = install root that may contain nssm.exe (usually $INSTDIR).
@@ -120,25 +232,7 @@ Function StopAndRemoveExfinService
       nsExec::ExecToLog 'cmd /c sc delete ExfinApiWorker >nul 2>&1'
       Pop $0
   unlock_binaries:
-  ; nssm.exe / ExfinApi.exe often stay locked after stop — force release before File extract
-  DetailPrint "Releasing locks on nssm.exe / ExfinApi.exe..."
-  nsExec::ExecToLog 'cmd /c taskkill /F /IM nssm.exe /T >nul 2>&1'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c taskkill /F /IM ExfinApi.exe /T >nul 2>&1'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c taskkill /F /IM ExfinApi.Setup.exe /T >nul 2>&1'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c taskkill /F /IM cloudflared.exe /T >nul 2>&1'
-  Pop $0
-  Sleep 1200
-  ; Rename locked nssm so new payload can write nssm.exe
-  IfFileExists "$R0\nssm.exe" 0 service_done
-    Delete "$R0\nssm.exe.old"
-    Rename "$R0\nssm.exe" "$R0\nssm.exe.old"
-    Delete "$R0\nssm.exe.old"
-    ; If still present (rename failed), last-chance delete
-    Delete "$R0\nssm.exe"
-  service_done:
+  Call PrepareInstallTree
   Sleep 400
 FunctionEnd
 
@@ -186,6 +280,54 @@ Function SilentUninstallPrevious
   silent_uninst_done:
 FunctionEnd
 
+Function WriteCriticalPayloadFiles
+  SetOutPath "$INSTDIR"
+  StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
+  Call TryFreeLockedFile
+  SetOverwrite try
+  ClearErrors
+  File "__STAGE_DIR__\ExfinApi.Setup.exe"
+  IfFileExists "$INSTDIR\ExfinApi.Setup.exe" write_api_exe
+    DetailPrint "Rewriting ExfinApi.Setup.exe..."
+    StrCpy $R0 "$INSTDIR"
+    Call PrepareInstallTree
+    StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
+    Call TryFreeLockedFile
+    SetOverwrite try
+    File "__STAGE_DIR__\ExfinApi.Setup.exe"
+
+  write_api_exe:
+  StrCpy $R4 "$INSTDIR\ExfinApi.exe"
+  Call TryFreeLockedFile
+  SetOverwrite try
+  ClearErrors
+  File "__STAGE_DIR__\ExfinApi.exe"
+  IfFileExists "$INSTDIR\ExfinApi.exe" write_adapter_py
+    DetailPrint "Rewriting ExfinApi.exe..."
+    StrCpy $R0 "$INSTDIR"
+    Call PrepareInstallTree
+    SetOverwrite try
+    File "__STAGE_DIR__\ExfinApi.exe"
+
+  write_adapter_py:
+  CreateDirectory "$INSTDIR\app\clients"
+  SetOutPath "$INSTDIR\app\clients"
+  StrCpy $R4 "$INSTDIR\app\clients\logo_object_adapter.py"
+  Call TryFreeLockedFile
+  SetOverwrite try
+  ClearErrors
+  File "__STAGE_DIR__\app\clients\logo_object_adapter.py"
+  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" write_crit_done
+    DetailPrint "Rewriting app\clients\logo_object_adapter.py..."
+    StrCpy $R0 "$INSTDIR"
+    Call PrepareInstallTree
+    SetOutPath "$INSTDIR\app\clients"
+    SetOverwrite try
+    File "__STAGE_DIR__\app\clients\logo_object_adapter.py"
+  write_crit_done:
+  SetOutPath "$INSTDIR"
+FunctionEnd
+
 Function .onInit
   ClearErrors
   FileOpen $R9 "$TEMP\exfin_api_setup.log" w
@@ -197,6 +339,12 @@ Function .onInit
 
   ${IfNot} ${RunningX64}
     MessageBox MB_OK|MB_ICONSTOP "EXFIN API requires 64-bit Windows."
+    Abort
+  ${EndIf}
+  UserInfo::GetAccountType
+  Pop $0
+  ${If} $0 != "Admin"
+    MessageBox MB_OK|MB_ICONSTOP "EXFIN API Setup requires Administrator. Right-click the Setup EXE and choose Run as administrator."
     Abort
   ${EndIf}
   SetRegView 64
@@ -240,51 +388,75 @@ Section "EXFIN API" SecMain
   ; Ensure dir exists for File /r
   CreateDirectory "$INSTDIR"
   SetOutPath "$INSTDIR"
-  SetOverwrite on
 
-  ; One more unlock pass right before extract (upgrade: nssm often locked)
+  ; Unlock the whole tree before extract (exe locks + ReadOnly app\*.py + ACL)
   StrCpy $R0 "$INSTDIR"
-  DetailPrint "Pre-extract unlock (nssm / ExfinApi)..."
-  nsExec::ExecToLog 'cmd /c net stop ExfinApi /y >nul 2>&1'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c net stop ExfinApiWorker /y >nul 2>&1'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c net stop ExfinCloudflared /y >nul 2>&1'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c taskkill /F /IM nssm.exe /T >nul 2>&1'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c taskkill /F /IM ExfinApi.exe /T >nul 2>&1'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c taskkill /F /IM ExfinApi.Setup.exe /T >nul 2>&1'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c taskkill /F /IM cloudflared.exe /T >nul 2>&1'
-  Pop $0
-  Sleep 1000
-  IfFileExists "$INSTDIR\nssm.exe" 0 extract_payload
-    Delete "$INSTDIR\nssm.exe.old"
-    ClearErrors
-    Rename "$INSTDIR\nssm.exe" "$INSTDIR\nssm.exe.old"
-    Delete "$INSTDIR\nssm.exe.old"
-    Delete "$INSTDIR\nssm.exe"
+  DetailPrint "Pre-extract unlock (folder ACL, ReadOnly, WinForms, API, python)..."
+  Call PrepareInstallTree
+  IntCmp $R6 1 extract_canaries canary_unwritable canary_unwritable
+  canary_unwritable:
+    MessageBox MB_OK|MB_ICONSTOP "Cannot write to $INSTDIR. Run Setup as Administrator, allow the folder in antivirus / Controlled Folder Access, then retry."
+    Abort
+
+  extract_canaries:
+  ; Drop canary files so a skipped overwrite cannot look like success.
+  StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
+  Call TryFreeLockedFile
+  IntCmp $R5 1 canary_api canary_locked canary_locked
+  canary_api:
+  StrCpy $R4 "$INSTDIR\ExfinApi.exe"
+  Call TryFreeLockedFile
+  IntCmp $R5 1 canary_py canary_locked canary_locked
+  canary_py:
+  StrCpy $R4 "$INSTDIR\app\clients\logo_object_adapter.py"
+  Call TryFreeLockedFile
+  IntCmp $R5 1 canary_nssm canary_locked canary_locked
+  canary_nssm:
+  StrCpy $R4 "$INSTDIR\nssm.exe"
+  Call TryFreeLockedFile
+  StrCpy $R4 "$INSTDIR\cloudflared.exe"
+  Call TryFreeLockedFile
+  Goto extract_payload
+  canary_locked:
+    MessageBox MB_OK|MB_ICONSTOP "Install files are locked in $INSTDIR. Close EXFIN API / WinForms, run Setup as Administrator, then retry. Do not click Ignore."
+    Abort
   extract_payload:
 
+  ; try = skip a still-locked file without Abort/Retry/Ignore; we verify after.
+  SetOverwrite try
   File /r "__STAGE_DIR__\*.*"
+
+  IfFileExists "$INSTDIR\ExfinApi.Setup.exe" 0 extract_retry
+  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" extract_ok extract_retry
+  extract_retry:
+    DetailPrint "Payload incomplete after extract; unlocking and retrying..."
+    StrCpy $R0 "$INSTDIR"
+    Call PrepareInstallTree
+    SetOverwrite try
+    File /r "__STAGE_DIR__\*.*"
+  extract_ok:
 
   ; Keep WinForms Setup on disk (unsigned single-file exe is often quarantined).
   DetailPrint "Allowing EXFIN install folder in Windows Defender..."
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "try { Add-MpPreference -ExclusionPath ''$INSTDIR'' -EA SilentlyContinue; Add-MpPreference -ExclusionProcess ''ExfinApi.Setup.exe'' -EA SilentlyContinue; Add-MpPreference -ExclusionProcess ''ExfinApi.exe'' -EA SilentlyContinue } catch {}"'
   Pop $0
-  SetOverwrite on
-  File "__STAGE_DIR__\ExfinApi.Setup.exe"
-  IfFileExists "$INSTDIR\ExfinApi.Setup.exe" setup_exe_ok
-    DetailPrint "ExfinApi.Setup.exe missing after extract; rewriting..."
-    File "__STAGE_DIR__\ExfinApi.Setup.exe"
-  setup_exe_ok:
+
+  Call WriteCriticalPayloadFiles
+
   IfFileExists "$INSTDIR\ExfinApi.Setup.exe" setup_exe_present
-    MessageBox MB_OK|MB_ICONSTOP "ExfinApi.Setup.exe missing. Allow this folder in antivirus, then run Setup again."
+    MessageBox MB_OK|MB_ICONSTOP "ExfinApi.Setup.exe missing after install. Close EXFIN API Setup, allow this folder in antivirus, then run Setup as Administrator."
     Abort
   setup_exe_present:
+  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" adapter_py_present
+    MessageBox MB_OK|MB_ICONSTOP "app\clients\logo_object_adapter.py missing after install. Close EXFIN API, allow this folder in antivirus, then run Setup as Administrator."
+    Abort
+  adapter_py_present:
+  IfFileExists "$INSTDIR\ExfinApi.exe" api_exe_present
+    MessageBox MB_OK|MB_ICONSTOP "ExfinApi.exe missing after install. Close EXFIN API, allow this folder in antivirus, then run Setup as Administrator."
+    Abort
+  api_exe_present:
 
+  Call DeleteLeftoverOldFiles
   Call RestoreEnvFile
 
   ; ODBC driver belongs on THIS API host, even when MSSQL is a remote server.
@@ -303,7 +475,7 @@ Section "EXFIN API" SecMain
   FileClose $0
 
   DetailPrint "Unblocking downloaded files..."
-  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -Command "Get-ChildItem -LiteralPath ''$INSTDIR'' -Recurse -Include *.exe,*.ps1,*.cmd,*.dll -File -EA SilentlyContinue | ForEach-Object { Unblock-File -LiteralPath $_.FullName -EA SilentlyContinue }"'
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -Command "Get-ChildItem -LiteralPath ''$INSTDIR'' -Recurse -Include *.exe,*.ps1,*.cmd,*.dll -File -EA SilentlyContinue | ForEach-Object { Unblock-File -LiteralPath $$_.FullName -EA SilentlyContinue }"'
   Pop $0
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
@@ -354,6 +526,14 @@ Section "EXFIN API" SecMain
 SectionEnd
 
 Section "Uninstall"
+  nsExec::ExecToLog 'cmd /c taskkill /F /IM ExfinApi.Setup.exe /T >nul 2>&1'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c taskkill /F /IM ExfinApi.exe /T >nul 2>&1'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c taskkill /F /IM nssm.exe /T >nul 2>&1'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c taskkill /F /IM cloudflared.exe /T >nul 2>&1'
+  Pop $0
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\uninstall-service.ps1" -NonInteractive'
   Pop $0
   ; Quiet fallback if PS script missing — only when service exists
@@ -406,7 +586,6 @@ Section "Uninstall"
   Pop $0
   nsExec::ExecToLog 'cmd /c netsh advfirewall firewall delete rule name="ExfinApiAllUdp" >nul 2>&1'
   Pop $0
-  un_svc_done:
 
   Delete "$DESKTOP\EXFIN API.lnk"
   Delete "$DESKTOP\EXFIN Insight API.lnk"
