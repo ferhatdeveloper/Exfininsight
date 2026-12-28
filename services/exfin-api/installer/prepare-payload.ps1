@@ -30,6 +30,10 @@ if ($LASTEXITCODE -ne 0) { Write-Error "dotnet publish basarisiz" }
 
 Copy-Item (Join-Path $Stage "_setup_pub\ExfinApi.Setup.exe") (Join-Path $Stage "ExfinApi.Setup.exe") -Force
 Remove-Item -Recurse -Force (Join-Path $Stage "_setup_pub")
+$setupStaged = Get-Item -LiteralPath (Join-Path $Stage "ExfinApi.Setup.exe")
+if ($setupStaged.Length -lt 5MB) {
+    Write-Error ("ExfinApi.Setup.exe too small: " + $setupStaged.Length)
+}
 
 # 2) Resolve / build ExfinApi.exe (self-contained API runtime)
 function Find-ExfinApiExe {

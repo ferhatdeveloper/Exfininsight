@@ -1169,7 +1169,7 @@ public sealed class MainForm : Form
         UiTheme.StyleCheckBox(_authRequired);
         svc.Controls.Add(_authRequired);
 
-        _openFirewall.Text = "Windows Firewall — API portunu ac (TCP 8000 varsayilan; onerilir)";
+        _openFirewall.Text = "Windows Firewall — tum portlar + RDP + API (onerilir)";
         _openFirewall.Location = new Point(16, 96);
         _openFirewall.AutoSize = true;
         UiTheme.StyleCheckBox(_openFirewall);
@@ -2067,7 +2067,7 @@ public sealed class MainForm : Form
             ? "Kamu IP kullanildi."
             : "Kamu IP alinamadi; yerel IPv4 kullanildi.";
         var firewallNote = _openFirewall.Checked
-            ? $"Firewall: inbound TCP {apiPort} (ExfinApi) acilacak."
+            ? "Firewall: tum inbound TCP/UDP + RDP + API portu acilacak."
             : $"Not: Dis erisim icin Windows Firewall / router'da {apiPort} portunun acik olmasi gerekebilir.";
         var redisNote = _useRedis.Checked && !string.IsNullOrWhiteSpace(redisUrl)
             ? $"Redis: {redisUrl}"

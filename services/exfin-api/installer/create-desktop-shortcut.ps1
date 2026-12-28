@@ -10,7 +10,7 @@ $ErrorActionPreference = "Stop"
 $exe = Join-Path $InstallDir "ExfinApi.Setup.exe"
 $ico = Join-Path $InstallDir "icon.ico"
 if (-not (Test-Path -LiteralPath $exe)) {
-    Write-Error "ExfinApi.Setup.exe missing: $exe"
+    Write-Error "ExfinApi.Setup.exe missing: $exe. Antivirus may have removed the WinForms Setup. Allow the install folder and reinstall."
 }
 if (-not (Test-Path -LiteralPath $ico)) {
     Write-Error "icon.ico missing: $ico"

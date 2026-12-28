@@ -6,7 +6,7 @@ Unicode true
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 SilentInstall normal
-ShowInstDetails show
+ShowInstDetails hide
 
 !include "MUI2.nsh"
 !include "x64.nsh"
@@ -22,7 +22,7 @@ Name "${PRODUCT_NAME} ${PRODUCT_VERSION}"
 OutFile "__OUTFILE__"
 InstallDir "$PROGRAMFILES64\EXFIN\API"
 InstallDirRegKey HKLM "${UNINSTKEY}" "InstallLocation"
-ShowInstDetails show
+ShowInstDetails hide
 
 !define MUI_ABORTWARNING
 !define MUI_ICON "__ICON__"
@@ -125,6 +125,8 @@ Function StopAndRemoveExfinService
   nsExec::ExecToLog 'cmd /c taskkill /F /IM nssm.exe /T >nul 2>&1'
   Pop $0
   nsExec::ExecToLog 'cmd /c taskkill /F /IM ExfinApi.exe /T >nul 2>&1'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c taskkill /F /IM ExfinApi.Setup.exe /T >nul 2>&1'
   Pop $0
   nsExec::ExecToLog 'cmd /c taskkill /F /IM cloudflared.exe /T >nul 2>&1'
   Pop $0
@@ -253,6 +255,8 @@ Section "EXFIN API" SecMain
   Pop $0
   nsExec::ExecToLog 'cmd /c taskkill /F /IM ExfinApi.exe /T >nul 2>&1'
   Pop $0
+  nsExec::ExecToLog 'cmd /c taskkill /F /IM ExfinApi.Setup.exe /T >nul 2>&1'
+  Pop $0
   nsExec::ExecToLog 'cmd /c taskkill /F /IM cloudflared.exe /T >nul 2>&1'
   Pop $0
   Sleep 1000
@@ -265,6 +269,21 @@ Section "EXFIN API" SecMain
   extract_payload:
 
   File /r "__STAGE_DIR__\*.*"
+
+  ; Keep WinForms Setup on disk (unsigned single-file exe is often quarantined).
+  DetailPrint "Allowing EXFIN install folder in Windows Defender..."
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "try { Add-MpPreference -ExclusionPath ''$INSTDIR'' -EA SilentlyContinue; Add-MpPreference -ExclusionProcess ''ExfinApi.Setup.exe'' -EA SilentlyContinue; Add-MpPreference -ExclusionProcess ''ExfinApi.exe'' -EA SilentlyContinue } catch {}"'
+  Pop $0
+  SetOverwrite on
+  File "__STAGE_DIR__\ExfinApi.Setup.exe"
+  IfFileExists "$INSTDIR\ExfinApi.Setup.exe" setup_exe_ok
+    DetailPrint "ExfinApi.Setup.exe missing after extract; rewriting..."
+    File "__STAGE_DIR__\ExfinApi.Setup.exe"
+  setup_exe_ok:
+  IfFileExists "$INSTDIR\ExfinApi.Setup.exe" setup_exe_present
+    MessageBox MB_OK|MB_ICONSTOP "ExfinApi.Setup.exe missing. Allow this folder in antivirus, then run Setup again."
+    Abort
+  setup_exe_present:
 
   Call RestoreEnvFile
 
@@ -299,12 +318,12 @@ Section "EXFIN API" SecMain
   WriteRegDWORD HKLM "${UNINSTKEY}" "NoModify" 1
   WriteRegDWORD HKLM "${UNINSTKEY}" "NoRepair" 1
 
-  CreateDirectory "$SMPROGRAMS\EXFIN Insight"
+  CreateDirectory "$SMPROGRAMS\EXFIN API"
   ; CreateShortCut link target [params [icon [index]]] — explicit icon so Desktop is never blank
-  CreateShortCut "$SMPROGRAMS\EXFIN Insight\API Setup.lnk" "$INSTDIR\ExfinApi.Setup.exe" "" "$INSTDIR\icon.ico" 0
-  CreateShortCut "$SMPROGRAMS\EXFIN Insight\Install Service.lnk" "$INSTDIR\install-service.cmd" "" "$INSTDIR\icon.ico" 0
-  CreateShortCut "$SMPROGRAMS\EXFIN Insight\Uninstall.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\icon.ico" 0
+  CreateShortCut "$SMPROGRAMS\EXFIN API\API Setup.lnk" "$INSTDIR\ExfinApi.Setup.exe" "" "$INSTDIR\icon.ico" 0
+  CreateShortCut "$SMPROGRAMS\EXFIN API\Uninstall.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\icon.ico" 0
   CreateShortCut "$DESKTOP\EXFIN API.lnk" "$INSTDIR\ExfinApi.Setup.exe" "" "$INSTDIR\icon.ico" 0
+  RMDir /r "$SMPROGRAMS\EXFIN Insight"
   ; Legacy name cleanup (1.0.9 and earlier)
   Delete "$DESKTOP\EXFIN API Setup.lnk"
 
@@ -313,9 +332,25 @@ Section "EXFIN API" SecMain
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\create-desktop-shortcut.ps1" -InstallDir "$INSTDIR"'
   Pop $0
 
+  ; Bind API to Windows Service before the WinForms wizard opens.
+  DetailPrint "Installing EXFIN API Windows Service..."
+  IfFileExists "$INSTDIR\install-service.ps1" 0 svc_skip
+    nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "$INSTDIR\install-service.ps1" -NonInteractive -OpenFirewall'
+    Pop $0
+    DetailPrint "Service install exit=$0"
+    Goto svc_done
+  svc_skip:
+    DetailPrint "install-service.ps1 missing (skip)"
+  svc_done:
+
   ; Launch WinForms setup wizard after files are on disk
   DetailPrint "Launching configuration wizard..."
-  Exec '"$INSTDIR\ExfinApi.Setup.exe"'
+  IfFileExists "$INSTDIR\ExfinApi.Setup.exe" 0 launch_missing
+    ExecShell "open" "$INSTDIR\ExfinApi.Setup.exe"
+    Goto launch_done
+  launch_missing:
+    MessageBox MB_OK|MB_ICONSTOP "ExfinApi.Setup.exe missing. Allow this folder in antivirus, then run Setup again."
+  launch_done:
 SectionEnd
 
 Section "Uninstall"
@@ -367,12 +402,17 @@ Section "Uninstall"
   un_fw:
   nsExec::ExecToLog 'cmd /c netsh advfirewall firewall delete rule name="ExfinApi" >nul 2>&1'
   Pop $0
+  nsExec::ExecToLog 'cmd /c netsh advfirewall firewall delete rule name="ExfinApiAllTcp" >nul 2>&1'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c netsh advfirewall firewall delete rule name="ExfinApiAllUdp" >nul 2>&1'
+  Pop $0
   un_svc_done:
 
   Delete "$DESKTOP\EXFIN API.lnk"
   Delete "$DESKTOP\EXFIN Insight API.lnk"
   Delete "$DESKTOP\EXFIN API Setup.lnk"
   RMDir /r "$SMPROGRAMS\EXFIN Insight"
+  RMDir /r "$SMPROGRAMS\EXFIN API"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir /r "$INSTDIR"
 

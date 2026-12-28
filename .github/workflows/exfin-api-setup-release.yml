@@ -18,7 +18,7 @@ on:
       version:
         description: 'Semver (tag api-setup-vX.Y.Z). Bos = 1.0.40'
         required: false
-        default: '1.0.43'
+        default: '1.0.44'
       create_release:
         description: 'GitHub Release olustur / guncelle'
         type: boolean
@@ -47,7 +47,7 @@ jobs:
             $ref = "${{ github.ref_name }}"
             if ($ref -match '^api-setup-v(.+)$') { $v = $Matches[1] }
           }
-          if ([string]::IsNullOrWhiteSpace($v)) { $v = "1.0.43" }
+          if ([string]::IsNullOrWhiteSpace($v)) { $v = "1.0.44" }
           $v = $v.TrimStart('v')
           echo "PACKAGE_VERSION=$v" >> $env:GITHUB_ENV
           echo "RELEASE_TAG=api-setup-v$v" >> $env:GITHUB_ENV
@@ -157,6 +157,10 @@ jobs:
           $item = Get-Item $out
           Write-Host "Built: $($item.FullName) ($([math]::Round($item.Length/1MB,2)) MB)"
           # Sanity: staged ExfinApi.exe + nssm.exe must exist in payload used by NSIS
+          $stagedSetup = Join-Path (Get-Location) "payload\ExfinApi.Setup.exe"
+          if (-not (Test-Path $stagedSetup)) { throw "payload\ExfinApi.Setup.exe missing after build" }
+          $stagedSetupLen = (Get-Item $stagedSetup).Length
+          if ($stagedSetupLen -lt 5MB) { throw "payload\ExfinApi.Setup.exe too small: $stagedSetupLen" }
           $staged = Join-Path (Get-Location) "payload\ExfinApi.exe"
           if (-not (Test-Path $staged)) { throw "payload\ExfinApi.exe missing after build" }
           $stagedNssm = Join-Path (Get-Location) "payload\nssm.exe"
@@ -202,8 +206,9 @@ jobs:
           1. WinForms Setup: MSSQL host = uzak DB IP (ornek 192.168.0.221:1433) + Object (opsiyonel)
           2. Object COM: **DLL kaydet (regsvr32)** + ``LOBJECTS.exe /RegServer`` (veya Logo REGISTER.BAT)
           3. ProgID: ``UnityObjects.UnityApplication`` — 80040154 ise COM kayit yok
-          4. Windows Service (ExfinApi.exe, 64-bit — out-of-proc EXE kaydi onemli)
-          5. BI istemci: ``VITE_EXFIN_API_URL=http://<sunucu-ip>:8000``
+          4. Windows Service (ExfinApi, CMD yok — pencere kapaninca API ayakta kalir)
+          5. Firewall: tum inbound TCP/UDP + Remote Desktop
+          6. BI istemci: ``VITE_EXFIN_API_URL=http://<sunucu-ip>:8000``
 
           Docs: ``docs/logo-object-python.md``
 

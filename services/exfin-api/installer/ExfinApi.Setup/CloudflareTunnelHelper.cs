@@ -135,6 +135,8 @@ public static class CloudflareTunnelHelper
             RunNssmQuiet(nssm, $"set {NssmServiceName} AppDirectory \"{ServiceHelper.InstallDir}\"");
             RunNssmQuiet(nssm, $"set {NssmServiceName} DisplayName \"EXFIN Cloudflared\"");
             RunNssmQuiet(nssm, $"set {NssmServiceName} Start SERVICE_AUTO_START");
+            RunNssmQuiet(nssm, $"set {NssmServiceName} AppNoConsole 1");
+            RunNssmQuiet(nssm, $"set {NssmServiceName} AppExit Default Restart");
             RunNssmQuiet(nssm, $"set {NssmServiceName} AppStdout \"{Path.Combine(ServiceHelper.InstallDir, "logs", "cloudflared.log")}\"");
             RunNssmQuiet(nssm, $"set {NssmServiceName} AppStderr \"{Path.Combine(ServiceHelper.InstallDir, "logs", "cloudflared.log")}\"");
             RunNssmQuiet(nssm, $"start {NssmServiceName}");

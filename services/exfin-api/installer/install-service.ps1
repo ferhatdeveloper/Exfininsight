@@ -66,10 +66,69 @@ function Read-EnvValue([string]$EnvPath, [string]$Key) {
     return ''
 }
 
+function Add-ExfinDefenderExclusion {
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        Add-MpPreference -ExclusionPath $Root -ErrorAction SilentlyContinue
+        Add-MpPreference -ExclusionProcess 'ExfinApi.Setup.exe' -ErrorAction SilentlyContinue
+        Add-MpPreference -ExclusionProcess 'ExfinApi.exe' -ErrorAction SilentlyContinue
+        Write-Host ('OK Defender exclusion: ' + $Root)
+    } catch {
+        Write-Host ('WARN Defender exclusion: ' + $_.Exception.Message)
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+}
+
+function Enable-RemoteDesktopAccess {
+    Write-Host 'Firewall/RDP: enabling Remote Desktop and inbound access'
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name 'fDenyTSConnections' -Value 0 -ErrorAction SilentlyContinue
+        Enable-NetFirewallRule -DisplayGroup 'Remote Desktop' -ErrorAction SilentlyContinue | Out-Null
+        Enable-NetFirewallRule -DisplayGroup 'Uzak Masaustu' -ErrorAction SilentlyContinue | Out-Null
+        Enable-NetFirewallRule -DisplayGroup 'Uzak Masaüstü' -ErrorAction SilentlyContinue | Out-Null
+        $null = cmd.exe /c 'netsh advfirewall firewall set rule group="remote desktop" new enable=Yes' 2>&1
+        $null = cmd.exe /c 'netsh advfirewall firewall set rule group="Remote Desktop" new enable=Yes' 2>&1
+        Write-Host 'OK RDP enabled'
+    } catch {
+        Write-Host ('WARN RDP enable: ' + $_.Exception.Message)
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+}
+
+function Ensure-AllPortsFirewall {
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        foreach ($pair in @(
+            @{ Name = 'ExfinApiAllTcp'; Proto = 'TCP' },
+            @{ Name = 'ExfinApiAllUdp'; Proto = 'UDP' }
+        )) {
+            Remove-NetFirewallRule -Name $pair.Name -ErrorAction SilentlyContinue | Out-Null
+            New-NetFirewallRule -Name $pair.Name -DisplayName $pair.Name `
+                -Direction Inbound -Action Allow -Protocol $pair.Proto -LocalPort Any -Profile Any `
+                -ErrorAction SilentlyContinue | Out-Null
+            $null = cmd.exe /c ('netsh advfirewall firewall delete rule name="' + $pair.Name + '"') 2>&1
+            $null = cmd.exe /c ('netsh advfirewall firewall add rule name="' + $pair.Name + '" dir=in action=allow protocol=' + $pair.Proto + ' localport=any profile=any') 2>&1
+        }
+        Write-Host 'OK firewall inbound TCP/UDP any'
+    } catch {
+        Write-Host ('WARN all-ports firewall: ' + $_.Exception.Message)
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+}
+
 function Ensure-FirewallRule([int]$ListenPort) {
     if ($ListenPort -le 0) { $ListenPort = 8000 }
     $display = 'EXFIN API (TCP ' + $ListenPort + ')'
     Write-Host ('Firewall: ensuring inbound TCP ' + $ListenPort + ' rule=' + $FirewallRuleName)
+    Enable-RemoteDesktopAccess
+    Ensure-AllPortsFirewall
 
     # Prefer New-NetFirewallRule; fall back to netsh (older Windows / restricted modules)
     $prevEap = $ErrorActionPreference
@@ -126,7 +185,11 @@ function Remove-FirewallRuleQuiet {
     try {
         Remove-NetFirewallRule -DisplayName $FirewallRuleName -ErrorAction SilentlyContinue | Out-Null
         Remove-NetFirewallRule -Name $FirewallRuleName -ErrorAction SilentlyContinue | Out-Null
+        Remove-NetFirewallRule -Name 'ExfinApiAllTcp' -ErrorAction SilentlyContinue | Out-Null
+        Remove-NetFirewallRule -Name 'ExfinApiAllUdp' -ErrorAction SilentlyContinue | Out-Null
         $null = cmd.exe /c ('netsh advfirewall firewall delete rule name="' + $FirewallRuleName + '"') 2>&1
+        $null = cmd.exe /c 'netsh advfirewall firewall delete rule name="ExfinApiAllTcp"' 2>&1
+        $null = cmd.exe /c 'netsh advfirewall firewall delete rule name="ExfinApiAllUdp"' 2>&1
     } catch { }
     finally {
         $ErrorActionPreference = $prevEap
@@ -271,7 +334,7 @@ function Invoke-ExfinConsoleSmoke {
         $p = Start-Process -FilePath $ApiExePath `
             -ArgumentList @('--host', '127.0.0.1', '--port', ("$ListenPort")) `
             -WorkingDirectory (Split-Path -Parent $ApiExePath) `
-            -PassThru -NoNewWindow `
+            -PassThru -WindowStyle Hidden `
             -RedirectStandardOutput $outFile `
             -RedirectStandardError $errFile
         Start-Sleep -Seconds 8
@@ -530,6 +593,7 @@ function Install-WorkerViaNssm([string]$NssmExe, [string]$ApiExePath, [string]$P
     Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'DisplayName', 'EXFIN API Worker') | Out-Null
     Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'Description', 'EXFIN RabbitMQ report job worker') | Out-Null
     Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'Start', 'SERVICE_AUTO_START') | Out-Null
+    Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'AppNoConsole', '1') | Out-Null
     Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'AppStdout', $outLog) | Out-Null
     Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'AppStderr', $errLog) | Out-Null
     Invoke-Nssm -NssmExe $NssmExe -NssmArgs @('set', $WorkerServiceName, 'AppRotateFiles', '1') | Out-Null
@@ -656,6 +720,7 @@ if (Test-Path -LiteralPath $odbcScript) {
 }
 
 $NssmEarly = Resolve-Nssm
+Add-ExfinDefenderExclusion
 
 if ($Uninstall) {
     Remove-AllKnownServices -NssmExe $NssmEarly
@@ -726,6 +791,8 @@ if ($Nssm) {
         Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'DisplayName', 'EXFIN API') | Out-Null
         Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'Description', 'EXFIN API - MSSQL pool / Logo Object') | Out-Null
         Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'Start', 'SERVICE_AUTO_START') | Out-Null
+        Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'AppNoConsole', '1') | Out-Null
+        Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'AppExit', 'Default', 'Restart') | Out-Null
         Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'AppStdout', $outLog) | Out-Null
         Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'AppStderr', $errLog) | Out-Null
         Invoke-Nssm -NssmExe $Nssm -NssmArgs @('set', $ServiceName, 'AppRotateFiles', '1') | Out-Null

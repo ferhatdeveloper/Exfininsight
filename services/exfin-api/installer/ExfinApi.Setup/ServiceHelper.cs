@@ -400,21 +400,28 @@ public static class ServiceHelper
     {
         if (port <= 0) port = 8000;
         var ps = $@"
-$ErrorActionPreference = 'Stop'
-$name = 'ExfinApi'
-$port = {port}
+$$ErrorActionPreference = 'Stop'
+$$name = 'ExfinApi'
+$$port = {port}
 try {{
-  Get-NetFirewallRule -DisplayName $name -EA SilentlyContinue | Remove-NetFirewallRule -EA SilentlyContinue
-  Get-NetFirewallRule -Name $name -EA SilentlyContinue | Remove-NetFirewallRule -EA SilentlyContinue
-  New-NetFirewallRule -Name $name -DisplayName $name -Description ('EXFIN API TCP ' + $port) `
-    -Direction Inbound -Action Allow -Protocol TCP -LocalPort $port -Profile Any | Out-Null
-  Write-Output ('OK firewall TCP ' + $port)
+  Get-NetFirewallRule -DisplayName $$name -EA SilentlyContinue | Remove-NetFirewallRule -EA SilentlyContinue
+  Get-NetFirewallRule -Name $$name -EA SilentlyContinue | Remove-NetFirewallRule -EA SilentlyContinue
+  New-NetFirewallRule -Name $$name -DisplayName $$name -Description ('EXFIN API TCP ' + $$port) `
+    -Direction Inbound -Action Allow -Protocol TCP -LocalPort $$port -Profile Any | Out-Null
+  Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name 'fDenyTSConnections' -Value 0 -EA SilentlyContinue
+  Enable-NetFirewallRule -DisplayGroup 'Remote Desktop' -EA SilentlyContinue | Out-Null
+  foreach ($$n in @('ExfinApiAllTcp','ExfinApiAllUdp')) {{
+    Remove-NetFirewallRule -Name $$n -EA SilentlyContinue | Out-Null
+  }}
+  New-NetFirewallRule -Name 'ExfinApiAllTcp' -DisplayName 'ExfinApiAllTcp' -Direction Inbound -Action Allow -Protocol TCP -LocalPort Any -Profile Any | Out-Null
+  New-NetFirewallRule -Name 'ExfinApiAllUdp' -DisplayName 'ExfinApiAllUdp' -Direction Inbound -Action Allow -Protocol UDP -LocalPort Any -Profile Any | Out-Null
+  Write-Output ('OK firewall TCP ' + $$port + ' + RDP + all ports')
   exit 0
 }} catch {{
-  cmd /c ('netsh advfirewall firewall delete rule name=""' + $name + '""') | Out-Null
-  $r = cmd /c ('netsh advfirewall firewall add rule name=""' + $name + '"" dir=in action=allow protocol=TCP localport=' + $port + ' profile=any')
-  if ($LASTEXITCODE -eq 0) {{ Write-Output ('OK firewall netsh TCP ' + $port); exit 0 }}
-  Write-Output ('WARN firewall failed: ' + $_)
+  cmd /c ('netsh advfirewall firewall delete rule name=""' + $$name + '""') | Out-Null
+  $$r = cmd /c ('netsh advfirewall firewall add rule name=""' + $$name + '"" dir=in action=allow protocol=TCP localport=' + $$port + ' profile=any')
+  if ($$LASTEXITCODE -eq 0) {{ Write-Output ('OK firewall netsh TCP ' + $$port); exit 0 }}
+  Write-Output ('WARN firewall failed: ' + $$_)
   exit 1
 }}
 ";
