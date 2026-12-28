@@ -75,7 +75,9 @@ Function StopLockingProcesses
   Pop $0
   nsExec::ExecToLog 'cmd /c taskkill /F /IM cloudflared.exe /T >nul 2>&1'
   Pop $0
-  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "& { $$d = [string]''$R0''; if ([string]::IsNullOrWhiteSpace($$d)) { return }; Get-CimInstance Win32_Process -EA SilentlyContinue | Where-Object { ($$_.Name -eq ''python.exe'' -or $$_.Name -eq ''pythonw.exe'') -and ( (($$_.ExecutablePath) -and $$_.ExecutablePath.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase)) -or (($$_.CommandLine) -and $$_.CommandLine.ToLower().Contains($$d.ToLower())) ) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -EA SilentlyContinue } }"'
+  nsExec::ExecToLog 'cmd /c taskkill /F /IM py.exe /T >nul 2>&1'
+  Pop $0
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "& { $$d = [string]''$R0''; if ([string]::IsNullOrWhiteSpace($$d)) { return }; Get-CimInstance Win32_Process -EA SilentlyContinue | Where-Object { ($$_.Name -eq ''python.exe'' -or $$_.Name -eq ''pythonw.exe'' -or $$_.Name -eq ''py.exe'') -and ( (($$_.ExecutablePath) -and $$_.ExecutablePath.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase)) -or (($$_.CommandLine) -and $$_.CommandLine.ToLower().Contains($$d.ToLower())) ) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -EA SilentlyContinue } }"'
   Pop $0
   Sleep 1200
 FunctionEnd
@@ -142,12 +144,30 @@ Function PrepareInstallTree
   prepare_tree_done:
 FunctionEnd
 
+; Move leftover payload dirs aside so File /r writes a fresh tree.
+; Never touches .env or data.
+Function RelocatePayloadTrees
+  DetailPrint "Moving previous app/config trees aside (keep .env and data)..."
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "& { $$d = [string]''$R0''; if (-not (Test-Path -LiteralPath $$d)) { return }; foreach ($$n in @(''app'',''config'',''fixtures'',''scripts'')) { $$src = Join-Path $$d $$n; $$old = Join-Path $$d ($$n + ''.old''); if (-not (Test-Path -LiteralPath $$src)) { continue }; if (Test-Path -LiteralPath $$old) { Remove-Item -LiteralPath $$old -Recurse -Force -EA SilentlyContinue }; try { Rename-Item -LiteralPath $$src -NewName ($$n + ''.old'') -EA Stop } catch { Remove-Item -LiteralPath $$src -Recurse -Force -EA SilentlyContinue } } }"'
+  Pop $0
+  IfFileExists "$R0\app" 0 relocate_app_nsis
+    RMDir /r "$R0\app.old"
+    ClearErrors
+    Rename "$R0\app" "$R0\app.old"
+    RMDir /r "$R0\app"
+  relocate_app_nsis:
+FunctionEnd
+
 Function DeleteLeftoverOldFiles
   Delete "$INSTDIR\ExfinApi.Setup.exe.old"
   Delete "$INSTDIR\ExfinApi.exe.old"
   Delete "$INSTDIR\nssm.exe.old"
   Delete "$INSTDIR\cloudflared.exe.old"
   Delete "$INSTDIR\app\clients\logo_object_adapter.py.old"
+  RMDir /r "$INSTDIR\app.old"
+  RMDir /r "$INSTDIR\config.old"
+  RMDir /r "$INSTDIR\fixtures.old"
+  RMDir /r "$INSTDIR\scripts.old"
 FunctionEnd
 
 ; Stop ExfinApi service and remove it (nssm preferred, sc fallback).
@@ -399,6 +419,9 @@ Section "EXFIN API" SecMain
     Abort
 
   extract_canaries:
+  ; Move app/config aside first so hundreds of .py/.pyc files are not overwritten in place.
+  StrCpy $R0 "$INSTDIR"
+  Call RelocatePayloadTrees
   ; Drop canary files so a skipped overwrite cannot look like success.
   StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
   Call TryFreeLockedFile
@@ -416,7 +439,7 @@ Section "EXFIN API" SecMain
   Call TryFreeLockedFile
   StrCpy $R4 "$INSTDIR\cloudflared.exe"
   Call TryFreeLockedFile
-  Goto extract_payload
+  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" canary_locked extract_payload
   canary_locked:
     MessageBox MB_OK|MB_ICONSTOP "Install files are locked in $INSTDIR. Close EXFIN API / WinForms, run Setup as Administrator, then retry. Do not click Ignore."
     Abort
@@ -432,6 +455,7 @@ Section "EXFIN API" SecMain
     DetailPrint "Payload incomplete after extract; unlocking and retrying..."
     StrCpy $R0 "$INSTDIR"
     Call PrepareInstallTree
+    Call RelocatePayloadTrees
     SetOverwrite try
     File /r "__STAGE_DIR__\*.*"
   extract_ok:
@@ -533,6 +557,8 @@ Section "Uninstall"
   nsExec::ExecToLog 'cmd /c taskkill /F /IM nssm.exe /T >nul 2>&1'
   Pop $0
   nsExec::ExecToLog 'cmd /c taskkill /F /IM cloudflared.exe /T >nul 2>&1'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c attrib -R "$INSTDIR\*.*" /S /D >nul 2>&1'
   Pop $0
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\uninstall-service.ps1" -NonInteractive'
   Pop $0
