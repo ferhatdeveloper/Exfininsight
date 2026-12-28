@@ -96,6 +96,7 @@ Copy-Item (Join-Path $InstallerRoot "uninstall-service.ps1") $Stage -Force
 Copy-Item (Join-Path $InstallerRoot "create-desktop-shortcut.ps1") $Stage -Force
 Copy-Item (Join-Path $InstallerRoot "diagnose-service.ps1") $Stage -Force
 Copy-Item (Join-Path $InstallerRoot "ensure-odbc-driver.ps1") $Stage -Force
+Copy-Item (Join-Path $InstallerRoot "pre-extract-repair.ps1") $Stage -Force
 
 # Microsoft ODBC Driver 18 + 17 x64 — OS picks which one to install on the API host
 $odbcStageDir = Join-Path $Stage "redist"

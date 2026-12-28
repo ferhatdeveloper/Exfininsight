@@ -13,7 +13,7 @@
 #   .\build.ps1 -Version 1.0.1
 
 param(
-    [string]$Version = "1.0.53"
+    [string]$Version = "1.0.54"
 )
 
 $ErrorActionPreference = "Stop"
@@ -58,6 +58,11 @@ New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 $stageNsis = ($Stage -replace '\\', '/')
 $outNsis = ($OutFile -replace '\\', '/')
 $iconNsis = ($icon -replace '\\', '/')
+$repairPs1 = Join-Path $InstallerRoot "pre-extract-repair.ps1"
+if (-not (Test-Path -LiteralPath $repairPs1)) {
+    Write-Error "pre-extract-repair.ps1 yok: $repairPs1"
+}
+$repairNsis = ($repairPs1 -replace '\\', '/')
 
 $nsiBuilt = Join-Path $OutputDir "setup.built.nsi"
 $nsi = Get-Content $NsiTemplate -Raw
@@ -65,6 +70,7 @@ $nsi = $nsi.Replace('__VERSION__', $Version)
 $nsi = $nsi.Replace('__OUTFILE__', $outNsis)
 $nsi = $nsi.Replace('__STAGE_DIR__', $stageNsis)
 $nsi = $nsi.Replace('__ICON__', $iconNsis)
+$nsi = $nsi.Replace('__REPAIR_PS1__', $repairNsis)
 Set-Content -Path $nsiBuilt -Value $nsi -Encoding UTF8
 
 Write-Host "makensis: $makensis"

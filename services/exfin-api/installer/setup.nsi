@@ -21,6 +21,7 @@ ShowInstDetails show
 ; Stage under Program Files, not $TEMP. Session Temp (\Temp\5) and AV scans
 ; were dropping ExfinApi.Setup.exe before the canary check.
 !define STAGE_DIR "$PROGRAMFILES64\EXFIN\api-setup-stage"
+!define SETUP_LOG "$COMMONPROGRAMDATA\EXFIN\exfin-api-setup.log"
 
 Name "${PRODUCT_NAME} ${PRODUCT_VERSION}"
 OutFile "__OUTFILE__"
@@ -595,15 +596,44 @@ Function un.onInit
   ${DisableX64FSRedirection}
 FunctionEnd
 
+; $R1 = log line
+Function AppendSetupLog
+  CreateDirectory "$COMMONPROGRAMDATA\EXFIN"
+  FileOpen $R2 "${SETUP_LOG}" a
+  FileWrite $R2 "$R1$\r$\n"
+  FileClose $R2
+  DetailPrint "$R1"
+FunctionEnd
+
+Function RunPreExtractRepair
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR"
+  File "__REPAIR_PS1__"
+  StrCpy $R1 "STEP repair $INSTDIR"
+  Call AppendSetupLog
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\pre-extract-repair.ps1" -InstallDir "$INSTDIR" -LogPath "${SETUP_LOG}"'
+  Pop $0
+  StrCpy $R1 "STEP repair exit=$0"
+  Call AppendSetupLog
+FunctionEnd
+
 Section "EXFIN API" SecMain
   SectionIn RO
   SetOutPath "$INSTDIR"
 
-  ; User order: backup, kill API, uninstall old, wipe folder, then extract.
-  DetailPrint "Preparing upgrade: backup, kill API processes, uninstall old version..."
+  CreateDirectory "$COMMONPROGRAMDATA\EXFIN"
+  Delete "${SETUP_LOG}"
+  StrCpy $R1 "EXFIN API ${PRODUCT_VERSION} setup start INSTDIR=$INSTDIR"
+  Call AppendSetupLog
+
+  ; Uninstall first, then diagnose/repair leftovers, then extract.
+  StrCpy $R1 "STEP backup settings"
+  Call AppendSetupLog
   Call BackupEnvFile
   Call BackupDataDir
 
+  StrCpy $R1 "STEP kill API processes"
+  Call AppendSetupLog
   StrCpy $R0 "$INSTDIR"
   Call StopAndRemoveExfinService
   Call StopLockingProcesses
@@ -616,9 +646,12 @@ Section "EXFIN API" SecMain
     Call StopLockingProcesses
   ${EndIf}
 
+  StrCpy $R1 "STEP uninstall previous version and wait"
+  Call AppendSetupLog
   Call RunPreviousUninstaller
   Call WipeInstallDir
   Call ClearLeftoverPayloadFiles
+  Call RunPreExtractRepair
   Call UseFreshInstallDirIfBlocked
   RMDir /r "${STAGE_DIR}"
 
@@ -631,20 +664,27 @@ Section "EXFIN API" SecMain
   Call PrepareInstallTree
   IntCmp $R6 1 extract_payload canary_unwritable canary_unwritable
   canary_unwritable:
-    MessageBox MB_OK|MB_ICONSTOP "Cannot write to $INSTDIR (ACL / ownership). Run Setup as Administrator. If this persists, take ownership of the folder and retry. Do not click Ignore."
+    StrCpy $R1 "FAIL folder not writable $INSTDIR log=${SETUP_LOG}"
+    Call AppendSetupLog
+    MessageBox MB_OK|MB_ICONSTOP "Cannot write to $INSTDIR (ACL / ownership). Log: ${SETUP_LOG}"
     Abort
 
   extract_payload:
   Call ClearLeftoverPayloadFiles
-  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" 0 extract_files
+  Call RunPreExtractRepair
+  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" 0 extract_write
     Call UseFreshInstallDirIfBlocked
     Call ClearLeftoverPayloadFiles
-  extract_files:
-  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" 0 extract_write
-    MessageBox MB_OK|MB_ICONSTOP "Cannot replace $INSTDIR\app\clients\logo_object_adapter.py. Close EXFIN API, then run Setup as Administrator. Do not click Ignore."
-    Abort
+    Call RunPreExtractRepair
   extract_write:
-  DetailPrint "Extracting payload into $INSTDIR..."
+  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" 0 extract_go
+    StrCpy $R1 "FAIL cannot replace logo_object_adapter.py log=${SETUP_LOG}"
+    Call AppendSetupLog
+    MessageBox MB_OK|MB_ICONSTOP "Cannot replace leftover app\clients\logo_object_adapter.py. Log: ${SETUP_LOG}"
+    Abort
+  extract_go:
+  StrCpy $R1 "STEP extract into $INSTDIR"
+  Call AppendSetupLog
   SetOutPath "$INSTDIR"
   SetOverwrite on
   File /r "__STAGE_DIR__\*.*"
@@ -659,19 +699,25 @@ Section "EXFIN API" SecMain
   IfFileExists "$INSTDIR\app\clients\odbc_driver.py" 0 extract_retry
   IfFileExists "$INSTDIR\app\clients\rest_catalog.py" extract_ok extract_retry
   extract_retry:
-    DetailPrint "Payload incomplete after extract; clearing leftovers and extracting again..."
+    StrCpy $R1 "STEP extract incomplete; repair and retry"
+    Call AppendSetupLog
     Call WipeInstallDir
     Call ClearLeftoverPayloadFiles
     Call UseFreshInstallDirIfBlocked
+    Call RunPreExtractRepair
     Call PrepareInstallTree
     IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" 0 extract_retry_write
-      MessageBox MB_OK|MB_ICONSTOP "Cannot replace $INSTDIR\app\clients\logo_object_adapter.py. Close EXFIN API, then run Setup as Administrator. Do not click Ignore."
+      StrCpy $R1 "FAIL retry cannot replace logo_object_adapter.py log=${SETUP_LOG}"
+      Call AppendSetupLog
+      MessageBox MB_OK|MB_ICONSTOP "Cannot replace leftover app\clients\logo_object_adapter.py. Log: ${SETUP_LOG}"
       Abort
     extract_retry_write:
     SetOutPath "$INSTDIR"
     SetOverwrite on
     File /r "__STAGE_DIR__\*.*"
   extract_ok:
+    StrCpy $R1 "STEP extract ok $INSTDIR"
+    Call AppendSetupLog:
 
   Sleep 800
   Call VerifyInstSetupExe
