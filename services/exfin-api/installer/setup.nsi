@@ -38,23 +38,50 @@ ShowInstDetails hide
 
 !insertmacro MUI_LANGUAGE "English"
 
-; $R4 = full path. Delete, or rename to .old when the file stays locked.
+; $R4 = full path. Rename to .old so a failed extract can restore the previous file.
 ; $R5 = 1 if original path is free, 0 if still present.
-Function TryFreeLockedFile
+Function StashLockedFile
   StrCpy $R5 1
-  IfFileExists "$R4" 0 tfl_done
+  IfFileExists "$R4" 0 stash_done
     Delete "$R4.old"
     ClearErrors
-    Delete "$R4"
-    IfFileExists "$R4" 0 tfl_done
-      DetailPrint "Locked, renaming aside: $R4"
+    Rename "$R4" "$R4.old"
+    IfFileExists "$R4" 0 stash_done
+      DetailPrint "Locked, trying delete: $R4"
       ClearErrors
-      Rename "$R4" "$R4.old"
-      Delete "$R4.old"
-      IfFileExists "$R4" 0 tfl_done
+      Delete "$R4"
+      IfFileExists "$R4" 0 stash_done
         StrCpy $R5 0
         DetailPrint "Still locked: $R4"
-  tfl_done:
+  stash_done:
+FunctionEnd
+
+; $R4 = original path. Put .old back when the replacement is missing.
+Function RestoreStashedFile
+  IfFileExists "$R4" restore_done
+    IfFileExists "$R4.old" 0 restore_done
+      ClearErrors
+      Rename "$R4.old" "$R4"
+      DetailPrint "Restored previous file: $R4"
+  restore_done:
+FunctionEnd
+
+; $R5 = 1 when $INSTDIR\ExfinApi.Setup.exe exists and is at least 5 MiB.
+Function VerifyInstSetupExe
+  StrCpy $R5 0
+  IfFileExists "$INSTDIR\ExfinApi.Setup.exe" 0 verify_setup_done
+    ClearErrors
+    FileOpen $R7 "$INSTDIR\ExfinApi.Setup.exe" r
+    IfErrors verify_setup_done
+      FileSeek $R7 0 END $R8
+      FileClose $R7
+      IntCmp $R8 5242880 verify_setup_small verify_setup_ok verify_setup_ok
+    verify_setup_ok:
+      StrCpy $R5 1
+      Goto verify_setup_done
+    verify_setup_small:
+      DetailPrint "ExfinApi.Setup.exe too small: $R8"
+  verify_setup_done:
 FunctionEnd
 
 ; Kill processes that keep $INSTDIR payload files open.
@@ -128,20 +155,10 @@ FunctionEnd
 Function PrepareInstallTree
   Call StopLockingProcesses
   Call RepairInstallDirAcl
-  StrCpy $R4 "$R0\ExfinApi.Setup.exe"
-  Call TryFreeLockedFile
-  StrCpy $R4 "$R0\ExfinApi.exe"
-  Call TryFreeLockedFile
-  StrCpy $R4 "$R0\nssm.exe"
-  Call TryFreeLockedFile
-  StrCpy $R4 "$R0\cloudflared.exe"
-  Call TryFreeLockedFile
-  StrCpy $R4 "$R0\app\clients\logo_object_adapter.py"
-  Call TryFreeLockedFile
   Call ProbeInstallDirWritable
   IntCmp $R6 1 prepare_tree_done prepare_tree_retry prepare_tree_retry
   prepare_tree_retry:
-    DetailPrint "Retrying ownership and permissions on $R0..."
+    DetailPrint "Retrying permissions on $R0..."
     Call StopLockingProcesses
     Call RepairInstallDirAcl
     Call ProbeInstallDirWritable
@@ -288,76 +305,65 @@ Function RestoreEnvFile
   restore_done:
 FunctionEnd
 
-; Run previous uninstaller silently (copy to TEMP so $INSTDIR can be wiped).
-Function SilentUninstallPrevious
-  StrCpy $R1 ""
-  ReadRegStr $R1 HKLM "${UNINSTKEY}" "UninstallString"
-
-  IfFileExists "$INSTDIR\Uninstall.exe" 0 try_reg_uninst
-    DetailPrint "Silent uninstall via $INSTDIR\Uninstall.exe (from TEMP)..."
-    CopyFiles /SILENT "$INSTDIR\Uninstall.exe" "$TEMP\ExfinApi-Uninstall.exe"
-    ; _?=$INSTDIR tells NSIS uninstaller the real install root
-    nsExec::ExecToLog '"$TEMP\ExfinApi-Uninstall.exe" /S _?=$INSTDIR'
-    Pop $0
-    Sleep 1000
-    Delete "$TEMP\ExfinApi-Uninstall.exe"
-    Goto silent_uninst_done
-
-  try_reg_uninst:
-  ${If} $R1 != ""
-    DetailPrint "Silent uninstall via registry UninstallString..."
-    nsExec::ExecToLog 'cmd /c $R1 /S'
-    Pop $0
-    Sleep 1000
-  ${EndIf}
-
-  silent_uninst_done:
-FunctionEnd
-
+; Extract critical files to $PLUGINSDIR first, then copy into $INSTDIR.
+; Do not delete a good destination file before the replacement is verified.
 Function WriteCriticalPayloadFiles
+  InitPluginsDir
+  CreateDirectory "$PLUGINSDIR\exfin_stage"
+  SetOutPath "$PLUGINSDIR\exfin_stage"
+  SetOverwrite on
+  File "/oname=ExfinApi.Setup.exe" "__STAGE_DIR__\ExfinApi.Setup.exe"
+  File "/oname=ExfinApi.exe" "__STAGE_DIR__\ExfinApi.exe"
+  CreateDirectory "$PLUGINSDIR\exfin_stage\clients"
+  SetOutPath "$PLUGINSDIR\exfin_stage\clients"
+  File "/oname=logo_object_adapter.py" "__STAGE_DIR__\app\clients\logo_object_adapter.py"
+
+  CreateDirectory "$INSTDIR"
   SetOutPath "$INSTDIR"
-  StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
-  Call TryFreeLockedFile
-  SetOverwrite try
-  ClearErrors
-  File "__STAGE_DIR__\ExfinApi.Setup.exe"
-  IfFileExists "$INSTDIR\ExfinApi.Setup.exe" write_api_exe
-    DetailPrint "Rewriting ExfinApi.Setup.exe..."
+  Call VerifyInstSetupExe
+  IntCmp $R5 1 write_api_exe write_setup_copy write_setup_copy
+  write_setup_copy:
+    DetailPrint "Copying ExfinApi.Setup.exe into $INSTDIR..."
+    StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
+    Call StashLockedFile
+    SetOverwrite on
+    ClearErrors
+    CopyFiles /SILENT "$PLUGINSDIR\exfin_stage\ExfinApi.Setup.exe" "$INSTDIR\ExfinApi.Setup.exe"
+    Sleep 600
+    Call VerifyInstSetupExe
+    IntCmp $R5 1 write_api_exe write_setup_retry write_setup_retry
+  write_setup_retry:
+    DetailPrint "Retrying ExfinApi.Setup.exe copy..."
     StrCpy $R0 "$INSTDIR"
     Call PrepareInstallTree
+    SetOverwrite on
+    CopyFiles /SILENT "$PLUGINSDIR\exfin_stage\ExfinApi.Setup.exe" "$INSTDIR\ExfinApi.Setup.exe"
+    Sleep 800
+    Call VerifyInstSetupExe
+    IntCmp $R5 1 write_api_exe write_setup_restore write_setup_restore
+  write_setup_restore:
     StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
-    Call TryFreeLockedFile
-    SetOverwrite try
-    File "__STAGE_DIR__\ExfinApi.Setup.exe"
+    Call RestoreStashedFile
 
   write_api_exe:
-  StrCpy $R4 "$INSTDIR\ExfinApi.exe"
-  Call TryFreeLockedFile
-  SetOverwrite try
-  ClearErrors
-  File "__STAGE_DIR__\ExfinApi.exe"
-  IfFileExists "$INSTDIR\ExfinApi.exe" write_adapter_py
-    DetailPrint "Rewriting ExfinApi.exe..."
-    StrCpy $R0 "$INSTDIR"
-    Call PrepareInstallTree
-    SetOverwrite try
-    File "__STAGE_DIR__\ExfinApi.exe"
+  IfFileExists "$INSTDIR\ExfinApi.exe" write_adapter_py write_api_copy
+  write_api_copy:
+    StrCpy $R4 "$INSTDIR\ExfinApi.exe"
+    Call StashLockedFile
+    SetOverwrite on
+    CopyFiles /SILENT "$PLUGINSDIR\exfin_stage\ExfinApi.exe" "$INSTDIR\ExfinApi.exe"
+    IfFileExists "$INSTDIR\ExfinApi.exe" write_adapter_py write_api_restore
+  write_api_restore:
+    StrCpy $R4 "$INSTDIR\ExfinApi.exe"
+    Call RestoreStashedFile
 
   write_adapter_py:
   CreateDirectory "$INSTDIR\app\clients"
-  SetOutPath "$INSTDIR\app\clients"
-  StrCpy $R4 "$INSTDIR\app\clients\logo_object_adapter.py"
-  Call TryFreeLockedFile
-  SetOverwrite try
-  ClearErrors
-  File "__STAGE_DIR__\app\clients\logo_object_adapter.py"
-  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" write_crit_done
-    DetailPrint "Rewriting app\clients\logo_object_adapter.py..."
-    StrCpy $R0 "$INSTDIR"
-    Call PrepareInstallTree
+  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" write_crit_done write_adapter_copy
+  write_adapter_copy:
     SetOutPath "$INSTDIR\app\clients"
-    SetOverwrite try
-    File "__STAGE_DIR__\app\clients\logo_object_adapter.py"
+    SetOverwrite on
+    CopyFiles /SILENT "$PLUGINSDIR\exfin_stage\clients\logo_object_adapter.py" "$INSTDIR\app\clients\logo_object_adapter.py"
   write_crit_done:
   SetOutPath "$INSTDIR"
 FunctionEnd
@@ -413,9 +419,10 @@ Section "EXFIN API" SecMain
     Call StopAndRemoveExfinService
   ${EndIf}
 
-  Call SilentUninstallPrevious
+  ; Overwrite in place so a failed extract can restore the previous WinForms exe.
+  ; The previous uninstaller RMDir /r the install folder and must not run here.
 
-  ; Service may have been recreated / leftover after uninstall - clean again
+  ; Stop leftover services again after the unlock pass
   StrCpy $R0 "$INSTDIR"
   Call StopAndRemoveExfinService
 
@@ -436,34 +443,39 @@ Section "EXFIN API" SecMain
   ; Move app/config aside first so hundreds of .py/.pyc files are not overwritten in place.
   StrCpy $R0 "$INSTDIR"
   Call RelocatePayloadTrees
-  ; Drop canary files so a skipped overwrite cannot look like success.
+  ; Stash canary files; restore them if extract cannot write a replacement.
   StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
-  Call TryFreeLockedFile
+  Call StashLockedFile
   IntCmp $R5 1 canary_api canary_locked canary_locked
   canary_api:
   StrCpy $R4 "$INSTDIR\ExfinApi.exe"
-  Call TryFreeLockedFile
+  Call StashLockedFile
   IntCmp $R5 1 canary_py canary_locked canary_locked
   canary_py:
   StrCpy $R4 "$INSTDIR\app\clients\logo_object_adapter.py"
-  Call TryFreeLockedFile
+  Call StashLockedFile
   IntCmp $R5 1 canary_nssm canary_locked canary_locked
   canary_nssm:
   StrCpy $R4 "$INSTDIR\nssm.exe"
-  Call TryFreeLockedFile
+  Call StashLockedFile
   StrCpy $R4 "$INSTDIR\cloudflared.exe"
-  Call TryFreeLockedFile
+  Call StashLockedFile
   IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" canary_locked extract_payload
   canary_locked:
+    StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
+    Call RestoreStashedFile
+    StrCpy $R4 "$INSTDIR\ExfinApi.exe"
+    Call RestoreStashedFile
     MessageBox MB_OK|MB_ICONSTOP "Install files are locked in $INSTDIR. Close EXFIN API / WinForms, run Setup as Administrator, then retry. Do not click Ignore."
     Abort
   extract_payload:
 
-  ; try = skip a still-locked file without Abort/Retry/Ignore; we verify after.
-  SetOverwrite try
+  SetOverwrite on
   File /r "__STAGE_DIR__\*.*"
 
-  IfFileExists "$INSTDIR\ExfinApi.Setup.exe" 0 extract_retry
+  Call VerifyInstSetupExe
+  IntCmp $R5 1 extract_py_check extract_retry extract_retry
+  extract_py_check:
   IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" 0 extract_retry
   IfFileExists "$INSTDIR\app\clients\logo_rest.py" 0 extract_retry
   IfFileExists "$INSTDIR\app\clients\mssql.py" 0 extract_retry
@@ -475,14 +487,20 @@ Section "EXFIN API" SecMain
     StrCpy $R0 "$INSTDIR"
     Call PrepareInstallTree
     Call RelocatePayloadTrees
-    SetOverwrite try
+    SetOverwrite on
     File /r "__STAGE_DIR__\*.*"
   extract_ok:
 
   Call WriteCriticalPayloadFiles
-
-  IfFileExists "$INSTDIR\ExfinApi.Setup.exe" setup_exe_present
-    MessageBox MB_OK|MB_ICONSTOP "ExfinApi.Setup.exe missing after install. Close EXFIN API Setup, allow this folder in antivirus, then run Setup as Administrator."
+  Sleep 800
+  Call VerifyInstSetupExe
+  IntCmp $R5 1 setup_exe_present setup_exe_missing setup_exe_missing
+  setup_exe_missing:
+    StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
+    Call RestoreStashedFile
+    StrCpy $R4 "$INSTDIR\ExfinApi.exe"
+    Call RestoreStashedFile
+    MessageBox MB_OK|MB_ICONSTOP "ExfinApi.Setup.exe missing after install in $INSTDIR. Restore it from Windows Security Protection history if quarantined. If you add an antivirus exclusion, use only this install folder. Then run Setup as Administrator."
     Abort
   setup_exe_present:
   IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" adapter_py_present
