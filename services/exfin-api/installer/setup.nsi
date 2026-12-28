@@ -17,6 +17,7 @@ ShowInstDetails show
 !define PRODUCT_PUBLISHER "EXFIN"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ExfinInsightApi"
 !define ENV_BACKUP "$TEMP\exfin_api.env.bak"
+!define DATA_BACKUP "$TEMP\exfin_api_data.bak"
 !define STAGE_TMP "$TEMP\exfin-api-stage"
 
 Name "${PRODUCT_NAME} ${PRODUCT_VERSION}"
@@ -348,6 +349,85 @@ Function RestoreEnvFile
   restore_done:
 FunctionEnd
 
+Function BackupDataDir
+  IfFileExists "$INSTDIR\data\*.*" 0 backup_data_done
+    DetailPrint "Backing up data folder..."
+    RMDir /r "${DATA_BACKUP}"
+    CreateDirectory "${DATA_BACKUP}"
+    ${DisableX64FSRedirection}
+    nsExec::ExecToLog '"$SYSDIR\robocopy.exe" "$INSTDIR\data" "${DATA_BACKUP}" /E /R:2 /W:1 /NFL /NDL /NP'
+    Pop $0
+    ${EnableX64FSRedirection}
+  backup_data_done:
+FunctionEnd
+
+Function RestoreDataDir
+  IfFileExists "${DATA_BACKUP}\*.*" 0 restore_data_done
+    DetailPrint "Restoring data folder..."
+    CreateDirectory "$INSTDIR\data"
+    ${DisableX64FSRedirection}
+    nsExec::ExecToLog '"$SYSDIR\robocopy.exe" "${DATA_BACKUP}" "$INSTDIR\data" /E /R:2 /W:1 /NFL /NDL /NP'
+    Pop $0
+    ${EnableX64FSRedirection}
+    RMDir /r "${DATA_BACKUP}"
+  restore_data_done:
+FunctionEnd
+
+; Kill leftover API processes, then run the previous uninstaller and WAIT.
+; Never launch Uninstall.exe /S without _?= — that returns immediately and can
+; delete files after the new copy starts.
+Function RunPreviousUninstaller
+  StrCpy $R3 ""
+  IfFileExists "$INSTDIR\Uninstall.exe" 0 uninst_try_api
+    StrCpy $R3 "$INSTDIR\Uninstall.exe"
+    Goto uninst_run
+  uninst_try_api:
+  IfFileExists "$PROGRAMFILES64\EXFIN\API\Uninstall.exe" 0 uninst_try_insight
+    StrCpy $R3 "$PROGRAMFILES64\EXFIN\API\Uninstall.exe"
+    Goto uninst_run
+  uninst_try_insight:
+  IfFileExists "$PROGRAMFILES64\EXFIN\InsightAPI\Uninstall.exe" 0 uninst_missing
+    StrCpy $R3 "$PROGRAMFILES64\EXFIN\InsightAPI\Uninstall.exe"
+    Goto uninst_run
+
+  uninst_missing:
+    DetailPrint "Previous Uninstall.exe not found; cleaning install folder after kill."
+    Goto uninst_force_clean
+
+  uninst_run:
+    DetailPrint "Copying previous uninstaller to TEMP..."
+    CopyFiles /SILENT "$R3" "$TEMP\ExfinApi-Uninstall.exe"
+    IfFileExists "$TEMP\ExfinApi-Uninstall.exe" 0 uninst_force_clean
+    StrCpy $R8 "$INSTDIR"
+    System::Call 'kernel32::GetShortPathNameW(w "$INSTDIR", w .R8, i 1024) i .r9'
+    ${If} $R8 == ""
+      StrCpy $R8 "$INSTDIR"
+    ${EndIf}
+    DetailPrint "Running previous uninstaller and waiting..."
+    ; _?= must be last and unquoted. ExecWait blocks until uninstall finishes.
+    ExecWait '"$TEMP\ExfinApi-Uninstall.exe" /S _?=$R8' $0
+    DetailPrint "Previous uninstaller exit=$0"
+    Sleep 1000
+    Delete "$TEMP\ExfinApi-Uninstall.exe"
+
+  uninst_force_clean:
+    StrCpy $R0 "$INSTDIR"
+    Call StopLockingProcesses
+    nsExec::ExecToLog 'cmd /c attrib -R "$INSTDIR\*.*" /S /D >nul 2>&1'
+    Pop $0
+    ; If uninstall left locked leftovers, drop payload trees so copy is clean.
+    IfFileExists "$INSTDIR\ExfinApi.exe" 0 uninst_clean_setup
+      Delete "$INSTDIR\ExfinApi.exe"
+    uninst_clean_setup:
+    IfFileExists "$INSTDIR\ExfinApi.Setup.exe" 0 uninst_clean_app
+      Delete "$INSTDIR\ExfinApi.Setup.exe"
+    uninst_clean_app:
+    RMDir /r "$INSTDIR\app"
+    RMDir /r "$INSTDIR\config"
+    RMDir /r "$INSTDIR\fixtures"
+    RMDir /r "$INSTDIR\scripts"
+FunctionEnd
+
 ; Copy critical files from the TEMP stage. Do not delete a good destination
 ; file before the replacement is verified.
 Function WriteCriticalPayloadFiles
@@ -431,30 +511,7 @@ Section "EXFIN API" SecMain
   SectionIn RO
   SetOutPath "$INSTDIR"
 
-  ; --- Upgrade path: backup settings, stop service, silent uninstall old ---
-  DetailPrint "Preparing upgrade (auto-remove previous install if any)..."
-  Call BackupEnvFile
-
-  ; Use current $INSTDIR as nssm root for stop/remove
-  StrCpy $R0 "$INSTDIR"
-  Call StopAndRemoveExfinService
-
-  ; Also try InstallLocation from registry if different
-  ReadRegStr $R2 HKLM "${UNINSTKEY}" "InstallLocation"
-  ${If} $R2 != ""
-  ${AndIf} $R2 != "$INSTDIR"
-    StrCpy $R0 "$R2"
-    Call StopAndRemoveExfinService
-  ${EndIf}
-
-  ; Overwrite in place so a failed extract can restore the previous WinForms exe.
-  ; The previous uninstaller RMDir /r the install folder and must not run here.
-
-  ; Stop leftover services again after the unlock pass
-  StrCpy $R0 "$INSTDIR"
-  Call StopAndRemoveExfinService
-
-  ; Extract to TEMP first so locked Program Files targets cannot raise Abort/Retry/Ignore.
+  ; Unpack first so a later uninstall cannot leave Setup without payload files.
   DetailPrint "Extracting payload to ${STAGE_TMP}..."
   RMDir /r "${STAGE_TMP}"
   CreateDirectory "${STAGE_TMP}"
@@ -467,6 +524,29 @@ Section "EXFIN API" SecMain
     MessageBox MB_OK|MB_ICONSTOP "Setup could not unpack files to TEMP. Free disk space and run Setup as Administrator."
     Abort
   stage_ok:
+
+  ; Upgrade: keep settings, kill API processes, uninstall old, then install.
+  DetailPrint "Preparing upgrade: backup, kill API processes, uninstall old version..."
+  Call BackupEnvFile
+  Call BackupDataDir
+
+  StrCpy $R0 "$INSTDIR"
+  Call StopAndRemoveExfinService
+  Call StopLockingProcesses
+
+  ReadRegStr $R2 HKLM "${UNINSTKEY}" "InstallLocation"
+  ${If} $R2 != ""
+  ${AndIf} $R2 != "$INSTDIR"
+    StrCpy $R0 "$R2"
+    Call StopAndRemoveExfinService
+    Call StopLockingProcesses
+  ${EndIf}
+
+  Call RunPreviousUninstaller
+
+  StrCpy $R0 "$INSTDIR"
+  Call StopLockingProcesses
+  CreateDirectory "$INSTDIR"
 
   CreateDirectory "$INSTDIR"
   SetOutPath "$INSTDIR"
@@ -563,6 +643,7 @@ Section "EXFIN API" SecMain
 
   Call DeleteLeftoverOldFiles
   Call RestoreEnvFile
+  Call RestoreDataDir
   RMDir /r "${STAGE_TMP}"
 
   ; ODBC driver belongs on THIS API host, even when MSSQL is a remote server.

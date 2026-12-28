@@ -13,7 +13,7 @@
 #   .\build.ps1 -Version 1.0.1
 
 param(
-    [string]$Version = "1.0.49"
+    [string]$Version = "1.0.50"
 )
 
 $ErrorActionPreference = "Stop"
