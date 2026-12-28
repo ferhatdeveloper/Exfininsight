@@ -717,7 +717,7 @@ Section "EXFIN API" SecMain
     File /r "__STAGE_DIR__\*.*"
   extract_ok:
     StrCpy $R1 "STEP extract ok $INSTDIR"
-    Call AppendSetupLog:
+    Call AppendSetupLog
 
   Sleep 800
   Call VerifyInstSetupExe
