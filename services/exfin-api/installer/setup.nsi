@@ -129,8 +129,8 @@ Function StopLockingProcesses
   Pop $0
   nsExec::ExecToLog 'cmd /c taskkill /F /IM cloudflared.exe /T >nul 2>&1'
   Pop $0
-  ; Targeted python stop: only processes whose image lives under $R0.
-  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -Command "& { $$d = [string]''$R0''; if ([string]::IsNullOrWhiteSpace($$d)) { return }; Get-CimInstance Win32_Process -EA SilentlyContinue | Where-Object { ($$_.Name -eq ''python.exe'' -or $$_.Name -eq ''pythonw.exe'' -or $$_.Name -eq ''py.exe'') -and ( (($$_.ExecutablePath) -and $$_.ExecutablePath.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase)) -or (($$_.CommandLine) -and $$_.CommandLine.ToLower().Contains($$d.ToLower())) ) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -EA SilentlyContinue } }"'
+  ; Targeted python stop: install dir, InsightAPI, or API folder in path/command line.
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -Command "& { $$d = [string]''$R0''; Get-CimInstance Win32_Process -EA SilentlyContinue | Where-Object { ($$_.Name -eq ''python.exe'' -or $$_.Name -eq ''pythonw.exe'' -or $$_.Name -eq ''py.exe'') -and ( (($$d) -and $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase)) -or (($$d) -and $$_.CommandLine -and $$_.CommandLine.ToLower().Contains($$d.ToLower())) -or (($$_.CommandLine) -and ($$_.CommandLine.ToLower().Contains(''\exfin\insightapi'') -or $$_.CommandLine.ToLower().Contains(''\exfin\api''))) ) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -EA SilentlyContinue } }"'
   Pop $0
   Sleep 1200
 FunctionEnd
@@ -475,9 +475,39 @@ Function WipeInstallDir
     RMDir /r "$INSTDIR"
   wipe_create:
   CreateDirectory "$INSTDIR"
-  IfFileExists "$INSTDIR\ExfinApi.exe" 0 wipe_done
+  IfFileExists "$INSTDIR\ExfinApi.exe" 0 wipe_check_py
     DetailPrint "Could not remove locked files in $INSTDIR"
+  wipe_check_py:
+  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" 0 wipe_done
+    DetailPrint "Leftover locked file: $INSTDIR\app\clients\logo_object_adapter.py"
   wipe_done:
+FunctionEnd
+
+; Delete leftover payload files, or rename them aside. Rename often works when
+; overwrite/delete fails on a locked or ACL-broken file.
+Function ClearLeftoverPayloadFiles
+  IfFileExists "$INSTDIR" 0 clear_payload_done
+  DetailPrint "Clearing leftover files in $INSTDIR (delete or rename aside)..."
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -Command "& { $$root = [string]''$INSTDIR''; if (-not (Test-Path -LiteralPath $$root)) { return }; Get-ChildItem -LiteralPath $$root -Recurse -Force -File -EA SilentlyContinue | ForEach-Object { try { $$_.Attributes = ''Normal''; Remove-Item -LiteralPath $$_.FullName -Force -EA Stop } catch { try { Rename-Item -LiteralPath $$_.FullName -NewName ($$_.Name + ''.bak'') -Force -EA Stop } catch {} } } }"'
+  Pop $0
+  StrCpy $R4 "$INSTDIR\app\clients\logo_object_adapter.py"
+  Call StashLockedFile
+  StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
+  Call StashLockedFile
+  StrCpy $R4 "$INSTDIR\ExfinApi.exe"
+  Call StashLockedFile
+  clear_payload_done:
+FunctionEnd
+
+; If InsightAPI still has an unwritable leftover, install into a clean API folder.
+Function UseFreshInstallDirIfBlocked
+  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" 0 fresh_dir_done
+    DetailPrint "InsightAPI leftover still present; switching to a clean folder."
+    StrCpy $INSTDIR "$PROGRAMFILES64\EXFIN\API"
+    CreateDirectory "$PROGRAMFILES64\EXFIN"
+    CreateDirectory "$INSTDIR"
+    DetailPrint "Install folder is now $INSTDIR"
+  fresh_dir_done:
 FunctionEnd
 
 ; Copy critical files from the Program Files stage. Do not delete a good destination
@@ -588,10 +618,8 @@ Section "EXFIN API" SecMain
 
   Call RunPreviousUninstaller
   Call WipeInstallDir
-  IfFileExists "$INSTDIR\ExfinApi.exe" 0 wipe_ok
-    MessageBox MB_OK|MB_ICONSTOP "Could not remove the previous install in $INSTDIR. Close EXFIN API, run Setup as Administrator, then retry."
-    Abort
-  wipe_ok:
+  Call ClearLeftoverPayloadFiles
+  Call UseFreshInstallDirIfBlocked
   RMDir /r "${STAGE_DIR}"
 
   StrCpy $R0 "$INSTDIR"
@@ -599,7 +627,7 @@ Section "EXFIN API" SecMain
   CreateDirectory "$INSTDIR"
   SetOutPath "$INSTDIR"
 
-  DetailPrint "Unlocking empty install folder $INSTDIR..."
+  DetailPrint "Unlocking install folder $INSTDIR..."
   Call PrepareInstallTree
   IntCmp $R6 1 extract_payload canary_unwritable canary_unwritable
   canary_unwritable:
@@ -607,6 +635,15 @@ Section "EXFIN API" SecMain
     Abort
 
   extract_payload:
+  Call ClearLeftoverPayloadFiles
+  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" 0 extract_files
+    Call UseFreshInstallDirIfBlocked
+    Call ClearLeftoverPayloadFiles
+  extract_files:
+  IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" 0 extract_write
+    MessageBox MB_OK|MB_ICONSTOP "Cannot replace $INSTDIR\app\clients\logo_object_adapter.py. Close EXFIN API, then run Setup as Administrator. Do not click Ignore."
+    Abort
+  extract_write:
   DetailPrint "Extracting payload into $INSTDIR..."
   SetOutPath "$INSTDIR"
   SetOverwrite on
@@ -622,9 +659,15 @@ Section "EXFIN API" SecMain
   IfFileExists "$INSTDIR\app\clients\odbc_driver.py" 0 extract_retry
   IfFileExists "$INSTDIR\app\clients\rest_catalog.py" extract_ok extract_retry
   extract_retry:
-    DetailPrint "Payload incomplete after extract; wiping and extracting again..."
+    DetailPrint "Payload incomplete after extract; clearing leftovers and extracting again..."
     Call WipeInstallDir
+    Call ClearLeftoverPayloadFiles
+    Call UseFreshInstallDirIfBlocked
     Call PrepareInstallTree
+    IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" 0 extract_retry_write
+      MessageBox MB_OK|MB_ICONSTOP "Cannot replace $INSTDIR\app\clients\logo_object_adapter.py. Close EXFIN API, then run Setup as Administrator. Do not click Ignore."
+      Abort
+    extract_retry_write:
     SetOutPath "$INSTDIR"
     SetOverwrite on
     File /r "__STAGE_DIR__\*.*"
