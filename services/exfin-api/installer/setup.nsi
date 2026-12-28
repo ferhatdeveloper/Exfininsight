@@ -18,7 +18,9 @@ ShowInstDetails show
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\ExfinInsightApi"
 !define ENV_BACKUP "$TEMP\exfin_api.env.bak"
 !define DATA_BACKUP "$TEMP\exfin_api_data.bak"
-!define STAGE_TMP "$TEMP\exfin-api-stage"
+; Stage under Program Files, not $TEMP. Session Temp (\Temp\5) and AV scans
+; were dropping ExfinApi.Setup.exe before the canary check.
+!define STAGE_DIR "$PROGRAMFILES64\EXFIN\api-setup-stage"
 
 Name "${PRODUCT_NAME} ${PRODUCT_VERSION}"
 OutFile "__OUTFILE__"
@@ -84,6 +86,29 @@ Function VerifyInstSetupExe
     verify_setup_small:
       DetailPrint "ExfinApi.Setup.exe too small: $R8"
   verify_setup_done:
+FunctionEnd
+
+; $R5 = 1 when staged Setup.exe (>= 5 MiB) and logo_object_adapter.py exist.
+; $R9 = missing path when $R5 = 0.
+Function VerifyStageCanaries
+  StrCpy $R5 0
+  StrCpy $R9 "${STAGE_DIR}\ExfinApi.Setup.exe"
+  IfFileExists "${STAGE_DIR}\ExfinApi.Setup.exe" 0 verify_stage_done
+    ClearErrors
+    FileOpen $R7 "${STAGE_DIR}\ExfinApi.Setup.exe" r
+    IfErrors verify_stage_done
+      FileSeek $R7 0 END $R8
+      FileClose $R7
+      IntCmp $R8 5242880 verify_stage_small verify_stage_py verify_stage_py
+    verify_stage_small:
+      DetailPrint "Staged ExfinApi.Setup.exe too small: $R8"
+      Goto verify_stage_done
+    verify_stage_py:
+      StrCpy $R9 "${STAGE_DIR}\app\clients\logo_object_adapter.py"
+      IfFileExists "${STAGE_DIR}\app\clients\logo_object_adapter.py" 0 verify_stage_done
+        StrCpy $R5 1
+        StrCpy $R9 ""
+  verify_stage_done:
 FunctionEnd
 
 ; Kill processes that keep $INSTDIR payload files open.
@@ -428,7 +453,7 @@ Function RunPreviousUninstaller
     RMDir /r "$INSTDIR\scripts"
 FunctionEnd
 
-; Copy critical files from the TEMP stage. Do not delete a good destination
+; Copy critical files from the Program Files stage. Do not delete a good destination
 ; file before the replacement is verified.
 Function WriteCriticalPayloadFiles
   CreateDirectory "$INSTDIR"
@@ -440,7 +465,7 @@ Function WriteCriticalPayloadFiles
     StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
     Call StashLockedFile
     ClearErrors
-    CopyFiles /SILENT "${STAGE_TMP}\ExfinApi.Setup.exe" "$INSTDIR\ExfinApi.Setup.exe"
+    CopyFiles /SILENT "${STAGE_DIR}\ExfinApi.Setup.exe" "$INSTDIR\ExfinApi.Setup.exe"
     Sleep 600
     Call VerifyInstSetupExe
     IntCmp $R5 1 write_api_exe write_setup_retry write_setup_retry
@@ -448,7 +473,7 @@ Function WriteCriticalPayloadFiles
     DetailPrint "Retrying ExfinApi.Setup.exe copy..."
     StrCpy $R0 "$INSTDIR"
     Call PrepareInstallTree
-    CopyFiles /SILENT "${STAGE_TMP}\ExfinApi.Setup.exe" "$INSTDIR\ExfinApi.Setup.exe"
+    CopyFiles /SILENT "${STAGE_DIR}\ExfinApi.Setup.exe" "$INSTDIR\ExfinApi.Setup.exe"
     Sleep 800
     Call VerifyInstSetupExe
     IntCmp $R5 1 write_api_exe write_setup_restore write_setup_restore
@@ -461,7 +486,7 @@ Function WriteCriticalPayloadFiles
   write_api_copy:
     StrCpy $R4 "$INSTDIR\ExfinApi.exe"
     Call StashLockedFile
-    CopyFiles /SILENT "${STAGE_TMP}\ExfinApi.exe" "$INSTDIR\ExfinApi.exe"
+    CopyFiles /SILENT "${STAGE_DIR}\ExfinApi.exe" "$INSTDIR\ExfinApi.exe"
     IfFileExists "$INSTDIR\ExfinApi.exe" write_adapter_py write_api_restore
   write_api_restore:
     StrCpy $R4 "$INSTDIR\ExfinApi.exe"
@@ -471,7 +496,7 @@ Function WriteCriticalPayloadFiles
   CreateDirectory "$INSTDIR\app\clients"
   IfFileExists "$INSTDIR\app\clients\logo_object_adapter.py" write_crit_done write_adapter_copy
   write_adapter_copy:
-    CopyFiles /SILENT "${STAGE_TMP}\app\clients\logo_object_adapter.py" "$INSTDIR\app\clients\logo_object_adapter.py"
+    CopyFiles /SILENT "${STAGE_DIR}\app\clients\logo_object_adapter.py" "$INSTDIR\app\clients\logo_object_adapter.py"
   write_crit_done:
   SetOutPath "$INSTDIR"
 FunctionEnd
@@ -512,16 +537,28 @@ Section "EXFIN API" SecMain
   SetOutPath "$INSTDIR"
 
   ; Unpack first so a later uninstall cannot leave Setup without payload files.
-  DetailPrint "Extracting payload to ${STAGE_TMP}..."
-  RMDir /r "${STAGE_TMP}"
-  CreateDirectory "${STAGE_TMP}"
-  SetOutPath "${STAGE_TMP}"
+  DetailPrint "Extracting payload to ${STAGE_DIR}..."
+  RMDir /r "${STAGE_DIR}"
+  CreateDirectory "$PROGRAMFILES64\EXFIN"
+  CreateDirectory "${STAGE_DIR}"
+  SetOutPath "${STAGE_DIR}"
   SetOverwrite on
   File /r "__STAGE_DIR__\*.*"
-  IfFileExists "${STAGE_TMP}\ExfinApi.Setup.exe" 0 stage_missing
-  IfFileExists "${STAGE_TMP}\app\clients\logo_object_adapter.py" stage_ok stage_missing
+  Call VerifyStageCanaries
+  IntCmp $R5 1 stage_ok stage_retry stage_retry
+  stage_retry:
+    DetailPrint "Stage incomplete ($R9); extracting payload again..."
+    Sleep 800
+    RMDir /r "${STAGE_DIR}"
+    CreateDirectory "$PROGRAMFILES64\EXFIN"
+    CreateDirectory "${STAGE_DIR}"
+    SetOutPath "${STAGE_DIR}"
+    File /r "__STAGE_DIR__\*.*"
+    Call VerifyStageCanaries
+    IntCmp $R5 1 stage_ok stage_missing stage_missing
   stage_missing:
-    MessageBox MB_OK|MB_ICONSTOP "Setup could not unpack files to TEMP. Free disk space and run Setup as Administrator."
+    DetailPrint "Missing after unpack: $R9"
+    MessageBox MB_OK|MB_ICONSTOP "Setup could not unpack $R9. Free disk space on C: and run Setup as Administrator. If ExfinApi.Setup.exe vanished, restore it from Windows Security Protection history."
     Abort
   stage_ok:
 
@@ -586,7 +623,7 @@ Section "EXFIN API" SecMain
 
   DetailPrint "Copying payload into $INSTDIR..."
   ${DisableX64FSRedirection}
-  nsExec::ExecToLog '"$SYSDIR\robocopy.exe" "${STAGE_TMP}" "$INSTDIR" /E /IS /IT /R:3 /W:1 /NFL /NDL /NP'
+  nsExec::ExecToLog '"$SYSDIR\robocopy.exe" "${STAGE_DIR}" "$INSTDIR" /E /IS /IT /R:3 /W:1 /NFL /NDL /NP'
   Pop $0
   ${EnableX64FSRedirection}
   DetailPrint "robocopy exit=$0"
@@ -606,7 +643,7 @@ Section "EXFIN API" SecMain
     Call PrepareInstallTree
     Call RelocatePayloadTrees
     ${DisableX64FSRedirection}
-    nsExec::ExecToLog '"$SYSDIR\robocopy.exe" "${STAGE_TMP}" "$INSTDIR" /E /IS /IT /R:3 /W:1 /NFL /NDL /NP'
+    nsExec::ExecToLog '"$SYSDIR\robocopy.exe" "${STAGE_DIR}" "$INSTDIR" /E /IS /IT /R:3 /W:1 /NFL /NDL /NP'
     Pop $0
     ${EnableX64FSRedirection}
   extract_ok:
@@ -644,7 +681,7 @@ Section "EXFIN API" SecMain
   Call DeleteLeftoverOldFiles
   Call RestoreEnvFile
   Call RestoreDataDir
-  RMDir /r "${STAGE_TMP}"
+  RMDir /r "${STAGE_DIR}"
 
   ; ODBC driver belongs on THIS API host, even when MSSQL is a remote server.
   DetailPrint "Ensuring Microsoft ODBC Driver for SQL Server..."
