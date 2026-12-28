@@ -453,6 +453,33 @@ Function RunPreviousUninstaller
     RMDir /r "$INSTDIR\scripts"
 FunctionEnd
 
+; After backup + uninstall: drop the old tree so NSIS can write a fresh folder.
+; .env and data are already copied to TEMP.
+Function WipeInstallDir
+  DetailPrint "Removing previous files in $INSTDIR..."
+  StrCpy $R0 "$INSTDIR"
+  Call StopLockingProcesses
+  Call RepairInstallDirAcl
+  nsExec::ExecToLog 'cmd /c attrib -R "$INSTDIR\*.*" /S /D >nul 2>&1'
+  Pop $0
+  RMDir /r "$INSTDIR"
+  IfFileExists "$INSTDIR\ExfinApi.exe" 0 wipe_check_app
+    Goto wipe_retry
+  wipe_check_app:
+  IfFileExists "$INSTDIR\app\*.*" 0 wipe_create
+  wipe_retry:
+    DetailPrint "Install folder still present; unlocking and retrying wipe..."
+    Call StopLockingProcesses
+    Call TakeInstallDirOwnership
+    Call RepairInstallDirAcl
+    RMDir /r "$INSTDIR"
+  wipe_create:
+  CreateDirectory "$INSTDIR"
+  IfFileExists "$INSTDIR\ExfinApi.exe" 0 wipe_done
+    DetailPrint "Could not remove locked files in $INSTDIR"
+  wipe_done:
+FunctionEnd
+
 ; Copy critical files from the Program Files stage. Do not delete a good destination
 ; file before the replacement is verified.
 Function WriteCriticalPayloadFiles
@@ -514,6 +541,7 @@ Function .onInit
     MessageBox MB_OK|MB_ICONSTOP "EXFIN API requires 64-bit Windows."
     Abort
   ${EndIf}
+  ${DisableX64FSRedirection}
   UserInfo::GetAccountType
   Pop $0
   ${If} $0 != "Admin"
@@ -532,37 +560,16 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
+Function un.onInit
+  SetRegView 64
+  ${DisableX64FSRedirection}
+FunctionEnd
+
 Section "EXFIN API" SecMain
   SectionIn RO
   SetOutPath "$INSTDIR"
 
-  ; Unpack first so a later uninstall cannot leave Setup without payload files.
-  DetailPrint "Extracting payload to ${STAGE_DIR}..."
-  RMDir /r "${STAGE_DIR}"
-  CreateDirectory "$PROGRAMFILES64\EXFIN"
-  CreateDirectory "${STAGE_DIR}"
-  SetOutPath "${STAGE_DIR}"
-  SetOverwrite on
-  File /r "__STAGE_DIR__\*.*"
-  Call VerifyStageCanaries
-  IntCmp $R5 1 stage_ok stage_retry stage_retry
-  stage_retry:
-    DetailPrint "Stage incomplete ($R9); extracting payload again..."
-    Sleep 800
-    RMDir /r "${STAGE_DIR}"
-    CreateDirectory "$PROGRAMFILES64\EXFIN"
-    CreateDirectory "${STAGE_DIR}"
-    SetOutPath "${STAGE_DIR}"
-    File /r "__STAGE_DIR__\*.*"
-    Call VerifyStageCanaries
-    IntCmp $R5 1 stage_ok stage_missing stage_missing
-  stage_missing:
-    DetailPrint "Missing after unpack: $R9"
-    MessageBox MB_OK|MB_ICONSTOP "Setup could not unpack $R9. Free disk space on C: and run Setup as Administrator. If ExfinApi.Setup.exe vanished, restore it from Windows Security Protection history."
-    Abort
-  stage_ok:
-
-  ; Upgrade: keep settings, kill API processes, uninstall old, then install.
+  ; User order: backup, kill API, uninstall old, wipe folder, then extract.
   DetailPrint "Preparing upgrade: backup, kill API processes, uninstall old version..."
   Call BackupEnvFile
   Call BackupDataDir
@@ -580,53 +587,30 @@ Section "EXFIN API" SecMain
   ${EndIf}
 
   Call RunPreviousUninstaller
+  Call WipeInstallDir
+  IfFileExists "$INSTDIR\ExfinApi.exe" 0 wipe_ok
+    MessageBox MB_OK|MB_ICONSTOP "Could not remove the previous install in $INSTDIR. Close EXFIN API, run Setup as Administrator, then retry."
+    Abort
+  wipe_ok:
+  RMDir /r "${STAGE_DIR}"
 
   StrCpy $R0 "$INSTDIR"
   Call StopLockingProcesses
   CreateDirectory "$INSTDIR"
-
-  CreateDirectory "$INSTDIR"
   SetOutPath "$INSTDIR"
 
-  ; Unlock the whole tree before copy (exe locks + ReadOnly app\*.py + ACL)
-  StrCpy $R0 "$INSTDIR"
-  DetailPrint "Pre-extract unlock (folder ACL, ReadOnly, WinForms, API, python)..."
+  DetailPrint "Unlocking empty install folder $INSTDIR..."
   Call PrepareInstallTree
-  IntCmp $R6 1 extract_canaries canary_unwritable canary_unwritable
+  IntCmp $R6 1 extract_payload canary_unwritable canary_unwritable
   canary_unwritable:
     MessageBox MB_OK|MB_ICONSTOP "Cannot write to $INSTDIR (ACL / ownership). Run Setup as Administrator. If this persists, take ownership of the folder and retry. Do not click Ignore."
     Abort
 
-  extract_canaries:
-  ; Move app/config aside first so hundreds of .py/.pyc files are not overwritten in place.
-  StrCpy $R0 "$INSTDIR"
-  Call RelocatePayloadTrees
-  ; Stash canary files; restore them if copy cannot write a replacement.
-  StrCpy $R4 "$INSTDIR\ExfinApi.Setup.exe"
-  Call StashLockedFile
-  IntCmp $R5 1 canary_api canary_locked canary_locked
-  canary_api:
-  StrCpy $R4 "$INSTDIR\ExfinApi.exe"
-  Call StashLockedFile
-  IntCmp $R5 1 canary_py canary_locked canary_locked
-  canary_py:
-  StrCpy $R4 "$INSTDIR\nssm.exe"
-  Call StashLockedFile
-  StrCpy $R4 "$INSTDIR\cloudflared.exe"
-  Call StashLockedFile
-  Goto copy_payload
-  canary_locked:
-    Call RestoreRelocatedTrees
-    MessageBox MB_OK|MB_ICONSTOP "Install files are locked in $INSTDIR. Close EXFIN API / WinForms, run Setup as Administrator, then retry. Do not click Ignore."
-    Abort
-  copy_payload:
-
-  DetailPrint "Copying payload into $INSTDIR..."
-  ${DisableX64FSRedirection}
-  nsExec::ExecToLog '"$SYSDIR\robocopy.exe" "${STAGE_DIR}" "$INSTDIR" /E /IS /IT /R:3 /W:1 /NFL /NDL /NP'
-  Pop $0
-  ${EnableX64FSRedirection}
-  DetailPrint "robocopy exit=$0"
+  extract_payload:
+  DetailPrint "Extracting payload into $INSTDIR..."
+  SetOutPath "$INSTDIR"
+  SetOverwrite on
+  File /r "__STAGE_DIR__\*.*"
 
   Call VerifyInstSetupExe
   IntCmp $R5 1 extract_py_check extract_retry extract_retry
@@ -638,17 +622,14 @@ Section "EXFIN API" SecMain
   IfFileExists "$INSTDIR\app\clients\odbc_driver.py" 0 extract_retry
   IfFileExists "$INSTDIR\app\clients\rest_catalog.py" extract_ok extract_retry
   extract_retry:
-    DetailPrint "Payload incomplete after copy; unlocking and retrying..."
-    StrCpy $R0 "$INSTDIR"
+    DetailPrint "Payload incomplete after extract; wiping and extracting again..."
+    Call WipeInstallDir
     Call PrepareInstallTree
-    Call RelocatePayloadTrees
-    ${DisableX64FSRedirection}
-    nsExec::ExecToLog '"$SYSDIR\robocopy.exe" "${STAGE_DIR}" "$INSTDIR" /E /IS /IT /R:3 /W:1 /NFL /NDL /NP'
-    Pop $0
-    ${EnableX64FSRedirection}
+    SetOutPath "$INSTDIR"
+    SetOverwrite on
+    File /r "__STAGE_DIR__\*.*"
   extract_ok:
 
-  Call WriteCriticalPayloadFiles
   Sleep 800
   Call VerifyInstSetupExe
   IntCmp $R5 1 setup_exe_present setup_exe_missing setup_exe_missing
