@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -83,6 +84,46 @@ async def lifespan(app: FastAPI):
             )
         except Exception as e:
             logger.warning("queries github sync_on_start failed: %s", e)
+
+    try:
+        from app.clients.cloudflare_tunnel import get_tunnel_manager
+
+        mgr = get_tunnel_manager()
+        if mgr.has_named_token():
+            named = (
+                os.environ.get("PUBLIC_API_URL")
+                or os.environ.get("EXFIN_PUBLIC_API_URL")
+                or ""
+            ).strip().rstrip("/")
+            if not named:
+                try:
+                    from app.config import resolve_base_dir
+
+                    env_file = resolve_base_dir() / ".env"
+                    if env_file.is_file():
+                        for line in env_file.read_text(encoding="utf-8").splitlines():
+                            raw = line.strip()
+                            if raw.startswith("PUBLIC_API_URL=") or raw.startswith(
+                                "EXFIN_PUBLIC_API_URL="
+                            ):
+                                named = raw.split("=", 1)[1].strip().strip('"').rstrip("/")
+                                if named:
+                                    break
+                except Exception:
+                    named = ""
+            st = await asyncio.to_thread(
+                mgr.start,
+                api_port=int(settings.api_port or 8000),
+                prefer_named=True,
+                named_url=str(named or ""),
+            )
+            logger.info(
+                "cloudflared named autostart mode=%s running=%s",
+                st.mode,
+                st.running,
+            )
+    except Exception as e:
+        logger.warning("cloudflared named autostart failed: %s", e)
 
     stop_bg = asyncio.Event()
 

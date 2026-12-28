@@ -5,8 +5,9 @@ using System.Text.Json;
 namespace ExfinApi.Setup;
 
 /// <summary>
-/// Cloudflare / lanly.app hostname: https://{firma}.lanly.app → ExfinApi origin.
+/// Cloudflare / lanly.app hostname: https://{firma}.lanly.app → API makinesindeki tünel.
 /// Kontrol düzlemi: POST https://api.lanly.app/api/exfin/hostnames
+/// Sabit IP gerekmez; bağlayıcı bu Windows sunucusunda çalışır.
 /// </summary>
 public static class LanlyHostnameClient
 {
@@ -19,6 +20,9 @@ public static class LanlyHostnameClient
         public string? Url { get; init; }
         public string? Hostname { get; init; }
         public string? Origin { get; init; }
+        public string? TunnelId { get; init; }
+        public string? TunnelToken { get; init; }
+        public bool DnsPending { get; init; }
         public string? Error { get; init; }
         public string? Message { get; init; }
     }
@@ -40,11 +44,11 @@ public static class LanlyHostnameClient
     }
 
     /// <summary>
-    /// DNS CNAME + tunnel ingress. origin örn. http://185.x.x.x:8000
+    /// Kiracı tüneli + DNS. Origin API sunucusunda 127.0.0.1 olur.
     /// </summary>
     public static async Task<Result> ProvisionAsync(
         string firmCode,
-        string originHttpUrl,
+        int apiPort,
         string? displayName = null,
         CancellationToken ct = default)
     {
@@ -52,38 +56,21 @@ public static class LanlyHostnameClient
         if (code.Length < 2)
             return new Result { Ok = false, Error = "code_invalid", Message = "Firma kodu gecersiz." };
 
-        var origin = (originHttpUrl ?? "").Trim().TrimEnd('/');
-        if (!origin.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-            && !origin.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-        {
-            return new Result
-            {
-                Ok = false,
-                Error = "origin_invalid",
-                Message = "Origin http(s):// olmali.",
-            };
-        }
-        if (IsLoopbackOrigin(origin))
-        {
-            return new Result
-            {
-                Ok = false,
-                Error = "origin_loopback",
-                Message = "Origin 127.0.0.1 olamaz; lanly.app tuneli API makinesinin LAN IP adresine gider.",
-            };
-        }
+        var port = apiPort > 0 ? apiPort : 8000;
+        var origin = $"http://127.0.0.1:{port}";
 
         var payload = new Dictionary<string, object?>
         {
             ["code"] = code,
             ["origin"] = origin,
+            ["port"] = port,
             ["register_token"] = RegisterToken(),
             ["display_name"] = string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim(),
         };
 
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
             http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             http.DefaultRequestHeaders.TryAddWithoutValidation(
                 "User-Agent",
@@ -114,6 +101,10 @@ public static class LanlyHostnameClient
             var url = root.TryGetProperty("url", out var urlEl) ? urlEl.GetString() : null;
             var host = root.TryGetProperty("hostname", out var hEl) ? hEl.GetString() : null;
             var org = root.TryGetProperty("origin", out var oEl) ? oEl.GetString() : null;
+            var tid = root.TryGetProperty("tunnelId", out var tEl) ? tEl.GetString() : null;
+            var tok = root.TryGetProperty("tunnelToken", out var tokEl) ? tokEl.GetString() : null;
+            var dnsPending = root.TryGetProperty("dnsPending", out var dpEl)
+                && dpEl.ValueKind == JsonValueKind.True;
 
             if (!ok || !res.IsSuccessStatusCode)
             {
@@ -133,6 +124,9 @@ public static class LanlyHostnameClient
                 Url = url ?? $"https://{code}.{ServiceHelper.LanlyApiDomain}",
                 Hostname = host,
                 Origin = org ?? origin,
+                TunnelId = tid,
+                TunnelToken = tok,
+                DnsPending = dnsPending,
             };
         }
         catch (Exception ex)

@@ -191,6 +191,38 @@ if ($nssmTmpRoot -and (Test-Path -LiteralPath $nssmTmpRoot)) {
     Remove-Item -Recurse -Force $nssmTmpRoot -ErrorAction SilentlyContinue
 }
 
+# 6b) Bundle cloudflared.exe so named lanly.app works without a static IP
+function Find-CloudflaredExe {
+    $candidates = @()
+    if ($env:CLOUDFLARED_EXE) { $candidates += $env:CLOUDFLARED_EXE }
+    $candidates += @(
+        (Join-Path $InstallerRoot "tools\cloudflared.exe"),
+        (Join-Path $InstallerRoot "cloudflared.exe"),
+        (Join-Path $ApiRoot "tools\cloudflared.exe")
+    )
+    $cmd = Get-Command cloudflared -ErrorAction SilentlyContinue
+    if ($cmd) { $candidates += $cmd.Source }
+    foreach ($c in $candidates) {
+        if ($c -and (Test-Path -LiteralPath $c)) { return (Resolve-Path $c).Path }
+    }
+    return $null
+}
+
+$cfPath = Find-CloudflaredExe
+if (-not $cfPath) {
+    Write-Host "cloudflared.exe not found locally - downloading windows-amd64..."
+    $cfTmp = Join-Path ([System.IO.Path]::GetTempPath()) ("cloudflared-stage-" + [Guid]::NewGuid().ToString("N") + ".exe")
+    $cfUrl = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe"
+    Invoke-WebRequest -Uri $cfUrl -OutFile $cfTmp -UseBasicParsing
+    $cfPath = $cfTmp
+}
+$cfItem = Get-Item -LiteralPath $cfPath
+if ($cfItem.Length -lt 1000000) {
+    Write-Error ("cloudflared.exe too small: " + $cfItem.Length)
+}
+Write-Host ("Staging cloudflared.exe from: " + $cfPath)
+Copy-Item $cfPath (Join-Path $Stage "cloudflared.exe") -Force
+
 New-Item -ItemType Directory -Force -Path (Join-Path $Stage "logs") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $Stage "data") | Out-Null
 
@@ -199,7 +231,9 @@ Set-Content -Path $marker -Value "EXFIN API payload $Version" -Encoding ASCII
 
 $stagedExe = Get-Item (Join-Path $Stage "ExfinApi.exe")
 $stagedNssm = Get-Item (Join-Path $Stage "nssm.exe")
+$stagedCf = Get-Item (Join-Path $Stage "cloudflared.exe")
 Write-Host ("Payload ready: " + $Stage)
 Write-Host ("ExfinApi.exe: " + [math]::Round($stagedExe.Length / 1MB, 2) + " MB")
 Write-Host ("nssm.exe: " + [math]::Round($stagedNssm.Length / 1KB, 1) + " KB")
+Write-Host ("cloudflared.exe: " + [math]::Round($stagedCf.Length / 1MB, 2) + " MB")
 Get-ChildItem $Stage | Select-Object Name, Length | Format-Table

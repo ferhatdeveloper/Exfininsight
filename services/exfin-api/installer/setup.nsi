@@ -85,6 +85,23 @@ Function StopAndRemoveExfinService
     nsExec::ExecToLog 'cmd /c sc delete ExfinInsightApi >nul 2>&1'
     Pop $0
   worker_check:
+  nsExec::ExecToStack 'cmd /c sc query ExfinCloudflared >nul 2>&1'
+  Pop $0
+  IntCmp $0 0 cf_present cf_done cf_done
+  cf_present:
+    DetailPrint "Stopping ExfinCloudflared..."
+    nsExec::ExecToLog 'cmd /c net stop ExfinCloudflared /y >nul 2>&1'
+    Pop $0
+    IfFileExists "$R0\nssm.exe" 0 cf_sc
+      nsExec::ExecToLog '"$R0\nssm.exe" stop ExfinCloudflared'
+      Pop $0
+      nsExec::ExecToLog '"$R0\nssm.exe" remove ExfinCloudflared confirm'
+      Pop $0
+      Goto cf_done
+    cf_sc:
+      nsExec::ExecToLog 'cmd /c sc delete ExfinCloudflared >nul 2>&1'
+      Pop $0
+  cf_done:
   ; RabbitMQ worker (optional second service)
   nsExec::ExecToStack 'cmd /c sc query ExfinApiWorker >nul 2>&1'
   Pop $0
@@ -108,6 +125,8 @@ Function StopAndRemoveExfinService
   nsExec::ExecToLog 'cmd /c taskkill /F /IM nssm.exe /T >nul 2>&1'
   Pop $0
   nsExec::ExecToLog 'cmd /c taskkill /F /IM ExfinApi.exe /T >nul 2>&1'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c taskkill /F /IM cloudflared.exe /T >nul 2>&1'
   Pop $0
   Sleep 1200
   ; Rename locked nssm so new payload can write nssm.exe
@@ -219,9 +238,13 @@ Section "EXFIN API" SecMain
   Pop $0
   nsExec::ExecToLog 'cmd /c net stop ExfinApiWorker /y >nul 2>&1'
   Pop $0
+  nsExec::ExecToLog 'cmd /c net stop ExfinCloudflared /y >nul 2>&1'
+  Pop $0
   nsExec::ExecToLog 'cmd /c taskkill /F /IM nssm.exe /T >nul 2>&1'
   Pop $0
   nsExec::ExecToLog 'cmd /c taskkill /F /IM ExfinApi.exe /T >nul 2>&1'
+  Pop $0
+  nsExec::ExecToLog 'cmd /c taskkill /F /IM cloudflared.exe /T >nul 2>&1'
   Pop $0
   Sleep 1000
   IfFileExists "$INSTDIR\nssm.exe" 0 extract_payload
@@ -292,17 +315,31 @@ Section "Uninstall"
   ; Quiet fallback if PS script missing — only when service exists
   nsExec::ExecToStack 'cmd /c sc query ExfinApi >nul 2>&1'
   Pop $0
-  IntCmp $0 0 un_stop un_worker un_worker
+  IntCmp $0 0 un_stop un_cf un_cf
   un_stop:
   nsExec::ExecToLog 'cmd /c net stop ExfinApi /y >nul 2>&1'
   Pop $0
   IfFileExists "$INSTDIR\nssm.exe" 0 un_sc
     nsExec::ExecToLog '"$INSTDIR\nssm.exe" remove ExfinApi confirm'
     Pop $0
-    Goto un_worker
+    Goto un_cf
   un_sc:
     nsExec::ExecToLog 'cmd /c sc delete ExfinApi >nul 2>&1'
     Pop $0
+  un_cf:
+  nsExec::ExecToStack 'cmd /c sc query ExfinCloudflared >nul 2>&1'
+  Pop $0
+  IntCmp $0 0 un_cf_stop un_worker un_worker
+  un_cf_stop:
+    nsExec::ExecToLog 'cmd /c net stop ExfinCloudflared /y >nul 2>&1'
+    Pop $0
+    IfFileExists "$INSTDIR\nssm.exe" 0 un_cf_sc
+      nsExec::ExecToLog '"$INSTDIR\nssm.exe" remove ExfinCloudflared confirm'
+      Pop $0
+      Goto un_worker
+    un_cf_sc:
+      nsExec::ExecToLog 'cmd /c sc delete ExfinCloudflared >nul 2>&1'
+      Pop $0
   un_worker:
   ; ExfinApiWorker (RabbitMQ consumer) + firewall rule
   nsExec::ExecToStack 'cmd /c sc query ExfinApiWorker >nul 2>&1'

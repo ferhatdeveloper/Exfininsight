@@ -32,6 +32,9 @@ public static class CloudflareTunnelHelper
     public static string PidPath =>
         Path.Combine(ServiceHelper.InstallDir, "data", "cloudflare_tunnel.pid");
 
+    public static string TokenPath =>
+        Path.Combine(ServiceHelper.InstallDir, "data", "cloudflared.token");
+
     public static string? FindCloudflared()
     {
         var env = Environment.GetEnvironmentVariable("CLOUDFLARED_PATH");
@@ -55,6 +58,125 @@ public static class CloudflareTunnelHelper
                 "cloudflared.exe"),
         };
         return candidates.FirstOrDefault(File.Exists);
+    }
+
+    public static string? EnsureCloudflared()
+    {
+        var existing = FindCloudflared();
+        if (existing is not null) return existing;
+
+        var dest = Path.Combine(ServiceHelper.InstallDir, "cloudflared.exe");
+        try
+        {
+            Directory.CreateDirectory(ServiceHelper.InstallDir);
+            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+            http.DefaultRequestHeaders.TryAddWithoutValidation(
+                "User-Agent", "EXFIN-Insight-API-Setup/1.0");
+            var bytes = http.GetByteArrayAsync(
+                    "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe")
+                .GetAwaiter()
+                .GetResult();
+            if (bytes.Length < 1_000_000) return null;
+            File.WriteAllBytes(dest, bytes);
+            return File.Exists(dest) ? dest : null;
+        }
+        catch
+        {
+            return FindCloudflared();
+        }
+    }
+
+    /// <summary>
+    /// Kiracı named tüneli: cloudflared bu API makinesinde çalışır (sabit IP gerekmez).
+    /// </summary>
+    public static Result StartNamed(string tunnelToken, int apiPort, string namedLanlyUrl)
+    {
+        var local = $"http://127.0.0.1:{apiPort}";
+        var named = (namedLanlyUrl ?? "").Trim().TrimEnd('/');
+        var token = (tunnelToken ?? "").Trim();
+        Directory.CreateDirectory(Path.GetDirectoryName(StatePath)!);
+
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            const string err = "Tunnel token yok; lanly.app kaydi tamamlanamadi.";
+            WriteState(enabled: true, mode: "named", publicUrl: named, namedUrl: named, localUrl: local, error: err);
+            return new Result { Ok = false, Mode = "named", PublicUrl = named, Error = err };
+        }
+
+        StopQuickTunnelQuiet();
+
+        var cf = EnsureCloudflared();
+        if (cf is null)
+        {
+            const string err =
+                "cloudflared bulunamadi. cloudflared.exe kurun veya kurulum klasorune koyun.";
+            WriteState(enabled: true, mode: "none", publicUrl: named, namedUrl: named, localUrl: local, error: err);
+            return new Result { Ok = false, Mode = "none", PublicUrl = named, Error = err };
+        }
+
+        try
+        {
+            File.WriteAllText(TokenPath, token, Encoding.UTF8);
+        }
+        catch (Exception ex)
+        {
+            WriteState(enabled: true, mode: "named", publicUrl: named, namedUrl: named, localUrl: local, error: ex.Message);
+            return new Result { Ok = false, Mode = "named", PublicUrl = named, Error = ex.Message };
+        }
+
+        Directory.CreateDirectory(Path.Combine(ServiceHelper.InstallDir, "logs"));
+        var nssm = FindNssm();
+        if (nssm is not null)
+        {
+            RunNssmQuiet(nssm, $"stop {NssmServiceName}");
+            RunNssmQuiet(nssm, $"remove {NssmServiceName} confirm");
+            RunNssmQuiet(nssm, $"install {NssmServiceName} \"{cf}\"");
+            RunNssmQuiet(nssm, $"set {NssmServiceName} AppParameters tunnel --no-autoupdate run --token-file \"{TokenPath}\"");
+            RunNssmQuiet(nssm, $"set {NssmServiceName} AppDirectory \"{ServiceHelper.InstallDir}\"");
+            RunNssmQuiet(nssm, $"set {NssmServiceName} DisplayName \"EXFIN Cloudflared\"");
+            RunNssmQuiet(nssm, $"set {NssmServiceName} Start SERVICE_AUTO_START");
+            RunNssmQuiet(nssm, $"set {NssmServiceName} AppStdout \"{Path.Combine(ServiceHelper.InstallDir, "logs", "cloudflared.log")}\"");
+            RunNssmQuiet(nssm, $"set {NssmServiceName} AppStderr \"{Path.Combine(ServiceHelper.InstallDir, "logs", "cloudflared.log")}\"");
+            RunNssmQuiet(nssm, $"start {NssmServiceName}");
+            WriteState(enabled: true, mode: "named", publicUrl: named, namedUrl: named, localUrl: local, error: null);
+            return new Result { Ok = true, Mode = "named", PublicUrl = named };
+        }
+
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = cf,
+                Arguments = $"tunnel --no-autoupdate run --token-file \"{TokenPath}\"",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+                WorkingDirectory = ServiceHelper.InstallDir,
+            };
+            var proc = Process.Start(psi);
+            if (proc is null)
+            {
+                const string err = "cloudflared Process.Start basarisiz";
+                WriteState(enabled: true, mode: "named", publicUrl: named, namedUrl: named, localUrl: local, error: err);
+                return new Result { Ok = false, Mode = "named", PublicUrl = named, Error = err };
+            }
+            File.WriteAllText(PidPath, proc.Id.ToString(), Encoding.UTF8);
+            WriteState(
+                enabled: true,
+                mode: "named",
+                publicUrl: named,
+                namedUrl: named,
+                localUrl: local,
+                error: null,
+                pid: proc.Id);
+            return new Result { Ok = true, Mode = "named", PublicUrl = named, Pid = proc.Id };
+        }
+        catch (Exception ex)
+        {
+            WriteState(enabled: true, mode: "named", publicUrl: named, namedUrl: named, localUrl: local, error: ex.Message);
+            return new Result { Ok = false, Mode = "named", PublicUrl = named, Error = ex.Message };
+        }
     }
 
     private static string? FindOnPath(string name)
@@ -92,6 +214,19 @@ public static class CloudflareTunnelHelper
         if (preferNamed && !forceQuick
             && named.Contains(".lanly.app", StringComparison.OrdinalIgnoreCase))
         {
+            var token = "";
+            try
+            {
+                if (File.Exists(TokenPath))
+                    token = File.ReadAllText(TokenPath).Trim();
+            }
+            catch
+            {
+                token = "";
+            }
+            if (!string.IsNullOrWhiteSpace(token))
+                return StartNamed(token, apiPort, named);
+
             WriteState(enabled: true, mode: "named", publicUrl: named, namedUrl: named, localUrl: local, error: null);
             return new Result { Ok = true, Mode = "named", PublicUrl = named };
         }

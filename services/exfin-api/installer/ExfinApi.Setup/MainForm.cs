@@ -1132,7 +1132,7 @@ public sealed class MainForm : Form
         _cfTunnelExpose.Location = new Point(16, 28);
         _cfTunnelExpose.AutoSize = false;
         _cfTunnelExpose.Size = new Size(660, 28);
-        _cfTunnelExpose.Checked = false; // varsayılan kapalı — Kaydet ile açılır
+        _cfTunnelExpose.Checked = true; // sabit IP yok — varsayilan lanly.app tüneli
         UiTheme.StyleCheckBox(_cfTunnelExpose);
         _cfTunnelExpose.Font = new Font("Segoe UI Semibold", 9.5F, FontStyle.Bold);
         _cfTunnelExpose.BackColor = UiTheme.AccentSoft;
@@ -1141,10 +1141,10 @@ public sealed class MainForm : Form
         var tipUrl = ServiceHelper.FormatClientApiUrl(8000, _firmCode?.Text);
         var cfBin = CloudflareTunnelHelper.FindCloudflared();
         var tip = UiTheme.CreateSectionHint(
-            "İşaretleyip Kaydet: bu makinede cloudflared → :8000 dışa açılır; PUBLIC_API_URL yazılır.\n" +
-            $"Önce https://{{kod}}.lanly.app; olmazsa trycloudflare.com. BI: {tipUrl}\n" +
+            "Kaydet: bu API sunucusunda cloudflared çalışır; sabit IP gerekmez.\n" +
+            $"https://{{kod}}.lanly.app → 127.0.0.1:8000. BI: {tipUrl}\n" +
             (cfBin is null
-                ? "Uyarı: cloudflared.exe bulunamadı — kurun veya kurulum klasörüne koyun."
+                ? "cloudflared.exe kurulumda paketlenir veya Kaydet sırasında indirilir."
                 : $"cloudflared hazır: {cfBin}"),
             660);
         tip.Location = new Point(16, 62);
@@ -1797,25 +1797,37 @@ public sealed class MainForm : Form
             {
                 _status.Text = "lanly.app hostname (Cloudflare DNS + tunnel)...";
                 Application.DoEvents();
-                // Named tunel operator makinesinde calisir; origin API host LAN IP olmali.
-                var lanlyOrigin = ServiceHelper.GetLanlyOriginUrl(apiPort);
-                var originHttp = $"http://{ServiceHelper.GetPreferredIPv4()}:{apiPort}";
-                var lanly = LanlyHostnameClient.ProvisionAsync(firmCode, lanlyOrigin, firmName)
+                // Kiracı tüneli bu API makinesinde; origin loopback. Sabit IP gerekmez.
+                var lanly = LanlyHostnameClient.ProvisionAsync(firmCode, apiPort, firmName)
                     .GetAwaiter()
                     .GetResult();
-                if (!lanly.Ok && !string.Equals(originHttp, lanlyOrigin, StringComparison.OrdinalIgnoreCase))
-                {
-                    lanly = LanlyHostnameClient.ProvisionAsync(firmCode, originHttp, firmName)
-                        .GetAwaiter()
-                        .GetResult();
-                }
                 if (lanly.Ok && !string.IsNullOrWhiteSpace(lanly.Url))
                 {
                     clientUrl = lanly.Url.TrimEnd('/');
                     _publicApiUrl.Text = clientUrl;
-                    _lanlyHint.Text = $"lanly.app hazir: {clientUrl} → {lanly.Origin ?? lanlyOrigin}";
-                    lanlyMsg =
-                        $"lanly.app: {clientUrl} → {lanly.Origin ?? lanlyOrigin}";
+                    var named = CloudflareTunnelHelper.StartNamed(
+                        lanly.TunnelToken ?? "",
+                        apiPort,
+                        clientUrl);
+                    if (!named.Ok)
+                    {
+                        lanlyMsg =
+                            $"lanly.app DNS hazir ama cloudflared baslamadi: {named.Error}";
+                        _lanlyHint.Text = TruncUi(lanlyMsg, 120);
+                    }
+                    else
+                    {
+                        for (var wait = 0; wait < 10; wait++)
+                        {
+                            Thread.Sleep(1500);
+                            var again = LanlyHostnameClient.ProvisionAsync(firmCode, apiPort, firmName)
+                                .GetAwaiter()
+                                .GetResult();
+                            if (again.Ok && !again.DnsPending) break;
+                        }
+                        _lanlyHint.Text = $"lanly.app hazir: {clientUrl} → {lanly.Origin}";
+                        lanlyMsg = $"lanly.app: {clientUrl} → {lanly.Origin} (bu sunucu)";
+                    }
                 }
                 else
                 {
@@ -2120,10 +2132,16 @@ public sealed class MainForm : Form
                     .GetResult();
                 if (!verify.Ok)
                 {
-                    var lanIpOrigin = ServiceHelper.GetLanlyOriginUrl(apiPort);
-                    _ = LanlyHostnameClient.ProvisionAsync(firmCode, lanIpOrigin, firmName)
+                    var again = LanlyHostnameClient.ProvisionAsync(firmCode, apiPort, firmName)
                         .GetAwaiter()
                         .GetResult();
+                    if (again.Ok)
+                    {
+                        CloudflareTunnelHelper.StartNamed(
+                            again.TunnelToken ?? "",
+                            apiPort,
+                            clientUrl);
+                    }
                     verify = LanlyHostnameClient.VerifyPublicHealthAsync(clientUrl)
                         .GetAwaiter()
                         .GetResult();
@@ -2137,7 +2155,7 @@ public sealed class MainForm : Form
                 {
                     svcOk = false;
                     msg += "\nPublic URL HATA: " + clientUrl + "\n" + verify.Message +
-                           "\nYerel API ayakta olsa da lanly.app origin LAN IP olmali.";
+                           "\nAPI sunucusunda cloudflared servisinin çalıştığını kontrol edin.";
                     _status.Text = "Public URL yanit vermiyor: " + clientUrl;
                 }
             }

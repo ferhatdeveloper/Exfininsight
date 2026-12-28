@@ -43,17 +43,12 @@ public static class ServiceHelper
     }
 
     /// <summary>
-    /// Named lanly.app origin: LAN IPv4 of THIS API host.
-    /// Central tunnel connector is not on loopback of the API machine.
+    /// Named lanly.app origin: cloudflared API makinesinde çalışır, loopback yeter.
+    /// Sabit IP veya paylaşılan operatör tüneli gerekmez.
     /// </summary>
     public static string GetLanlyOriginUrl(int port)
     {
-        var ip = GetLocalIPv4Fallback();
-        if (string.IsNullOrWhiteSpace(ip) || ip == "127.0.0.1")
-            ip = GetPreferredIPv4();
-        if (string.IsNullOrWhiteSpace(ip))
-            ip = "127.0.0.1";
-        return $"http://{ip}:{port}";
+        return $"http://127.0.0.1:{port}";
     }
 
     /// <summary>True when GetPreferredIPv4 used a public endpoint (not local NIC).</summary>

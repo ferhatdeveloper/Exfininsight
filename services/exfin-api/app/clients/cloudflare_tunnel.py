@@ -1,6 +1,8 @@
 """Cloudflare Tunnel (opt-in): local API port → public HTTPS URL.
 
-Prefer named / existing PUBLIC_API_URL (*.lanly.app). Else quick tunnel:
+Prefer named / existing PUBLIC_API_URL (*.lanly.app). Named mode runs
+cloudflared on this API host with data/cloudflared.token (no static IP).
+Else quick tunnel:
   cloudflared tunnel --url http://127.0.0.1:{port}
 → https://*.trycloudflare.com
 
@@ -33,6 +35,8 @@ _TRY_CF_RE = re.compile(
 )
 _STATE_NAME = "cloudflare_tunnel.json"
 _PID_NAME = "cloudflare_tunnel.pid"
+_TOKEN_NAME = "cloudflared.token"
+_NSSM_SERVICE = "ExfinCloudflared"
 
 
 @dataclass
@@ -82,6 +86,37 @@ class CloudflareTunnelManager:
     def _pid_path(self) -> Path:
         return self._data_dir() / _PID_NAME
 
+    def _token_path(self) -> Path:
+        return self._data_dir() / _TOKEN_NAME
+
+    def has_named_token(self) -> bool:
+        return bool(self._read_token())
+
+    def _read_token(self) -> str:
+        path = self._token_path()
+        if path.is_file():
+            try:
+                return path.read_text(encoding="utf-8").strip()
+            except Exception:
+                return ""
+        return (os.environ.get("CLOUDFLARE_TUNNEL_TOKEN") or "").strip()
+
+    def _nssm_running(self) -> bool:
+        if sys.platform != "win32":
+            return False
+        try:
+            out = subprocess.run(
+                ["sc", "query", _NSSM_SERVICE],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
+            return "RUNNING" in (out.stdout or "")
+        except Exception:
+            return False
+
     def find_cloudflared(self) -> str:
         env = (os.environ.get("CLOUDFLARED_PATH") or "").strip()
         if env and Path(env).is_file():
@@ -104,6 +139,27 @@ class CloudflareTunnelManager:
             if p and Path(p).is_file():
                 return str(p)
         return ""
+
+    def ensure_cloudflared(self) -> str:
+        existing = self.find_cloudflared()
+        if existing:
+            return existing
+        if sys.platform != "win32":
+            return ""
+        dest = self._base() / "cloudflared.exe"
+        try:
+            import urllib.request
+
+            url = (
+                "https://github.com/cloudflare/cloudflared/releases/latest/"
+                "download/cloudflared-windows-amd64.exe"
+            )
+            urllib.request.urlretrieve(url, dest)
+            if dest.is_file() and dest.stat().st_size > 1_000_000:
+                return str(dest)
+        except Exception as e:  # noqa: BLE001
+            logger.warning("cloudflared download failed: %s", e)
+        return self.find_cloudflared()
 
     def _read_state(self) -> dict[str, Any]:
         path = self._state_path()
@@ -170,8 +226,9 @@ class CloudflareTunnelManager:
             mode = str(state.get("mode") or "")
             public = str(state.get("public_url") or named or "")
 
-        enabled = bool(state.get("enabled")) or bool(pid) or mode == "named"
-        running = bool(pid) or (mode == "named" and bool(public))
+        named_alive = bool(pid) or self._nssm_running()
+        enabled = bool(state.get("enabled")) or named_alive or mode == "named"
+        running = named_alive if mode == "named" else bool(pid)
         return TunnelStatus(
             enabled=enabled,
             running=running,
@@ -226,6 +283,16 @@ class CloudflareTunnelManager:
             except Exception:
                 pass
 
+            if sys.platform == "win32":
+                try:
+                    subprocess.run(
+                        ["sc", "stop", _NSSM_SERVICE],
+                        capture_output=True,
+                        check=False,
+                    )
+                except Exception:
+                    pass
+
             prev = self._read_state()
             named = str(prev.get("named_url") or "")
             self._public_url = named if ".lanly.app" in named.lower() else ""
@@ -264,7 +331,15 @@ class CloudflareTunnelManager:
             self._local_url = local
             named = (named_url or "").strip().rstrip("/")
 
-            if prefer_named and not force_quick and named and ".lanly.app" in named.lower():
+            token = self._read_token()
+            if prefer_named and not force_quick and token:
+                return self._start_named(api_port=api_port, named_url=named, local=local)
+            if (
+                prefer_named
+                and not force_quick
+                and named
+                and ".lanly.app" in named.lower()
+            ):
                 self._mode = "named"
                 self._public_url = named
                 self._write_state(
@@ -385,6 +460,120 @@ class CloudflareTunnelManager:
             )
             logger.info("cloudflared quick tunnel ready: %s → %s", local, url)
             return self.status(api_port=api_port, public_api_url=named)
+
+    def _start_named(self, *, api_port: int, named_url: str, local: str) -> TunnelStatus:
+        named = (named_url or "").strip().rstrip("/")
+        token = self._read_token()
+        if not token:
+            self._error = "Tunnel token yok; named lanly.app baslatilamadi."
+            self._write_state(
+                {
+                    "enabled": True,
+                    "mode": "named",
+                    "public_url": named,
+                    "named_url": named,
+                    "local_url": local,
+                    "error": self._error,
+                }
+            )
+            return self.status(api_port=api_port, public_api_url=named)
+
+        if self._nssm_running():
+            self._mode = "named"
+            self._public_url = named
+            self._error = ""
+            self._write_state(
+                {
+                    "enabled": True,
+                    "mode": "named",
+                    "public_url": named,
+                    "named_url": named,
+                    "local_url": local,
+                    "error": "",
+                    "started_at": time.time(),
+                }
+            )
+            return self.status(api_port=api_port, public_api_url=named)
+
+        if self._proc and self._proc.poll() is None and self._mode == "named":
+            return self.status(api_port=api_port, public_api_url=named)
+
+        cf = self.ensure_cloudflared()
+        if not cf:
+            self._error = (
+                "cloudflared bulunamadı. Windows: cloudflared.exe kurun "
+                "veya CLOUDFLARED_PATH / kurulum klasörüne koyun."
+            )
+            self._write_state(
+                {
+                    "enabled": True,
+                    "mode": "none",
+                    "public_url": named,
+                    "named_url": named,
+                    "local_url": local,
+                    "error": self._error,
+                }
+            )
+            return self.status(api_port=api_port, public_api_url=named)
+
+        try:
+            self._token_path().write_text(token, encoding="utf-8")
+        except Exception as e:  # noqa: BLE001
+            self._error = f"tunnel token yazilamadi: {e}"
+            return self.status(api_port=api_port, public_api_url=named)
+
+        creationflags = 0
+        if sys.platform == "win32":
+            creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(
+                subprocess, "CREATE_NEW_PROCESS_GROUP", 0
+            )
+        try:
+            proc = subprocess.Popen(
+                [cf, "tunnel", "--no-autoupdate", "run", "--token-file", str(self._token_path())],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=creationflags,
+            )
+        except Exception as e:  # noqa: BLE001
+            self._error = f"cloudflared named baslatilamadi: {e}"
+            self._write_state(
+                {
+                    "enabled": True,
+                    "mode": "named",
+                    "public_url": named,
+                    "named_url": named,
+                    "local_url": local,
+                    "error": self._error,
+                }
+            )
+            return self.status(api_port=api_port, public_api_url=named)
+
+        self._proc = proc
+        self._mode = "named"
+        self._public_url = named
+        self._error = ""
+        try:
+            self._pid_path().write_text(str(proc.pid), encoding="utf-8")
+        except Exception:
+            pass
+        time.sleep(1.5)
+        if proc.poll() is not None:
+            self._error = f"cloudflared named cikti (exit={proc.returncode})"
+            self._proc = None
+        self._write_state(
+            {
+                "enabled": True,
+                "mode": "named" if not self._error else "none",
+                "public_url": named,
+                "named_url": named,
+                "local_url": local,
+                "pid": proc.pid if proc.poll() is None else None,
+                "error": self._error,
+                "started_at": time.time(),
+            }
+        )
+        logger.info("cloudflared named tunnel start: %s", named or local)
+        return self.status(api_port=api_port, public_api_url=named)
 
     def _wait_for_url(self, proc: subprocess.Popen, timeout_sec: float) -> str:
         deadline = time.time() + timeout_sec

@@ -18,7 +18,7 @@ on:
       version:
         description: 'Semver (tag api-setup-vX.Y.Z). Bos = 1.0.40'
         required: false
-        default: '1.0.41'
+        default: '1.0.42'
       create_release:
         description: 'GitHub Release olustur / guncelle'
         type: boolean
@@ -47,7 +47,7 @@ jobs:
             $ref = "${{ github.ref_name }}"
             if ($ref -match '^api-setup-v(.+)$') { $v = $Matches[1] }
           }
-          if ([string]::IsNullOrWhiteSpace($v)) { $v = "1.0.41" }
+          if ([string]::IsNullOrWhiteSpace($v)) { $v = "1.0.42" }
           $v = $v.TrimStart('v')
           echo "PACKAGE_VERSION=$v" >> $env:GITHUB_ENV
           echo "RELEASE_TAG=api-setup-v$v" >> $env:GITHUB_ENV
@@ -133,6 +133,20 @@ jobs:
           $item = Get-Item $dest
           Write-Host "nssm.exe: $($item.FullName) ($([math]::Round($item.Length/1KB,1)) KB)"
 
+      - name: Download cloudflared.exe (win64) for payload
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tools = Join-Path $env:GITHUB_WORKSPACE "services\exfin-api\installer\tools"
+          New-Item -ItemType Directory -Force -Path $tools | Out-Null
+          $dest = Join-Path $tools "cloudflared.exe"
+          $url = "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe"
+          Invoke-WebRequest -Uri $url -OutFile $dest -UseBasicParsing
+          $item = Get-Item $dest
+          if ($item.Length -lt 1000000) { throw "cloudflared.exe too small: $($item.Length)" }
+          echo "CLOUDFLARED_EXE=$dest" >> $env:GITHUB_ENV
+          Write-Host "cloudflared.exe: $($item.FullName) ($([math]::Round($item.Length/1MB,2)) MB)"
+
       - name: Build NSIS + WinForms installer
         shell: pwsh
         run: |
@@ -147,6 +161,8 @@ jobs:
           if (-not (Test-Path $staged)) { throw "payload\ExfinApi.exe missing after build" }
           $stagedNssm = Join-Path (Get-Location) "payload\nssm.exe"
           if (-not (Test-Path $stagedNssm)) { throw "payload\nssm.exe missing after build" }
+          $stagedCf = Join-Path (Get-Location) "payload\cloudflared.exe"
+          if (-not (Test-Path $stagedCf)) { throw "payload\cloudflared.exe missing after build" }
           $stagedOdbc = Join-Path (Get-Location) "payload\redist\msodbcsql18.msi"
           if (-not (Test-Path $stagedOdbc)) { throw "payload\redist\msodbcsql18.msi missing after build" }
           $stagedOdbc17 = Join-Path (Get-Location) "payload\redist\msodbcsql17.msi"
@@ -176,7 +192,7 @@ jobs:
 
           NSIS + WinForms + **ExfinApi.exe** (self-contained). **API / kullanici sunucusuna** kurun.
           SQL baska makinede olabilir; ODBC surucusu kurulumda **bu API sunucusuna** kurulur (yeni Windows: Driver 18, eski Windows: Driver 17 / yerlesik SQL Server).
-          lanly.app origin API sunucusunun LAN IP adresidir. WinForms **Veri guncelle** cache + MSSQL yeniler; **Surum** yeni Setup paketini kurar.
+          lanly.app icin cloudflared bu API sunucusunda calisir; sabit IP gerekmez (origin 127.0.0.1). WinForms **Veri guncelle** cache + MSSQL yeniler; **Surum** yeni Setup paketini kurar.
           Python PATH gerekmez.
 
           ### Dosya
