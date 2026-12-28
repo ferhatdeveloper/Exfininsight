@@ -559,6 +559,27 @@ Function WriteCriticalPayloadFiles
   SetOutPath "$INSTDIR"
 FunctionEnd
 
+; $R1 = log line
+Function AppendSetupLog
+  CreateDirectory "$COMMONPROGRAMDATA\EXFIN"
+  FileOpen $R2 "${SETUP_LOG}" a
+  FileWrite $R2 "$R1$\r$\n"
+  FileClose $R2
+  DetailPrint "$R1"
+FunctionEnd
+
+Function RunPreExtractRepair
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR"
+  File "pre-extract-repair.ps1"
+  StrCpy $R1 "STEP repair $INSTDIR"
+  Call AppendSetupLog
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\pre-extract-repair.ps1" -InstallDir "$INSTDIR" -LogPath "${SETUP_LOG}"'
+  Pop $0
+  StrCpy $R1 "STEP repair exit=$0"
+  Call AppendSetupLog
+FunctionEnd
+
 Function .onInit
   ClearErrors
   FileOpen $R9 "$TEMP\exfin_api_setup.log" w
@@ -594,27 +615,6 @@ FunctionEnd
 Function un.onInit
   SetRegView 64
   ${DisableX64FSRedirection}
-FunctionEnd
-
-; $R1 = log line
-Function AppendSetupLog
-  CreateDirectory "$COMMONPROGRAMDATA\EXFIN"
-  FileOpen $R2 "${SETUP_LOG}" a
-  FileWrite $R2 "$R1$\r$\n"
-  FileClose $R2
-  DetailPrint "$R1"
-FunctionEnd
-
-Function RunPreExtractRepair
-  InitPluginsDir
-  SetOutPath "$PLUGINSDIR"
-  File "pre-extract-repair.ps1"
-  StrCpy $R1 "STEP repair $INSTDIR"
-  Call AppendSetupLog
-  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\pre-extract-repair.ps1" -InstallDir "$INSTDIR" -LogPath "${SETUP_LOG}"'
-  Pop $0
-  StrCpy $R1 "STEP repair exit=$0"
-  Call AppendSetupLog
 FunctionEnd
 
 Section "EXFIN API" SecMain
