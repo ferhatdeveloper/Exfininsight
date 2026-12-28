@@ -23,7 +23,7 @@ from app.security.crypto import decrypt_secret, encrypt_secret, redact_secrets
 
 logger = logging.getLogger(__name__)
 
-# Frozen EXE: kurulum kökü (Program Files\\...\\InsightAPI), _MEIPASS değil
+# Frozen EXE: kurulum kökü (Program Files\\...\\API), _MEIPASS değil
 _BASE = resolve_base_dir()
 _LOCAL_STORE = _BASE / "data" / "firm_connections.json"
 

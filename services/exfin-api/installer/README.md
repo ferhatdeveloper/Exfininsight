@@ -4,7 +4,7 @@ RetailEX DeskApp / Portable modeline benzer **hafif** Windows kurulum:
 
 | Parça | Rol |
 |--------|-----|
-| **`EXFIN.InsightAPI-Setup-*.exe`** | NSIS installer (dosyaları `Program Files\EXFIN\InsightAPI` altına koyar) |
+| **`EXFIN.API-Setup-*.exe`** | NSIS installer (yeni kurulum `Program Files\EXFIN\API`; mevcut InsightAPI klasörü yerinde kalır) |
 | **`ExfinApi.Setup.exe`** | WinForms — ilk kurulum + login |
 | **API runtime** | `ExfinApi.exe` (PyInstaller self-contained) + `app/` / `config/` |
 
@@ -77,7 +77,7 @@ cd services\exfin-api\installer
 .\build.ps1 -Version 1.0.34
 ```
 
-Çıktı: `installer\output\EXFIN.InsightAPI-Setup-<version>.exe`
+Çıktı: `installer\output\EXFIN.API-Setup-<version>.exe`
 
 ## Sunucuda kurulum
 

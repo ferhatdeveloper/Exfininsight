@@ -117,7 +117,7 @@ export function ApiSetupWizard({ force = false }: { force?: boolean }) {
               Veri sunucusu
             </div>
             <ul className="mt-2 space-y-1 text-xs text-slate-500">
-              <li>· EXFIN.InsightAPI-Setup.exe (NSIS)</li>
+              <li>· EXFIN.API-Setup.exe (NSIS)</li>
               <li>· WinForms: MSSQL + Object DLL</li>
               <li>· Windows Service (port 8000)</li>
             </ul>
@@ -211,7 +211,7 @@ export function ApiSetupWizard({ force = false }: { force?: boolean }) {
           Sunucu paketi:{' '}
           <code className="rounded bg-slate-100 px-1">services/exfin-api/installer/build.ps1</code>
           {' → '}
-          <code className="rounded bg-slate-100 px-1">EXFIN.InsightAPI-Setup-*.exe</code>
+          <code className="rounded bg-slate-100 px-1">EXFIN.API-Setup-*.exe</code>
           {' · '}
           <a
             className="inline-flex items-center gap-0.5 text-[#1e3a8a] hover:underline"

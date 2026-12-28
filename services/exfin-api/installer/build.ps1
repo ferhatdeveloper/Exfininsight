@@ -5,7 +5,7 @@
 #   - NSIS 3.x (choco install nssm nsis)  → makensis.exe
 #
 # Cikti:
-#   installer\output\EXFIN.InsightAPI-Setup-<version>.exe
+#   installer\output\EXFIN.API-Setup-<version>.exe
 #
 # Kullanim:
 #   cd services\exfin-api\installer
@@ -13,7 +13,7 @@
 #   .\build.ps1 -Version 1.0.1
 
 param(
-    [string]$Version = "1.0.42"
+    [string]$Version = "1.0.43"
 )
 
 $ErrorActionPreference = "Stop"
@@ -21,7 +21,7 @@ $InstallerRoot = $PSScriptRoot
 $OutputDir = Join-Path $InstallerRoot "output"
 $Stage = Join-Path $InstallerRoot "payload"
 $NsiTemplate = Join-Path $InstallerRoot "setup.nsi"
-$OutName = "EXFIN.InsightAPI-Setup-$Version.exe"
+$OutName = "EXFIN.API-Setup-$Version.exe"
 $OutFile = Join-Path $OutputDir $OutName
 
 Write-Host "== EXFIN API installer ==" -ForegroundColor Cyan

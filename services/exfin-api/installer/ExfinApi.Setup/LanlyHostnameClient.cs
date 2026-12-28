@@ -58,11 +58,16 @@ public static class LanlyHostnameClient
 
         var port = apiPort > 0 ? apiPort : 8000;
         var origin = $"http://127.0.0.1:{port}";
+        var lanHost = ServiceHelper.GetLanHintHost();
+        var lanOrigin = string.IsNullOrWhiteSpace(lanHost) || lanHost == "127.0.0.1"
+            ? null
+            : $"http://{lanHost}:{port}";
 
         var payload = new Dictionary<string, object?>
         {
             ["code"] = code,
             ["origin"] = origin,
+            ["lan_origin"] = lanOrigin,
             ["port"] = port,
             ["register_token"] = RegisterToken(),
             ["display_name"] = string.IsNullOrWhiteSpace(displayName) ? null : displayName.Trim(),
@@ -74,7 +79,7 @@ public static class LanlyHostnameClient
             http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             http.DefaultRequestHeaders.TryAddWithoutValidation(
                 "User-Agent",
-                "EXFIN-Insight-API-Setup/1.0");
+                "EXFIN-API-Setup/1.0");
 
             var json = JsonSerializer.Serialize(payload);
             using var content = new StringContent(json, Encoding.UTF8, "application/json");
@@ -172,7 +177,7 @@ public static class LanlyHostnameClient
             {
                 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
                 http.DefaultRequestHeaders.TryAddWithoutValidation(
-                    "User-Agent", "EXFIN-Insight-API-Setup/1.0");
+                    "User-Agent", "EXFIN-API-Setup/1.0");
                 using var res = await http.GetAsync(baseUrl + "/api/v1/health", ct)
                     .ConfigureAwait(false);
                 var body = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);

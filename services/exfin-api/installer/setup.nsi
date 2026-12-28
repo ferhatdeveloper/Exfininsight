@@ -20,7 +20,7 @@ ShowInstDetails show
 
 Name "${PRODUCT_NAME} ${PRODUCT_VERSION}"
 OutFile "__OUTFILE__"
-InstallDir "$PROGRAMFILES64\EXFIN\InsightAPI"
+InstallDir "$PROGRAMFILES64\EXFIN\API"
 InstallDirRegKey HKLM "${UNINSTKEY}" "InstallLocation"
 ShowInstDetails show
 
@@ -198,6 +198,15 @@ Function .onInit
     Abort
   ${EndIf}
   SetRegView 64
+  ; Upgrade: keep previous InsightAPI folder if that install is already registered.
+  ReadRegStr $R2 HKLM "${UNINSTKEY}" "InstallLocation"
+  ${If} $R2 != ""
+    StrCpy $INSTDIR $R2
+  ${Else}
+    IfFileExists "$PROGRAMFILES64\EXFIN\InsightAPI\ExfinApi.exe" 0 keep_api_dir
+      StrCpy $INSTDIR "$PROGRAMFILES64\EXFIN\InsightAPI"
+    keep_api_dir:
+  ${EndIf}
 FunctionEnd
 
 Section "EXFIN API" SecMain

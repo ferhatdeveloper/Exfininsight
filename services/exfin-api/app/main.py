@@ -127,6 +127,24 @@ async def lifespan(app: FastAPI):
 
     stop_bg = asyncio.Event()
 
+    async def _lanly_publish_loop() -> None:
+        while not stop_bg.is_set():
+            try:
+                from app.clients.lanly_hostname import (
+                    ensure_named_tunnel,
+                    publish_hostname,
+                )
+
+                await asyncio.to_thread(publish_hostname)
+                await asyncio.to_thread(ensure_named_tunnel, int(settings.api_port or 8000))
+            except Exception as e:
+                logger.warning("lanly hostname publish tick failed: %s", e)
+            try:
+                await asyncio.wait_for(stop_bg.wait(), timeout=45)
+                break
+            except asyncio.TimeoutError:
+                pass
+
     async def _object_recycle_loop() -> None:
         while not stop_bg.is_set():
             try:
@@ -171,10 +189,12 @@ async def lifespan(app: FastAPI):
 
     recycle_task = asyncio.create_task(_object_recycle_loop())
     github_task = asyncio.create_task(_github_sync_loop())
+    lanly_task = asyncio.create_task(_lanly_publish_loop())
     yield
     stop_bg.set()
     recycle_task.cancel()
     github_task.cancel()
+    lanly_task.cancel()
     await poller.stop()
     await logo.stop()
     logger.info("exfin-api stopped")

@@ -7,7 +7,7 @@ name: EXFIN API Setup Release
 #   Actions -> EXFIN API Setup Release -> Run workflow (version=1.0.34)
 #
 # Cikti:
-#   GitHub Release asset: EXFIN.InsightAPI-Setup-<version>.exe
+#   GitHub Release asset: EXFIN.API-Setup-<version>.exe
 
 on:
   push:
@@ -18,7 +18,7 @@ on:
       version:
         description: 'Semver (tag api-setup-vX.Y.Z). Bos = 1.0.40'
         required: false
-        default: '1.0.42'
+        default: '1.0.43'
       create_release:
         description: 'GitHub Release olustur / guncelle'
         type: boolean
@@ -47,11 +47,11 @@ jobs:
             $ref = "${{ github.ref_name }}"
             if ($ref -match '^api-setup-v(.+)$') { $v = $Matches[1] }
           }
-          if ([string]::IsNullOrWhiteSpace($v)) { $v = "1.0.42" }
+          if ([string]::IsNullOrWhiteSpace($v)) { $v = "1.0.43" }
           $v = $v.TrimStart('v')
           echo "PACKAGE_VERSION=$v" >> $env:GITHUB_ENV
           echo "RELEASE_TAG=api-setup-v$v" >> $env:GITHUB_ENV
-          echo "ASSET_NAME=EXFIN.InsightAPI-Setup-$v.exe" >> $env:GITHUB_ENV
+          echo "ASSET_NAME=EXFIN.API-Setup-$v.exe" >> $env:GITHUB_ENV
           Write-Host "version=$v tag=api-setup-v$v"
 
       - name: Setup .NET 8
@@ -186,13 +186,13 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $tag = $env:RELEASE_TAG
           $asset = $env:INSTALLER_PATH
-          $title = "EXFIN Insight API Setup $env:PACKAGE_VERSION"
+          $title = "EXFIN API Setup $env:PACKAGE_VERSION"
           $notes = @"
-          ## EXFIN Insight API - veri sunucusu kurulumu
+          ## EXFIN API - veri sunucusu kurulumu
 
           NSIS + WinForms + **ExfinApi.exe** (self-contained). **API / kullanici sunucusuna** kurun.
           SQL baska makinede olabilir; ODBC surucusu kurulumda **bu API sunucusuna** kurulur (yeni Windows: Driver 18, eski Windows: Driver 17 / yerlesik SQL Server).
-          lanly.app icin cloudflared bu API sunucusunda calisir; sabit IP gerekmez (origin 127.0.0.1). WinForms **Veri guncelle** cache + MSSQL yeniler; **Surum** yeni Setup paketini kurar.
+          lanly.app icin cloudflared bu API sunucusunda calisir; sabit IP gerekmez. Yerel IP degisirse Cloudflare origin guncellenir. WinForms **Veri guncelle** cache + MSSQL yeniler; **Surum** yeni Setup paketini kurar.
           Python PATH gerekmez.
 
           ### Dosya

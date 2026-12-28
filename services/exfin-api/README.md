@@ -20,7 +20,7 @@ FastAPI servisi: LOGO ERP sorgularını **sorgu havuzu + MSSQL** ile yürütür.
 # Build (Windows: .NET 8 SDK + NSIS)
 cd services\exfin-api\installer
 .\build.ps1
-# → output\EXFIN.InsightAPI-Setup-1.0.0.exe
+# → output\EXFIN.API-Setup-1.0.0.exe
 
 # ERP / MSSQL sunucusunda yönetici olarak çalıştır
 # NSIS dosyaları kurar → WinForms Setup açılır (MSSQL + Object DLL + Service)

@@ -295,7 +295,7 @@ public sealed class LoginForm : Form
                         "\n\nPowerShell (yonetici):\n" +
                         "  nssm status ExfinApi\n" +
                         "  nssm get ExfinApi Application\n" +
-                        "  Get-Content 'C:\\Program Files\\EXFIN\\InsightAPI\\logs\\service.err.log' -Tail 40";
+                        "  Get-Content 'C:\\Program Files\\EXFIN\\API\\logs\\service.err.log' -Tail 40";
                 MessageBox.Show(body, "API yok", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }

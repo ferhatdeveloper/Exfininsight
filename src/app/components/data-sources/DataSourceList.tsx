@@ -226,7 +226,7 @@ export function DataSourceList() {
             </h1>
             <p className="mt-1 max-w-2xl text-sm text-slate-500">
               MSSQL ve Object DLL, veri sunucusundaki{' '}
-              <code className="rounded bg-slate-100 px-1 text-[11px]">EXFIN.InsightAPI-Setup.exe</code>{' '}
+              <code className="rounded bg-slate-100 px-1 text-[11px]">EXFIN.API-Setup.exe</code>{' '}
               (NSIS + WinForms) ile kurulur. Buradan istemci API adresini bağlayın.
             </p>
           </div>

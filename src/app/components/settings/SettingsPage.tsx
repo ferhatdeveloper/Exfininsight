@@ -78,7 +78,7 @@ export function SettingsPage() {
             <div className="rounded-xl border bg-white p-5 text-sm text-slate-600 space-y-3">
               <p>
                 <strong className="text-slate-800">İki parça kurulum:</strong> (1) Veri sunucusunda{' '}
-                <code className="rounded bg-slate-100 px-1 text-[11px]">EXFIN.InsightAPI-Setup.exe</code>{' '}
+                <code className="rounded bg-slate-100 px-1 text-[11px]">EXFIN.API-Setup.exe</code>{' '}
                 (NSIS + WinForms) — MSSQL + Object DLL + Service. (2) Bu BI istemcisinde{' '}
                 <Link to="/connections" className="font-medium text-[#1e3a8a] underline-offset-2 hover:underline">
                   /connections
