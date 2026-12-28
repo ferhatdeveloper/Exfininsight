@@ -608,7 +608,7 @@ FunctionEnd
 Function RunPreExtractRepair
   InitPluginsDir
   SetOutPath "$PLUGINSDIR"
-  File "__REPAIR_PS1__"
+  File "pre-extract-repair.ps1"
   StrCpy $R1 "STEP repair $INSTDIR"
   Call AppendSetupLog
   nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$PLUGINSDIR\pre-extract-repair.ps1" -InstallDir "$INSTDIR" -LogPath "${SETUP_LOG}"'
