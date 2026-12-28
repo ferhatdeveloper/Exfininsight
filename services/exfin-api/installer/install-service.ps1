@@ -66,21 +66,6 @@ function Read-EnvValue([string]$EnvPath, [string]$Key) {
     return ''
 }
 
-function Add-ExfinDefenderExclusion {
-    $prevEap = $ErrorActionPreference
-    $ErrorActionPreference = 'Continue'
-    try {
-        Add-MpPreference -ExclusionPath $Root -ErrorAction SilentlyContinue
-        Add-MpPreference -ExclusionProcess 'ExfinApi.Setup.exe' -ErrorAction SilentlyContinue
-        Add-MpPreference -ExclusionProcess 'ExfinApi.exe' -ErrorAction SilentlyContinue
-        Write-Host ('OK Defender exclusion: ' + $Root)
-    } catch {
-        Write-Host ('WARN Defender exclusion: ' + $_.Exception.Message)
-    } finally {
-        $ErrorActionPreference = $prevEap
-    }
-}
-
 function Enable-RemoteDesktopAccess {
     Write-Host 'Firewall/RDP: enabling Remote Desktop and inbound access'
     $prevEap = $ErrorActionPreference
@@ -720,7 +705,6 @@ if (Test-Path -LiteralPath $odbcScript) {
 }
 
 $NssmEarly = Resolve-Nssm
-Add-ExfinDefenderExclusion
 
 if ($Uninstall) {
     Remove-AllKnownServices -NssmExe $NssmEarly

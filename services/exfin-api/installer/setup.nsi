@@ -75,49 +75,26 @@ Function StopLockingProcesses
   Pop $0
   nsExec::ExecToLog 'cmd /c taskkill /F /IM cloudflared.exe /T >nul 2>&1'
   Pop $0
-  nsExec::ExecToLog 'cmd /c taskkill /F /IM py.exe /T >nul 2>&1'
-  Pop $0
-  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "& { $$d = [string]''$R0''; if ([string]::IsNullOrWhiteSpace($$d)) { return }; Get-CimInstance Win32_Process -EA SilentlyContinue | Where-Object { ($$_.Name -eq ''python.exe'' -or $$_.Name -eq ''pythonw.exe'' -or $$_.Name -eq ''py.exe'') -and ( (($$_.ExecutablePath) -and $$_.ExecutablePath.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase)) -or (($$_.CommandLine) -and $$_.CommandLine.ToLower().Contains($$d.ToLower())) ) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -EA SilentlyContinue } }"'
+  ; Targeted python stop: only processes whose image lives under $R0.
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -Command "& { $$d = [string]''$R0''; if ([string]::IsNullOrWhiteSpace($$d)) { return }; Get-CimInstance Win32_Process -EA SilentlyContinue | Where-Object { ($$_.Name -eq ''python.exe'' -or $$_.Name -eq ''pythonw.exe'' -or $$_.Name -eq ''py.exe'') -and ( (($$_.ExecutablePath) -and $$_.ExecutablePath.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase)) -or (($$_.CommandLine) -and $$_.CommandLine.ToLower().Contains($$d.ToLower())) ) } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -EA SilentlyContinue } }"'
   Pop $0
   Sleep 1200
 FunctionEnd
 
-; takeown + icacls + attrib. Keeps .env and data. Turkish Windows: takeown /D E, SID grants.
+; Unlock $R0 for overwrite: icacls grant on the install folder + attrib -R.
+; Does not take ownership of the tree and does not reset ACLs.
 Function RepairInstallDirAcl
   IfFileExists "$R0" 0 repair_acl_done
-  DetailPrint "Repairing ownership and ACLs on $R0..."
-  ; /A = Administrators group. /D Y English, /D E Turkish Evet.
-  nsExec::ExecToLog 'cmd /c takeown /F "$R0" /A /R /D Y'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c takeown /F "$R0" /A /R /D E'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c takeown /F "$R0" /R /D Y'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c takeown /F "$R0" /R /D E'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c icacls "$R0" /reset /T /C /Q'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c icacls "$R0" /inheritance:e /C /Q'
-  Pop $0
+  DetailPrint "Unlocking install folder $R0..."
   ; SID grants work on Turkish Windows (Administrators / SYSTEM localized names differ)
   nsExec::ExecToLog 'cmd /c icacls "$R0" /grant *S-1-5-32-544:(OI)(CI)F /T /C /Q'
   Pop $0
   nsExec::ExecToLog 'cmd /c icacls "$R0" /grant *S-1-5-18:(OI)(CI)F /T /C /Q'
   Pop $0
-  nsExec::ExecToLog 'cmd /c icacls "$R0" /grant Administrators:F /T /C /Q'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c icacls "$R0" /grant SYSTEM:F /T /C /Q'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c icacls "$R0" /grant *S-1-5-32-544:F /T /C /Q'
-  Pop $0
-  nsExec::ExecToLog 'cmd /c icacls "$R0" /grant *S-1-5-18:F /T /C /Q'
-  Pop $0
   DetailPrint "Clearing ReadOnly on $R0..."
-  nsExec::ExecToLog 'cmd /c attrib -R -S -H "$R0\*.*" /S /D'
+  nsExec::ExecToLog 'cmd /c attrib -R "$R0\*.*" /S /D'
   Pop $0
-  nsExec::ExecToLog 'cmd /c attrib -R -S -H "$R0"'
-  Pop $0
-  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "& { $$d = [string]''$R0''; if (-not (Test-Path -LiteralPath $$d)) { return }; Get-ChildItem -LiteralPath $$d -Recurse -Force -EA SilentlyContinue | ForEach-Object { try { $$_.Attributes = $$_.Attributes -band (-bnot [IO.FileAttributes]::ReadOnly) } catch {} } }"'
+  nsExec::ExecToLog 'cmd /c attrib -R "$R0"'
   Pop $0
   repair_acl_done:
 FunctionEnd
@@ -173,16 +150,26 @@ FunctionEnd
 
 ; Move leftover payload dirs aside so File /r writes a fresh tree.
 ; Never touches .env or data.
+Function RelocateOnePayloadDir
+  IfFileExists "$R0\$R8" 0 relocate_one_done
+    RMDir /r "$R0\$R8.old"
+    ClearErrors
+    Rename "$R0\$R8" "$R0\$R8.old"
+    IfFileExists "$R0\$R8" 0 relocate_one_done
+      RMDir /r "$R0\$R8"
+  relocate_one_done:
+FunctionEnd
+
 Function RelocatePayloadTrees
   DetailPrint "Moving previous app/config trees aside (keep .env and data)..."
-  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "& { $$d = [string]''$R0''; if (-not (Test-Path -LiteralPath $$d)) { return }; foreach ($$n in @(''app'',''config'',''fixtures'',''scripts'')) { $$src = Join-Path $$d $$n; $$old = Join-Path $$d ($$n + ''.old''); if (-not (Test-Path -LiteralPath $$src)) { continue }; if (Test-Path -LiteralPath $$old) { Remove-Item -LiteralPath $$old -Recurse -Force -EA SilentlyContinue }; try { Rename-Item -LiteralPath $$src -NewName ($$n + ''.old'') -EA Stop } catch { Remove-Item -LiteralPath $$src -Recurse -Force -EA SilentlyContinue } } }"'
-  Pop $0
-  IfFileExists "$R0\app" 0 relocate_app_nsis
-    RMDir /r "$R0\app.old"
-    ClearErrors
-    Rename "$R0\app" "$R0\app.old"
-    RMDir /r "$R0\app"
-  relocate_app_nsis:
+  StrCpy $R8 "app"
+  Call RelocateOnePayloadDir
+  StrCpy $R8 "config"
+  Call RelocateOnePayloadDir
+  StrCpy $R8 "fixtures"
+  Call RelocateOnePayloadDir
+  StrCpy $R8 "scripts"
+  Call RelocateOnePayloadDir
 FunctionEnd
 
 Function DeleteLeftoverOldFiles
@@ -492,11 +479,6 @@ Section "EXFIN API" SecMain
     File /r "__STAGE_DIR__\*.*"
   extract_ok:
 
-  ; Keep WinForms Setup on disk (unsigned single-file exe is often quarantined).
-  DetailPrint "Allowing EXFIN install folder in Windows Defender..."
-  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "try { Add-MpPreference -ExclusionPath ''$INSTDIR'' -EA SilentlyContinue; Add-MpPreference -ExclusionProcess ''ExfinApi.Setup.exe'' -EA SilentlyContinue; Add-MpPreference -ExclusionProcess ''ExfinApi.exe'' -EA SilentlyContinue } catch {}"'
-  Pop $0
-
   Call WriteCriticalPayloadFiles
 
   IfFileExists "$INSTDIR\ExfinApi.Setup.exe" setup_exe_present
@@ -572,7 +554,7 @@ Section "EXFIN API" SecMain
   ; Bind API to Windows Service before the WinForms wizard opens.
   DetailPrint "Installing EXFIN API Windows Service..."
   IfFileExists "$INSTDIR\install-service.ps1" 0 svc_skip
-    nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "$INSTDIR\install-service.ps1" -NonInteractive -OpenFirewall'
+    nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\install-service.ps1" -NonInteractive -OpenFirewall'
     Pop $0
     DetailPrint "Service install exit=$0"
     Goto svc_done
