@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -70,6 +71,55 @@ def _sql_quote_literal(value: str) -> str:
         c for c in (value or "").strip() if c.isalnum() or c in ("_", "-", ".", "@")
     )
     return cleaned.replace("'", "''")
+
+
+def _passwords_match(given: str, stored: str) -> bool:
+    """Tam eşleşme; kopyala-yapıştır boşluğu için strip yedek (boş şifre kabul edilmez)."""
+    a = given or ""
+    b = stored or ""
+    if not a.strip() or not b.strip():
+        return False
+    if a == b:
+        return True
+    return a.strip() == b.strip()
+
+
+def _logo_rest_token_url(base: str) -> str:
+    """Katalog: POST /api/v1/token. Base zaten /api/v1 ise yalnızca /token eklenir."""
+    b = (base or "").strip().rstrip("/")
+    if not b:
+        return ""
+    low = b.lower()
+    if low.endswith("/api/v1"):
+        return f"{b}/token"
+    if low.endswith("/api"):
+        return f"{b}/v1/token"
+    return f"{b}/api/v1/token"
+
+
+def _firm_choice_from_conn(
+    conn: Any,
+    settings: Settings,
+    *,
+    env_tenant: str,
+    source: str,
+) -> Optional[dict[str, Any]]:
+    code = _norm_code(getattr(conn, "tenant_code", "") or "") or _norm_code(env_tenant) or "DEFAULT"
+    if not code:
+        return None
+    return {
+        "firm_code": code,
+        "name": getattr(conn, "name", None) or getattr(settings, "tenant_name", "") or code,
+        "api_base_url": getattr(conn, "api_base_url", "") or "",
+        "firm_no": getattr(conn, "firm_no", None) or settings.default_firm_no,
+        "period": getattr(conn, "period", None) or settings.default_period,
+        "connection_id": None if getattr(conn, "id", "") == "env-fallback" else getattr(conn, "id", None),
+        "is_default": bool(getattr(conn, "is_default", False)),
+        "source": source,
+        "database": getattr(conn, "mssql_database", "") or "",
+        "mssql_host": getattr(conn, "mssql_host", "") or "",
+        "integration_type": "TigerWings",
+    }
 
 
 async def _user_exists_in_logo(
@@ -186,21 +236,21 @@ async def _authenticate_against_conn(
     if (
         conn.logo_username
         and username.lower() == conn.logo_username.strip().lower()
-        and password == (conn.logo_password or "")
+        and _passwords_match(password, conn.logo_password or "")
     ):
         return "connection_logo", display_name
 
     if (
         settings.logo_rest_username
         and username.lower() == settings.logo_rest_username.strip().lower()
-        and password == (settings.logo_rest_password or "")
+        and _passwords_match(password, settings.logo_rest_password or "")
     ):
         return "env_logo_rest", display_name
 
     if (
         settings.logo_object_username
         and username.lower() == settings.logo_object_username.strip().lower()
-        and password == (settings.logo_object_password or "")
+        and _passwords_match(password, settings.logo_object_password or "")
     ):
         return "env_logo_object", display_name
 
@@ -220,11 +270,124 @@ async def _authenticate_against_conn(
     if (
         conn.mssql_user
         and username.lower() == conn.mssql_user.strip().lower()
-        and password == (conn.mssql_password or "")
+        and _passwords_match(password, conn.mssql_password or "")
     ):
         return "mssql_service_account", display_name
 
     return None, display_name
+
+
+async def _try_logo_object_password(
+    *,
+    username: str,
+    password: str,
+    firm_no: str,
+    period: str,
+) -> bool:
+    """Logo Object COM Login — Setup'taki probe_login ile aynı doğrulama (yazma yok)."""
+    try:
+        from app.clients.logo_object_adapter import get_logo_object_adapter
+
+        adapter = get_logo_object_adapter()
+        result = await asyncio.to_thread(
+            adapter.probe_login,
+            username=username,
+            password=password,
+            firm_no=firm_no or "001",
+            period=period or "01",
+        )
+        return bool(isinstance(result, dict) and result.get("ok"))
+    except Exception as e:  # noqa: BLE001
+        logger.debug("logo object login skipped: %s", type(e).__name__)
+        return False
+
+
+async def _try_logo_rest_password(
+    settings: Settings,
+    *,
+    username: str,
+    password: str,
+    firm_no: str,
+    base_url: str = "",
+) -> bool:
+    """Katalog kanıtı: POST /api/v1/token (grant_type=password)."""
+    token_url = _logo_rest_token_url(base_url or settings.logo_rest_base_url or "")
+    if not token_url:
+        return False
+    try:
+        import httpx
+    except ImportError:
+        return False
+    body = {
+        "grant_type": "password",
+        "username": username,
+        "password": password,
+        "firmno": str(firm_no or settings.default_firm_no or "001"),
+    }
+    try:
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+            resp = await client.post(
+                token_url,
+                data=body,
+                headers={
+                    "Content-Type": "application/x-www-form-urlencoded",
+                    "Accept": "application/json",
+                },
+            )
+        return 200 <= int(resp.status_code) < 300
+    except Exception as e:  # noqa: BLE001
+        logger.debug("logo rest token skipped: %s", type(e).__name__)
+        return False
+
+
+async def _verify_logo_erp_credentials(
+    settings: Settings,
+    *,
+    username: str,
+    password: str,
+    connections: list[Any],
+) -> Optional[str]:
+    """
+    Logo ERP uygulama şifresi: Object COM Login, yoksa REST token.
+    MSSQL L_USERS şifre kolonu katalogda yok — uydurulmaz.
+    """
+    seen: set[tuple[str, str, str]] = set()
+    candidates: list[tuple[str, str, str]] = []
+    for conn in connections or []:
+        firm = str(getattr(conn, "firm_no", None) or settings.default_firm_no or "001")
+        per = str(getattr(conn, "period", None) or settings.default_period or "01")
+        rest = str(getattr(conn, "logo_rest_base_url", "") or settings.logo_rest_base_url or "")
+        key = (firm, per, rest)
+        if key in seen:
+            continue
+        seen.add(key)
+        candidates.append(key)
+    if not candidates:
+        candidates.append(
+            (
+                str(settings.default_firm_no or "001"),
+                str(settings.default_period or "01"),
+                str(settings.logo_rest_base_url or ""),
+            )
+        )
+
+    for firm, per, rest in candidates:
+        if await _try_logo_object_password(
+            username=username,
+            password=password,
+            firm_no=firm,
+            period=per,
+        ):
+            return "logo_object"
+        if await _try_logo_rest_password(
+            settings,
+            username=username,
+            password=password,
+            firm_no=firm,
+            base_url=rest,
+        ):
+            return "logo_rest"
+    return None
 
 
 async def _enrich_display_name(
@@ -352,7 +515,7 @@ async def logo_identify(
     """
     username = (body.username or "").strip()
     password = body.password or ""
-    if not username or not password:
+    if not username or not password.strip():
         raise HTTPException(status_code=400, detail="username ve password gerekli")
 
     # Kurulum tenant'ı için merkez lisans (pasif / süresi dolmuş)
@@ -406,25 +569,18 @@ async def logo_identify(
             continue
         matched_any = True
         display_name = await _enrich_display_name(mssql, conn, username, display_name)
-        code = _norm_code(conn.tenant_code) or _norm_code(env_tenant) or "DEFAULT"
-        key = f"{code}|{(conn.api_base_url or '').lower()}"
-        if code and key not in seen:
+        choice = _firm_choice_from_conn(
+            conn,
+            settings,
+            env_tenant=env_tenant,
+            source="connection" if conn.id != "env-fallback" else "env_fallback",
+        )
+        if not choice:
+            continue
+        key = f"{choice['firm_code']}|{(choice.get('api_base_url') or '').lower()}"
+        if choice["firm_code"] and key not in seen:
             seen.add(key)
-            firms.append(
-                {
-                    "firm_code": code,
-                    "name": conn.name or getattr(settings, "tenant_name", "") or code,
-                    "api_base_url": conn.api_base_url or "",
-                    "firm_no": conn.firm_no or settings.default_firm_no,
-                    "period": conn.period or settings.default_period,
-                    "connection_id": conn.id if conn.id != "env-fallback" else None,
-                    "is_default": bool(conn.is_default),
-                    "source": "connection" if conn.id != "env-fallback" else "env_fallback",
-                    "database": conn.mssql_database or "",
-                    "mssql_host": conn.mssql_host or "",
-                    "integration_type": "TigerWings",
-                }
-            )
+            firms.append(choice)
 
     # 2b) Connection listesi boş / eşleşmedi ama .env Logo kimliği tuttu → tek firma
     if not firms:
@@ -436,7 +592,7 @@ async def logo_identify(
         if (
             env_user
             and username.lower() == env_user.lower()
-            and password == env_pass
+            and _passwords_match(password, env_pass)
         ):
             fb = store.env_fallback(tenant_code=env_tenant or None)
             code = _norm_code(env_tenant) or (
@@ -459,6 +615,46 @@ async def logo_identify(
             )
             matched_any = True
 
+    # 2c) Kurulum servis hesabı değilse Logo ERP şifresini Object/REST ile doğrula
+    if not firms:
+        erp_method = await _verify_logo_erp_credentials(
+            settings,
+            username=username,
+            password=password,
+            connections=connections,
+        )
+        if erp_method:
+            matched_any = True
+            for conn in connections:
+                if not conn.mssql_ready and not conn.logo_username:
+                    continue
+                display_name = await _enrich_display_name(
+                    mssql, conn, username, display_name
+                )
+                choice = _firm_choice_from_conn(
+                    conn,
+                    settings,
+                    env_tenant=env_tenant,
+                    source=erp_method,
+                )
+                if not choice:
+                    continue
+                key = f"{choice['firm_code']}|{(choice.get('api_base_url') or '').lower()}"
+                if choice["firm_code"] and key not in seen:
+                    seen.add(key)
+                    firms.append(choice)
+            if not firms:
+                fb = store.env_fallback(tenant_code=env_tenant or None)
+                if fb:
+                    choice = _firm_choice_from_conn(
+                        fb,
+                        settings,
+                        env_tenant=env_tenant,
+                        source=erp_method,
+                    )
+                    if choice:
+                        firms.append(choice)
+
     # ACL satırlarını birleştir (uzak şube API URL'leri)
     if acl_rows:
         # ACL varsa: şifre en az bir connection'da tuttuysa veya tek env login
@@ -466,7 +662,7 @@ async def logo_identify(
         if (
             settings.logo_rest_username
             and username.lower() == settings.logo_rest_username.strip().lower()
-            and password == (settings.logo_rest_password or "")
+            and _passwords_match(password, settings.logo_rest_password or "")
         ):
             env_ok = True
         if not matched_any and not env_ok and firms:
@@ -526,7 +722,7 @@ async def logo_login(
     1) Tenant bağlantısı (firm_connections / env)
     2) Bağlantıdaki kayıtlı logo_username/password eşleşmesi
     3) MSSQL SQL login (verilen user/pass ile tenant DB)
-    4) Servis MSSQL ile L_USERS varlık kontrolü + servis hesabı şifresi (yalnızca aynı kullanıcı)
+    4) Logo ERP şifresi: Object COM Login, yoksa REST POST /api/v1/token
     """
     if not settings.jwt_secret and not settings.api_key:
         raise HTTPException(
@@ -539,7 +735,7 @@ async def logo_login(
     password = body.password or ""
     if len(firm_code) < 2:
         raise HTTPException(status_code=400, detail="firm_code gerekli (min 2)")
-    if not username or not password:
+    if not username or not password.strip():
         raise HTTPException(status_code=400, detail="username ve password gerekli")
 
     # Env tenant kısıtı: kurulumda tek firma varsa kod eşleşmeli
@@ -584,6 +780,13 @@ async def logo_login(
         username=username,
         password=password,
     )
+    if not auth_method:
+        auth_method = await _verify_logo_erp_credentials(
+            settings,
+            username=username,
+            password=password,
+            connections=[conn],
+        )
     if not auth_method:
         raise HTTPException(status_code=401, detail="Invalid firm code or credentials")
 

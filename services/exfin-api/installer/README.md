@@ -54,7 +54,7 @@ Tek dataset varsa adım 2 atlanır. Kurulum tamamsa EXE doğrudan **Login** aça
 - Setup → Entegrasyonlar → Ekle (ör. LOGO2026 host `127.0.0.1`, LOGO2025 host `192.168.1.10`).
 - Kayıt: `data/firm_connections.json` (her biri ayrı `tenant_code` + ayrı `mssql_host` olabilir).
 - Varsayılan satır → `.env` `MSSQL_*`.
-- Login: aynı Hub’da dataset seçimi; boş Logo alanları → `ADMIN` / `142536`.
+- Login: aynı Hub’da dataset seçimi; Logo ERP kullanıcı + şifre (Object COM Login / REST token). Boş Logo alanları kurulumdaki servis hesabına düşer.
 - Örnek şablon: `docs/examples/firm_connections.dual-host.example.json` (şifre placeholder).
 - Detay / adımlar: `docs/multi-api-datasets.md`.
 - **İki SQL host** (ör. Hub `.9` / LOGO2026 + DATA `.10` / LOGO2025): iki satır manuel; keşif yalnızca aynı server DB’lerini gösterir. Firewall `.9` → `.10:1433`. Web Hub URL: `http://192.168.1.9:8000`. Detay: `docs/multi-api-datasets.md`.

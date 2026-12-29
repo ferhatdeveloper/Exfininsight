@@ -39,7 +39,7 @@ public sealed class LoginForm : Form
 
         var header = UiTheme.CreateHeader(
             "Kullanici girisi",
-            "Logo kimligi dogrulandiktan sonra firma / sube secilir.",
+            "Logo ERP kullanici ve sifre dogrulanir; sonra firma / sube secilir.",
             ClientSize.Width,
             subtitleLabel: _hint);
 
@@ -65,7 +65,7 @@ public sealed class LoginForm : Form
         y = AddField(_stepCredentials, "Sifre", _password, y, password: true);
         y = AddField(_stepCredentials, "Hub API port", _apiPort, y);
         var credNote = UiTheme.CreateSectionHint(
-            "Once kullanici bilgileri; sonra erisebildiginiz firma/sube listesi gelir.",
+            "Logo kullanici kodu + Logo sifresi. Bos birakilirsa kurulumdaki servis hesabi kullanilir.",
             440);
         credNote.Location = new Point(0, y + 8);
         credNote.Size = new Size(440, 40);
