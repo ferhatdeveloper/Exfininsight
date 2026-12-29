@@ -18,7 +18,7 @@ on:
       version:
         description: 'Semver (tag api-setup-vX.Y.Z). Bos = 1.0.40'
         required: false
-        default: '1.0.59'
+        default: '1.0.60'
       create_release:
         description: 'GitHub Release olustur / guncelle'
         type: boolean
@@ -47,7 +47,7 @@ jobs:
             $ref = "${{ github.ref_name }}"
             if ($ref -match '^api-setup-v(.+)$') { $v = $Matches[1] }
           }
-          if ([string]::IsNullOrWhiteSpace($v)) { $v = "1.0.59" }
+          if ([string]::IsNullOrWhiteSpace($v)) { $v = "1.0.60" }
           $v = $v.TrimStart('v')
           echo "PACKAGE_VERSION=$v" >> $env:GITHUB_ENV
           echo "RELEASE_TAG=api-setup-v$v" >> $env:GITHUB_ENV
@@ -72,6 +72,7 @@ jobs:
           Set-Location services\exfin-api
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
+          python -m pip install -r requirements-windows.txt
           python -m pip install "pyinstaller>=6.0"
           .\scripts\build-api-runtime.ps1
           $exe = Join-Path (Get-Location) "dist\ExfinApi.exe"

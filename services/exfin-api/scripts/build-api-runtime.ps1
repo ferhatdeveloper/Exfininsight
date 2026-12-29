@@ -27,6 +27,12 @@ Write-Host "Python: $Python"
 & $Python -m pip install -q -r (Join-Path $ApiRoot "requirements.txt")
 if ($LASTEXITCODE -ne 0) { Write-Error "pip install requirements failed" }
 
+$winReq = Join-Path $ApiRoot "requirements-windows.txt"
+if (Test-Path $winReq) {
+    & $Python -m pip install -q -r $winReq
+    if ($LASTEXITCODE -ne 0) { Write-Error "pip install requirements-windows failed" }
+}
+
 & $Python -m pip install -q "pyinstaller>=6.0"
 if ($LASTEXITCODE -ne 0) { Write-Error "pip install pyinstaller failed" }
 

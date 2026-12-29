@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from app.clients.connections import FirmConnection, get_connection_store
 from app.clients.mssql import get_mssql_client
 from app.config import get_settings
+from app.clients.logo_object_adapter import LogoObjectAdapter, _com_login_rejected
 from app.routers.auth import (
     _logo_rest_token_url,
     _passwords_match,
@@ -57,6 +58,24 @@ class PasswordMatchTests(unittest.TestCase):
             "http://127.0.0.1:32001/api/v1/token",
         )
         self.assertEqual(_logo_rest_token_url(""), "")
+
+    def test_com_login_rejected(self):
+        self.assertTrue(_com_login_rejected(False))
+        self.assertTrue(_com_login_rejected(0))
+        self.assertTrue(_com_login_rejected("False"))
+        self.assertFalse(_com_login_rejected(True))
+        self.assertFalse(_com_login_rejected(None))
+        self.assertFalse(_com_login_rejected(1))
+
+    def test_verify_user_login_skips_non_windows(self):
+        adapter = LogoObjectAdapter()
+        result = adapter.verify_user_login(
+            username="LOGO",
+            password="erp-secret",
+            firm_no="001",
+            period="01",
+        )
+        self.assertFalse(result.get("ok"))
 
 
 class LogoIdentifyErpTests(unittest.TestCase):

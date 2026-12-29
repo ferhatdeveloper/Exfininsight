@@ -284,13 +284,13 @@ async def _try_logo_object_password(
     firm_no: str,
     period: str,
 ) -> bool:
-    """Logo Object COM Login — Setup'taki probe_login ile aynı doğrulama (yazma yok)."""
+    """Logo Object COM Login(user, pass, firm) — no-args yedek yok."""
     try:
         from app.clients.logo_object_adapter import get_logo_object_adapter
 
         adapter = get_logo_object_adapter()
         result = await asyncio.to_thread(
-            adapter.probe_login,
+            adapter.verify_user_login,
             username=username,
             password=password,
             firm_no=firm_no or "001",
@@ -334,7 +334,16 @@ async def _try_logo_rest_password(
                     "Accept": "application/json",
                 },
             )
-        return 200 <= int(resp.status_code) < 300
+        if not (200 <= int(resp.status_code) < 300):
+            return False
+        try:
+            payload = resp.json()
+        except Exception:
+            return False
+        if not isinstance(payload, dict):
+            return False
+        token = payload.get("access_token") or payload.get("accessToken")
+        return bool(token)
     except Exception as e:  # noqa: BLE001
         logger.debug("logo rest token skipped: %s", type(e).__name__)
         return False

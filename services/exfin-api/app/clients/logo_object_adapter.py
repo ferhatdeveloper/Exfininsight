@@ -107,6 +107,17 @@ class LogoObjectBusy(Exception):
     """Object yazma slot’u dolu (IDLE_POLICY=reject)."""
 
 
+def _com_login_rejected(raw: Any) -> bool:
+    """Unity Login False/0 dönerse kimlik reddedildi."""
+    if raw is False:
+        return True
+    if isinstance(raw, (int, float)) and raw == 0:
+        return True
+    if isinstance(raw, str) and raw.strip().lower() in {"false", "0"}:
+        return True
+    return False
+
+
 class LogoObjectAdapter:
     def __init__(self, settings: Optional[Settings] = None) -> None:
         self.settings = settings or get_settings()
@@ -831,6 +842,167 @@ if (Qry.OpenDirect()) {{
                         fn()
                     except Exception:
                         pass
+
+    def verify_user_login(
+        self,
+        *,
+        username: str,
+        password: str,
+        firm_no: str = "001",
+        period: str = "01",
+        progid: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """
+        Hub login: COM Login(user, pass, firm[, period]) ile ERP sifresini dogrula.
+        probe_login'deki no-args yedegi yok — aksi halde sifre kontrolu atlanir.
+        """
+        from app.logo_object_log import log_object_event
+
+        if sys.platform != "win32":
+            return {"ok": False, "error": "Logo Object COM yalnizca Windows'ta."}
+        user = (username or "").strip()
+        if not user or password is None or str(password).strip() == "":
+            return {"ok": False, "error": "Logo kullanici ve sifre zorunlu."}
+        firm = (firm_no or "001").strip() or "001"
+        per = (period or "01").strip() or "01"
+        preferred = (
+            progid or self.settings.logo_object_progid or "UnityObjects.UnityApplication"
+        ).strip()
+
+        firm_args: list[Any] = [firm]
+        if firm.isdigit():
+            firm_args = [int(firm), firm, str(int(firm))]
+        per_args: list[Any] = [per]
+        if per.isdigit():
+            per_args = [int(per), per, str(int(per))]
+
+        com = None
+        pid = preferred
+        initialized = False
+        try:
+            try:
+                import pythoncom  # type: ignore
+
+                pythoncom.CoInitialize()
+                initialized = True
+            except Exception:
+                initialized = False
+            try:
+                com, pid = self._dispatch_com_progid(preferred)
+            except LogoObjectDisabled as e:
+                err = str(e)
+                log_object_event(
+                    "ERROR",
+                    err,
+                    op="verify_user_login",
+                    firm_no=firm,
+                    period=per,
+                    username=user,
+                    progid=preferred,
+                    success=False,
+                    error=err,
+                )
+                return {"ok": False, "error": err, "progid": preferred}
+
+            last_err = ""
+            with self._com_lock:
+                for login_name in ("Login", "Connect"):
+                    login_fn = getattr(com, login_name, None)
+                    if not callable(login_fn):
+                        continue
+                    for firm_arg in firm_args:
+                        for per_arg in per_args:
+                            try:
+                                raw = login_fn(user, password, firm_arg, per_arg)
+                            except TypeError:
+                                continue
+                            except Exception as e:
+                                last_err = f"{login_name}: {e}"
+                                continue
+                            if _com_login_rejected(raw):
+                                last_err = f"{login_name} kullanici/sifre reddetti"
+                                continue
+                            msg = (
+                                f"OK Object {login_name}(4arg) ProgID={pid} "
+                                f"firm={firm}/{per}"
+                            )
+                            log_object_event(
+                                "INFO",
+                                msg,
+                                op="verify_user_login",
+                                firm_no=firm,
+                                period=per,
+                                username=user,
+                                progid=pid,
+                                success=True,
+                                detail={"method": login_name + "(4arg)"},
+                            )
+                            return {
+                                "ok": True,
+                                "method": login_name + "(4arg)",
+                                "progid": pid,
+                                "firm_no": firm,
+                                "period": per,
+                                "username": user,
+                            }
+                        try:
+                            raw = login_fn(user, password, firm_arg)
+                        except TypeError:
+                            continue
+                        except Exception as e:
+                            last_err = f"{login_name}: {e}"
+                            continue
+                        if _com_login_rejected(raw):
+                            last_err = f"{login_name} kullanici/sifre reddetti"
+                            continue
+                        msg = f"OK Object {login_name}(3arg) ProgID={pid} firm={firm}"
+                        log_object_event(
+                            "INFO",
+                            msg,
+                            op="verify_user_login",
+                            firm_no=firm,
+                            period=per,
+                            username=user,
+                            progid=pid,
+                            success=True,
+                            detail={"method": login_name + "(3arg)"},
+                        )
+                        return {
+                            "ok": True,
+                            "method": login_name + "(3arg)",
+                            "progid": pid,
+                            "firm_no": firm,
+                            "period": per,
+                            "username": user,
+                        }
+            err = last_err or "Login kullanici/sifre dogrulanamadi"
+            log_object_event(
+                "ERROR",
+                err,
+                op="verify_user_login",
+                firm_no=firm,
+                period=per,
+                username=user,
+                progid=pid,
+                success=False,
+                error=err,
+            )
+            return {"ok": False, "error": err, "progid": pid}
+        finally:
+            for bye in ("Logout", "Disconnect", "Close", "Quit"):
+                fn = getattr(com, bye, None) if com is not None else None
+                if callable(fn):
+                    try:
+                        fn()
+                    except Exception:
+                        pass
+            if initialized:
+                try:
+                    import pythoncom  # type: ignore
+
+                    pythoncom.CoUninitialize()
+                except Exception:
+                    pass
 
     def _com_login(self, com: Any, firm: str, per: str) -> None:
         from app.logo_object_log import log_object_event
