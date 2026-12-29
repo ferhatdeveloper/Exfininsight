@@ -36,6 +36,29 @@ def _normalize_code(code: str) -> str:
     )
 
 
+def _ilike_exact(code: str) -> str:
+    """PostgREST ilike tam eşleşme; `_` `%` `*` joker kaçışı."""
+    return (
+        (code or "")
+        .replace("\\", "\\\\")
+        .replace("%", "\\%")
+        .replace("_", "\\_")
+        .replace("*", "\\*")
+    )
+
+
+def _pick_license_row(rows: list[Any], code: str) -> Optional[dict[str, Any]]:
+    wanted = (code or "").strip().lower()
+    dict_rows = [row for row in rows if isinstance(row, dict)]
+    for row in dict_rows:
+        if str(row.get("code") or "").strip() == code:
+            return row
+    for row in dict_rows:
+        if str(row.get("code") or "").strip().lower() == wanted:
+            return row
+    return None
+
+
 def _finalize_merkez_base(url: str) -> str:
     s = (url or "").strip().rstrip("/")
     if not s:
@@ -77,21 +100,36 @@ async def fetch_merkez_license(
     if len(code) < 2:
         return None
     base = _finalize_merkez_base(merkez_rest_url)
-    url = (
-        f"{base}/tenant_registry?code=eq.{quote(code)}"
-        "&select=code,display_name,is_active,max_users,license_expiry,"
+    select = (
+        "select=code,display_name,is_active,max_users,license_expiry,"
         "exfin_api_url,insight_api_url,firm_locked"
     )
+    url = f"{base}/tenant_registry?code=eq.{quote(code)}&{select}"
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
             res = await client.get(url, headers={"Accept": "application/json"})
-        if res.status_code != 200:
-            logger.debug("merkez license HTTP %s: %s", res.status_code, res.text[:200])
+            if res.status_code != 200:
+                logger.debug("merkez license HTTP %s: %s", res.status_code, res.text[:200])
+                return None
+            rows = res.json()
+            row = _pick_license_row(rows if isinstance(rows, list) else [], code)
+            if row is None:
+                # Hub tenant_code küçük harf; merkez kaydı BESTCOM gibi büyük harf olabilir.
+                ci_url = (
+                    f"{base}/tenant_registry?code=ilike.{quote(_ilike_exact(code))}&{select}"
+                )
+                ci_res = await client.get(ci_url, headers={"Accept": "application/json"})
+                if ci_res.status_code != 200:
+                    logger.debug(
+                        "merkez license ilike HTTP %s: %s",
+                        ci_res.status_code,
+                        ci_res.text[:200],
+                    )
+                    return None
+                ci_rows = ci_res.json()
+                row = _pick_license_row(ci_rows if isinstance(ci_rows, list) else [], code)
+        if row is None:
             return None
-        rows = res.json()
-        if not isinstance(rows, list) or not rows:
-            return None
-        row = rows[0]
         max_users = row.get("max_users")
         try:
             max_u = int(max_users) if max_users is not None else 5

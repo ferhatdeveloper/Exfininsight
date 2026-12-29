@@ -1,8 +1,91 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import path from 'path'
+import http from 'node:http'
+import https from 'node:https'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+
+function hubUpstreamFromCookie(cookieHeader?: string, fallback = ''): string {
+  const raw = String(cookieHeader || '')
+  const m = raw.match(/(?:^|;\s*)exfin_upstream=([^;]+)/)
+  if (m?.[1]) {
+    try {
+      const u = decodeURIComponent(m[1]).replace(/\/$/, '')
+      if (/^https?:\/\//i.test(u)) return u
+    } catch {
+      /* ignore */
+    }
+  }
+  return fallback
+}
+
+function isHubProxyPath(url = ''): boolean {
+  const pathOnly = url.split('?')[0] || ''
+  return (
+    pathOnly === '/health' ||
+    pathOnly === '/docs' ||
+    pathOnly.startsWith('/docs/') ||
+    pathOnly === '/metrics' ||
+    pathOnly.startsWith('/metrics/') ||
+    pathOnly === '/api' ||
+    pathOnly.startsWith('/api/')
+  )
+}
+
+/** Vite 6 `proxy.router` cookie hedefini yok sayıyor; Hub’ı middleware ile yönlendir. */
+function exfinHubCookieProxyPlugin(): Plugin {
+  const envTarget = String(process.env.EXFIN_API_PROXY_TARGET || '')
+    .trim()
+    .replace(/\/$/, '')
+  const optionalFallback = /^https?:\/\//i.test(envTarget) ? envTarget : ''
+
+  return {
+    name: 'exfin-hub-cookie-proxy',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (!isHubProxyPath(req.url || '')) return next()
+
+        const upstream = hubUpstreamFromCookie(req.headers.cookie, optionalFallback)
+        if (!upstream) {
+          res.statusCode = 401
+          res.setHeader('Content-Type', 'application/json; charset=utf-8')
+          res.end(JSON.stringify({ detail: 'Hub cookie yok. Server Code ile giriş yapın.' }))
+          return
+        }
+
+        let target: URL
+        try {
+          target = new URL(req.url || '/', `${upstream}/`)
+        } catch {
+          res.statusCode = 502
+          res.setHeader('Content-Type', 'application/json; charset=utf-8')
+          res.end(JSON.stringify({ detail: 'Hub adresi geçersiz.' }))
+          return
+        }
+
+        const lib = target.protocol === 'https:' ? https : http
+        const headers = { ...req.headers, host: target.host }
+        const proxyReq = lib.request(
+          target,
+          { method: req.method, headers },
+          (proxyRes) => {
+            res.writeHead(proxyRes.statusCode || 502, proxyRes.headers)
+            proxyRes.pipe(res)
+          },
+        )
+        proxyReq.on('error', (err) => {
+          if (!res.headersSent) {
+            res.statusCode = 502
+            res.setHeader('Content-Type', 'application/json; charset=utf-8')
+          }
+          res.end(JSON.stringify({ detail: `Hub proxy hatası: ${err.message}` }))
+        })
+        req.pipe(proxyReq)
+      })
+    },
+  }
+}
 
 
 function figmaAssetResolver() {
@@ -20,6 +103,7 @@ function figmaAssetResolver() {
 export default defineConfig({
   plugins: [
     figmaAssetResolver(),
+    exfinHubCookieProxyPlugin(),
     // The React and Tailwind plugins are both required for Make, even if
     // Tailwind is not being actively used – do not remove them
     react(),
@@ -100,70 +184,21 @@ export default defineConfig({
   server: {
     // Cloudflare Tunnel / trycloudflare.com Host header
     allowedHosts: ['.trycloudflare.com', '.lanly.app', '.retailex.app'],
-    proxy: (() => {
-      // Hub yalnızca cookie’den (Server Code → merkez tenant_registry → exfin_api_url).
-      // Cookie yoksa varsayılan tenant yok — 401.
-      // İsteğe bağlı EXFIN_API_PROXY_TARGET yalnızca açıkça set edilirse (yerel dev).
-      const envTarget = String(process.env.EXFIN_API_PROXY_TARGET || '')
-        .trim()
-        .replace(/\/$/, '');
-      const optionalFallback = /^https?:\/\//i.test(envTarget) ? envTarget : '';
-      const placeholder = 'http://127.0.0.1:9';
-      const upstreamFromCookie = (cookieHeader?: string) => {
-        const raw = String(cookieHeader || '');
-        const m = raw.match(/(?:^|;\s*)exfin_upstream=([^;]+)/);
-        if (m?.[1]) {
-          try {
-            const u = decodeURIComponent(m[1]).replace(/\/$/, '');
-            if (/^https?:\/\//i.test(u)) return u;
-          } catch {
-            /* ignore */
-          }
-        }
-        return optionalFallback;
-      };
-      const exfinProxy = {
-        target: optionalFallback || placeholder,
+    proxy: {
+      // Hub yönlendirmesi exfinHubCookieProxyPlugin içinde (cookie → Hub).
+      // Auth gateway (remote BI → loopback AUTH_URL erişilemez)
+      '/__auth': {
+        target: process.env.AUTH_PROXY_TARGET || 'http://127.0.0.1:3012',
+        changeOrigin: true,
+        rewrite: (p: string) => p.replace(/^\/__auth/, ''),
+      },
+      // RetailEX merkez (tenant_registry) — CORS bypass for login server code
+      '/__retailex-api': {
+        target: 'https://api.retailex.app',
         changeOrigin: true,
         secure: true,
-        router: (req: { headers: { cookie?: string } }) =>
-          upstreamFromCookie(req.headers.cookie) || placeholder,
-        bypass(
-          req: { headers: { cookie?: string }; url?: string },
-          res?: { statusCode: number; setHeader: (k: string, v: string) => void; end: (b: string) => void },
-        ) {
-          if (upstreamFromCookie(req.headers.cookie)) return;
-          if (res) {
-            res.statusCode = 401;
-            res.setHeader('Content-Type', 'application/json; charset=utf-8');
-            res.end(
-              JSON.stringify({
-                detail: 'Hub cookie yok. Server Code ile giriş yapın.',
-              }),
-            );
-          }
-          return req.url;
-        },
-      };
-      return {
-        '/api': exfinProxy,
-        '/docs': exfinProxy,
-        '/metrics': exfinProxy,
-        '/health': exfinProxy,
-        // Auth gateway (remote BI → loopback AUTH_URL erişilemez)
-        '/__auth': {
-          target: process.env.AUTH_PROXY_TARGET || 'http://127.0.0.1:3012',
-          changeOrigin: true,
-          rewrite: (p: string) => p.replace(/^\/__auth/, ''),
-        },
-        // RetailEX merkez (tenant_registry) — CORS bypass for login server code
-        '/__retailex-api': {
-          target: 'https://api.retailex.app',
-          changeOrigin: true,
-          secure: true,
-          rewrite: (p: string) => p.replace(/^\/__retailex-api/, ''),
-        },
-      };
-    })(),
+        rewrite: (p: string) => p.replace(/^\/__retailex-api/, ''),
+      },
+    },
   },
 })

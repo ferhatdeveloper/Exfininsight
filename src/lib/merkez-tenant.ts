@@ -136,18 +136,21 @@ function rewriteMerkezUrlForBrowser(url: string): string {
   }
 }
 
-export async function fetchTenantRegistryRow(serverCode: string): Promise<MerkezTenantRow> {
-  const q = String(serverCode || '').trim();
-  if (!q) throw new Error('Server Code boş olamaz.');
+/** PostgREST ilike tam eşleşme: `_` `%` `*` jokerlerini kaçır. */
+function escapePostgrestIlikeExact(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/[%_*]/g, (ch) => `\\${ch}`);
+}
 
+function pickTenantRegistryRow(rows: MerkezTenantRow[], q: string): MerkezTenantRow | null {
+  if (!rows.length) return null;
+  const exact = rows.find((row) => String(row.code || '').trim() === q);
+  if (exact) return exact;
+  const wanted = q.toLowerCase();
+  return rows.find((row) => String(row.code || '').trim().toLowerCase() === wanted) || null;
+}
+
+async function queryTenantRegistry(filter: string): Promise<MerkezTenantRow[]> {
   const base = getMerkezRestBaseUrl();
-  if (typeof window !== 'undefined' && window.location.protocol === 'https:' && /^http:\/\//i.test(base)) {
-    throw new Error(
-      `HTTPS sayfada HTTP merkez adresi kullanılamaz: ${base}. VITE_MERKEZ_REST_URL olarak HTTPS merkez girin.`,
-    );
-  }
-
-  const filter = UUID_RE.test(q) ? `id=eq.${encodeURIComponent(q)}` : `code=eq.${encodeURIComponent(q)}`;
   const url = rewriteMerkezUrlForBrowser(`${base}/tenant_registry?${filter}&select=*`);
 
   let res: Response;
@@ -164,11 +167,38 @@ export async function fetchTenantRegistryRow(serverCode: string): Promise<Merkez
   }
 
   const rows = (await res.json()) as MerkezTenantRow[];
-  if (!Array.isArray(rows) || rows.length === 0) {
-    throw new Error('Server Code bulunamadı. Kontrol edin.');
+  return Array.isArray(rows) ? rows : [];
+}
+
+export async function fetchTenantRegistryRow(serverCode: string): Promise<MerkezTenantRow> {
+  const q = String(serverCode || '').trim();
+  if (!q) throw new Error('Server Code boş olamaz.');
+
+  const base = getMerkezRestBaseUrl();
+  if (typeof window !== 'undefined' && window.location.protocol === 'https:' && /^http:\/\//i.test(base)) {
+    throw new Error(
+      `HTTPS sayfada HTTP merkez adresi kullanılamaz: ${base}. VITE_MERKEZ_REST_URL olarak HTTPS merkez girin.`,
+    );
   }
 
-  const row = rows[0]!;
+  let row: MerkezTenantRow | null = null;
+  if (UUID_RE.test(q)) {
+    const rows = await queryTenantRegistry(`id=eq.${encodeURIComponent(q)}`);
+    row = rows[0] || null;
+  } else {
+    // Giriş kodu küçük harfe çevrilir; merkez kaydı BESTCOM gibi büyük harf olabilir.
+    const exactRows = await queryTenantRegistry(`code=eq.${encodeURIComponent(q)}`);
+    row = pickTenantRegistryRow(exactRows, q);
+    if (!row) {
+      const pattern = escapePostgrestIlikeExact(q);
+      const ciRows = await queryTenantRegistry(`code=ilike.${encodeURIComponent(pattern)}`);
+      row = pickTenantRegistryRow(ciRows, q);
+    }
+  }
+
+  if (!row) {
+    throw new Error('Server Code bulunamadı. Kontrol edin.');
+  }
   if (row.is_active === false) {
     throw new Error('Bu Server Code pasif.');
   }
