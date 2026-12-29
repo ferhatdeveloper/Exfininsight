@@ -275,10 +275,7 @@ public sealed class MainForm : Form
                 ApplyFirmIdentityLock(fromMerkez: profile.MerkezSynced);
         }
 
-        // Logo kullanici/sifre UI'da bos kalsin — kullanici kendisi yazar.
-        // Kaydet/Upsert ederken bos alanlar varsayilan auth ile doldurulur (.env + connection).
-        _logoUser.Text = "";
-        _logoPass.Text = "";
+        // Yerel .env doluysa goster; bos ise Merkez doldurabilir. Kullanici yine duzenler.
         _logoUser.PlaceholderText = $"bos = {DefaultLoginCredentials.LogoUsername}";
         _logoPass.PlaceholderText = "bos = varsayilan auth";
 
@@ -341,6 +338,13 @@ public sealed class MainForm : Form
         SetIf(_apiPort, "API_PORT");
         SetIf(_firm, "DEFAULT_FIRM_NO");
         SetIf(_period, "DEFAULT_PERIOD");
+        SetIf(_logoUser, "LOGO_REST_USERNAME");
+        if (string.IsNullOrWhiteSpace(_logoUser.Text))
+            SetIf(_logoUser, "LOGO_OBJECT_USERNAME");
+        var logoPassEnv = TryReadEnvValue("LOGO_REST_PASSWORD")
+                          ?? TryReadEnvValue("LOGO_OBJECT_PASSWORD");
+        if (!string.IsNullOrEmpty(logoPassEnv))
+            _logoPass.Text = logoPassEnv;
         var dllRaw = TryReadEnvValue("LOGO_OBJECT_DLL_PATH");
         if (!string.IsNullOrWhiteSpace(dllRaw))
             _dllPath.Text = EnvWriter.NormalizeWindowsPath(dllRaw);
@@ -430,6 +434,8 @@ public sealed class MainForm : Form
             bool locked = false;
             int? logoFirm = null;
             int? logoPeriod = null;
+            string? logoUser = null;
+            string? logoDb = null;
 
             var rpc = MerkezTenantClient.TryFetchLicense(MerkezTenantClient.DefaultRestBase, firmCode);
             if (rpc is { Ok: true })
@@ -457,6 +463,26 @@ public sealed class MainForm : Form
                     locked = true;
                 logoFirm = row.LogoFirmNr;
                 logoPeriod = row.LogoPeriodNr;
+                if (!string.IsNullOrWhiteSpace(row.DefaultLogoUsername))
+                    logoUser = row.DefaultLogoUsername;
+                if (!string.IsNullOrWhiteSpace(row.LogoDb))
+                    logoDb = row.LogoDb;
+            }
+
+            var secrets = MerkezClient.GetLogoSecretsAsync(firmCode).GetAwaiter().GetResult();
+            string? logoPass = null;
+            if (secrets is not null)
+            {
+                if (!string.IsNullOrWhiteSpace(secrets.LogoUsername))
+                    logoUser = secrets.LogoUsername;
+                if (!string.IsNullOrEmpty(secrets.LogoPassword))
+                    logoPass = secrets.LogoPassword;
+                if (secrets.LogoFirmNr is > 0)
+                    logoFirm = secrets.LogoFirmNr;
+                if (secrets.LogoPeriodNr is > 0)
+                    logoPeriod = secrets.LogoPeriodNr;
+                if (!string.IsNullOrWhiteSpace(secrets.LogoDb))
+                    logoDb = secrets.LogoDb;
             }
 
             if (rpc is null && row is null)
@@ -485,10 +511,17 @@ public sealed class MainForm : Form
             else
                 PreviewPublicApiUrl();
 
-            if (logoFirm is > 0)
+            var overwriteLogo = !quiet;
+            if (logoFirm is > 0 && (overwriteLogo || string.IsNullOrWhiteSpace(_firm.Text) || _firm.Text.Trim() is "001" or "1"))
                 _firm.Text = logoFirm.Value.ToString("000");
-            if (logoPeriod is > 0)
+            if (logoPeriod is > 0 && (overwriteLogo || string.IsNullOrWhiteSpace(_period.Text) || _period.Text.Trim() is "01" or "1"))
                 _period.Text = logoPeriod.Value.ToString("00");
+            if (!string.IsNullOrWhiteSpace(logoUser) && (overwriteLogo || string.IsNullOrWhiteSpace(_logoUser.Text)))
+                _logoUser.Text = logoUser.Trim();
+            if (!string.IsNullOrEmpty(logoPass) && (overwriteLogo || string.IsNullOrEmpty(_logoPass.Text)))
+                _logoPass.Text = logoPass;
+            if (!string.IsNullOrWhiteSpace(logoDb) && (overwriteLogo || string.IsNullOrWhiteSpace(_mssqlDb.Text)))
+                _mssqlDb.Text = logoDb.Trim();
 
             if (locked || FirmRegistry.IsSetupCompleted())
                 ApplyFirmIdentityLock(fromMerkez: true);
@@ -507,7 +540,9 @@ public sealed class MainForm : Form
                 MessageBox.Show(
                     $"Merkezden yuklendi.\n\nFirma: {_firmName.Text} ({firmCode})\n" +
                     $"Lisans: {_licenseExpiry.Text}\nMax kullanici: {_maxUsers.Text}\n" +
-                    $"API URL: {_publicApiUrl.Text}",
+                    $"API URL: {_publicApiUrl.Text}\n" +
+                    $"Logo kullanici: {(string.IsNullOrWhiteSpace(_logoUser.Text) ? "(bos)" : _logoUser.Text)}\n" +
+                    $"Logo sifre: {(string.IsNullOrEmpty(_logoPass.Text) ? "(merkezde yok / yerel)" : "merkezden alindi")}",
                     "Merkez",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
@@ -526,6 +561,34 @@ public sealed class MainForm : Form
     {
         var t = (s ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim();
         return t.Length <= max ? t : t[..max] + "...";
+    }
+
+    /// <summary>Logo servis hesabini merkeze yazar. Sifre UI/log'a dusmez.</summary>
+    private void TryUpsertMerkezLogoSecrets(
+        string firmCode,
+        string logoUsername,
+        string logoPassword,
+        string firmNo,
+        string period)
+    {
+        try
+        {
+            var (ok, detail) = MerkezClient.UpsertLogoSecretsAsync(
+                    firmCode,
+                    logoUsername,
+                    logoPassword,
+                    firmNo,
+                    period,
+                    _mssqlDb.Text.Trim())
+                .GetAwaiter()
+                .GetResult();
+            if (!ok)
+                _status.Text = "Merkez Logo kaydi: " + TruncUi(detail, 80);
+        }
+        catch (Exception ex)
+        {
+            _status.Text = "Merkez Logo kaydi: " + TruncUi(ex.Message, 80);
+        }
     }
 
     private void ApplyFirmIdentityLock(bool fromMerkez)
@@ -1830,6 +1893,8 @@ public sealed class MainForm : Form
                 (_useGithubQueries.Checked && _githubSyncOnStart.Checked) ? "true" : "false",
             ["REALTIME_POLLER_ENABLED"] = "false",
             ["MERKEZ_REST_URL"] = MerkezTenantClient.DefaultRestBase,
+            ["MERKEZ_BRIDGE_URL"] = MerkezClient.DefaultBridgeBase,
+            ["MERKEZ_REGISTER_TOKEN"] = MerkezTenantClient.DefaultRegisterToken,
             ["MERKEZ_LICENSE_ENFORCED"] = "true",
         };
 
@@ -1967,6 +2032,7 @@ public sealed class MainForm : Form
                     : $"Merkez: yeni kayit ({rpc.Code}) — Server Code = {rpc.Code}";
                 if (!string.IsNullOrWhiteSpace(rpc.DisplayName))
                     firmName = rpc.DisplayName;
+                TryUpsertMerkezLogoSecrets(firmCode, logoUsername, logoPassword, firmNo, period);
             }
             else if (rpc.Error is "rpc_missing" or "permission" or "network"
                      || (rpc.Error?.StartsWith("http_") ?? false))
@@ -1993,6 +2059,7 @@ public sealed class MainForm : Form
                     merkezMsg = bridge.Created
                         ? $"Merkez (bridge): yeni kayit ({firmCode.ToLowerInvariant()})"
                         : $"Merkez (bridge): guncellendi / kilitli ({firmCode})";
+                    TryUpsertMerkezLogoSecrets(firmCode, logoUsername, logoPassword, firmNo, period);
                 }
                 else if (bridge.Locked)
                 {
@@ -2011,6 +2078,7 @@ public sealed class MainForm : Form
                         licenseExpiry = bridge.Row.LicenseExpiry;
                     }
                     ApplyFirmIdentityLock(fromMerkez: true);
+                    TryUpsertMerkezLogoSecrets(firmCode, logoUsername, logoPassword, firmNo, period);
                     var sameIdentity = string.Equals(
                         FirmRegistry.NormalizeFirmCode(_firmCode.Text),
                         firmCode,

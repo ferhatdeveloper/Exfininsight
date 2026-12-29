@@ -24,7 +24,7 @@ COMMENT ON COLUMN public.tenant_registry.insight_api_url IS
 COMMENT ON COLUMN public.tenant_registry.firm_locked IS
   'true ise code/display_name WinForms/Setup ile değiştirilemez.';
 COMMENT ON COLUMN public.tenant_registry.default_logo_username IS
-  'Varsayılan Logo kullanıcı (şifre yazılmaz).';
+  'Varsayılan Logo kullanıcı. Şifre tenant_logo_secrets tablosundadır (012).';
 
 -- Tek satırlık kurulum anahtarı (WinForms MERKEZ_REGISTER_TOKEN)
 CREATE TABLE IF NOT EXISTS public.exfin_provision_config (

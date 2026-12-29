@@ -155,6 +155,11 @@ class HostAdminHttpTests(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         body = r.json()
         self.assertIn("windows", body)
+        self.assertIn("server", body)
+        self.assertIn("hostname", body["server"])
+        self.assertIn("tenant_code", body["server"])
+        self.assertIn("server_id", body["server"])
+        self.assertEqual(body["server"].get("host_admin_base"), "/api/v1/host")
         if sys.platform != "win32":
             s = self.client.get("/api/v1/host/sessions", headers=self._admin_headers())
             self.assertEqual(s.status_code, 501)

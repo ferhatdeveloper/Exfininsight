@@ -19,7 +19,7 @@ COMMENT ON COLUMN public.tenant_registry.max_users IS
 COMMENT ON COLUMN public.tenant_registry.firm_locked IS
   'true ise code / display_name değiştirilemez (Setup ikinci açılış)';
 COMMENT ON COLUMN public.tenant_registry.default_logo_username IS
-  'Varsayılan Logo kullanıcı (ör. ADMIN). Şifre merkeze yazılmaz.';
+  'Varsayılan Logo kullanıcı (ör. ADMIN). Şifre tenant_logo_secrets içindedir.';
 
 -- Mevcut EXFIN satırlarını kilitle (opsiyonel güvenlik)
 -- UPDATE public.tenant_registry SET firm_locked = true WHERE notes ILIKE '%EXFIN%' AND firm_locked IS DISTINCT FROM true;

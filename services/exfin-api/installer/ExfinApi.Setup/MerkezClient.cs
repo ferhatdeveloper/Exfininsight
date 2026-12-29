@@ -46,8 +46,30 @@ public static class MerkezClient
         public int? LogoPeriodNr { get; set; }
         [JsonPropertyName("logo_db")]
         public string? LogoDb { get; set; }
+        [JsonPropertyName("logo_rest_api_url")]
+        public string? LogoRestApiUrl { get; set; }
         [JsonPropertyName("is_active")]
         public bool? IsActive { get; set; }
+    }
+
+    public sealed class LogoSecretsRow
+    {
+        [JsonPropertyName("code")]
+        public string? Code { get; set; }
+        [JsonPropertyName("logo_username")]
+        public string? LogoUsername { get; set; }
+        [JsonPropertyName("logo_password")]
+        public string? LogoPassword { get; set; }
+        [JsonPropertyName("has_password")]
+        public bool? HasPassword { get; set; }
+        [JsonPropertyName("logo_firm_nr")]
+        public int? LogoFirmNr { get; set; }
+        [JsonPropertyName("logo_period_nr")]
+        public int? LogoPeriodNr { get; set; }
+        [JsonPropertyName("logo_db")]
+        public string? LogoDb { get; set; }
+        [JsonPropertyName("logo_rest_api_url")]
+        public string? LogoRestApiUrl { get; set; }
     }
 
     public sealed class UpsertResult
@@ -291,6 +313,94 @@ public static class MerkezClient
         catch
         {
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Logo servis hesabi (kullanici + sifre) — kayit anahtari zorunlu.
+    /// tenant-get / PostgREST anon sifre donmez.
+    /// </summary>
+    public static async Task<LogoSecretsRow?> GetLogoSecretsAsync(
+        string firmCode,
+        string? registerToken = null,
+        CancellationToken ct = default)
+    {
+        var code = FirmRegistry.NormalizeFirmCode(firmCode).ToLowerInvariant();
+        if (code.Length < 2) return null;
+        var token = string.IsNullOrWhiteSpace(registerToken)
+            ? MerkezTenantClient.DefaultRegisterToken
+            : registerToken.Trim();
+        try
+        {
+            var (status, body) = await PostJsonAsync(
+                    $"{BridgeBaseUrl()}/api/merkez/tenant-logo-secrets",
+                    new { code, register_token = token },
+                    ct)
+                .ConfigureAwait(false);
+            if (status < 200 || status >= 300 || !TryParseJsonObject(body, out var root))
+                return null;
+            if (!root.TryGetProperty("ok", out var okEl) || okEl.ValueKind != JsonValueKind.True)
+                return null;
+            if (!root.TryGetProperty("row", out var rowEl) || rowEl.ValueKind != JsonValueKind.Object)
+                return null;
+            return JsonSerializer.Deserialize<LogoSecretsRow>(rowEl.GetRawText(), JsonOpts);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static async Task<(bool Ok, string Detail)> UpsertLogoSecretsAsync(
+        string firmCode,
+        string? logoUsername,
+        string? logoPassword,
+        string? logoFirmNo,
+        string? period,
+        string? mssqlDatabase,
+        string? logoRestApiUrl = null,
+        string? registerToken = null,
+        CancellationToken ct = default)
+    {
+        var code = FirmRegistry.NormalizeFirmCode(firmCode).ToLowerInvariant();
+        if (code.Length < 2)
+            return (false, "Firma kodu gecersiz.");
+        var token = string.IsNullOrWhiteSpace(registerToken)
+            ? MerkezTenantClient.DefaultRegisterToken
+            : registerToken.Trim();
+        var payload = new Dictionary<string, object?>
+        {
+            ["code"] = code,
+            ["register_token"] = token,
+            ["logo_username"] = string.IsNullOrWhiteSpace(logoUsername) ? null : logoUsername.Trim(),
+            ["logo_db"] = string.IsNullOrWhiteSpace(mssqlDatabase) ? null : mssqlDatabase.Trim(),
+            ["logo_rest_api_url"] = string.IsNullOrWhiteSpace(logoRestApiUrl) ? null : logoRestApiUrl.Trim(),
+        };
+        if (!string.IsNullOrEmpty(logoPassword))
+            payload["logo_password"] = logoPassword;
+        if (int.TryParse((logoFirmNo ?? "").Trim(), out var firmNr) && firmNr > 0)
+            payload["logo_firm_nr"] = firmNr;
+        if (int.TryParse((period ?? "").Trim(), out var periodNr) && periodNr > 0)
+            payload["logo_period_nr"] = periodNr;
+        try
+        {
+            var (status, body) = await PostJsonAsync(
+                    $"{BridgeBaseUrl()}/api/merkez/tenant-logo-secrets-upsert",
+                    payload,
+                    ct)
+                .ConfigureAwait(false);
+            if (status >= 200 && status < 300 && TryParseJsonObject(body, out var root)
+                && root.TryGetProperty("ok", out var okEl) && okEl.ValueKind == JsonValueKind.True)
+                return (true, "ok");
+            var err = body;
+            if (TryParseJsonObject(body, out var errRoot)
+                && errRoot.TryGetProperty("error", out var eEl))
+                err = eEl.GetString() ?? body;
+            return (false, $"HTTP {status}: {Trunc(err, 180)}");
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message);
         }
     }
 

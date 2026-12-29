@@ -208,6 +208,14 @@ class Settings(BaseSettings):
         default=True,
         validation_alias=AliasChoices("MERKEZ_LICENSE_ENFORCED"),
     )
+    merkez_bridge_url: str = Field(
+        default="https://retailex.app",
+        validation_alias=AliasChoices("MERKEZ_BRIDGE_URL", "EXFIN_MERKEZ_BRIDGE_URL"),
+    )
+    merkez_register_token: str = Field(
+        default="exfin-insight-register-v1",
+        validation_alias=AliasChoices("MERKEZ_REGISTER_TOKEN"),
+    )
 
     # Logo Object — varsayılan KAPALI (eski ENABLE_OBJECT_DESIGNER alias)
     logo_object_enabled: bool = Field(

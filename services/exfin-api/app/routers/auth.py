@@ -563,6 +563,13 @@ async def logo_identify(
         if fb and (fb.mssql_ready or fb.logo_username):
             connections = [fb]
 
+    from app.merkez_logo import hydrate_conn_logo_from_merkez
+
+    hydrated: list[Any] = []
+    for conn in connections:
+        hydrated.append(await hydrate_conn_logo_from_merkez(settings, conn))
+    connections = hydrated
+
     matched_any = False
     for conn in connections:
         if not conn.mssql_ready and not conn.logo_username:
@@ -772,6 +779,9 @@ async def logo_login(
             status_code=401,
             detail="Firma baglantisi bulunamadi — once Setup ile merkez DB kaydedin",
         )
+    from app.merkez_logo import hydrate_conn_logo_from_merkez
+
+    conn = await hydrate_conn_logo_from_merkez(settings, conn)
     # connection_id gönderildiyse tenant_code ile zorunlu eşleşsin
     if body.connection_id and conn.tenant_code and _norm_code(conn.tenant_code) != firm_code:
         raise HTTPException(

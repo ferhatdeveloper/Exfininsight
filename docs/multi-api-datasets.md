@@ -30,7 +30,7 @@ Ekran örneği (Integrations listesi): aynı tip (`TigerWings` / SQL Server) alt
 4. Web: Server Code = Hub kodu → Logo user/pass → **dataset listesi** (ad + DB).
 5. Oturumdayken üst çubuk **DatasetSwitcher** ile başka satıra geç (şifre doğrulama).
 
-Auth: kurulumdaki `logo_username` / `logo_password` (boşsa servis varsayılanı) **veya** Logo ERP kullanıcı şifresi (Object COM Login, yoksa REST `POST /api/v1/token`). Identify, kimliği tutan tüm satırları listeler.
+Auth: kurulumdaki `logo_username` / `logo_password` (boşsa servis varsayılanı; yerel boşsa merkezdeki Logo servis hesabı) **veya** Logo ERP kullanıcı şifresi (Object COM Login, yoksa REST `POST /api/v1/token`). Identify, kimliği tutan tüm satırları listeler. Merkez şifresi kayıt anahtarı olmadan okunmaz.
 
 API: `GET/POST /api/v1/connections` aynı store’u yönetir.
 

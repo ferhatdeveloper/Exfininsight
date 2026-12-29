@@ -8,10 +8,14 @@ Yıkıcı işlemler confirm=true ister. Parola loglanmaz.
 from __future__ import annotations
 
 import logging
+import os
+import platform
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query
 from pydantic import BaseModel, Field
+
+from app.config import get_settings
 
 from app.clients.windows_host import (
     HostAdminError,
@@ -61,6 +65,39 @@ class ServiceActionBody(BaseModel):
     delay_sec: int = Field(3, ge=2, le=30)
 
 
+def _server_identity(actor: Optional[str] = None) -> dict[str, Any]:
+    """Çoklu sunucu istemcisi için sabit kimlik. Mobil uygulama bu sözleşmeyi kullanır."""
+    settings = get_settings()
+    public = (
+        os.environ.get("PUBLIC_API_URL")
+        or os.environ.get("EXFIN_PUBLIC_API_URL")
+        or ""
+    ).strip().rstrip("/")
+    tenant = (getattr(settings, "tenant_code", "") or "").strip()
+    host = platform.node() or ""
+    out: dict[str, Any] = {
+        "server_id": (tenant or host or "local").strip().lower(),
+        "hostname": host,
+        "tenant_code": tenant,
+        "tenant_name": (getattr(settings, "tenant_name", "") or "").strip(),
+        "api_port": int(getattr(settings, "api_port", 8000) or 8000),
+        "public_api_url": public,
+        "host_admin_base": "/api/v1/host",
+    }
+    if actor:
+        out["actor"] = actor
+    return out
+
+
+def _with_server(payload: dict[str, Any], identity: Optional[dict] = None) -> dict[str, Any]:
+    out = dict(payload)
+    actor = None
+    if identity:
+        actor = str(identity.get("sub") or "") or None
+    out["server"] = _server_identity(actor)
+    return out
+
+
 def _raise_host(exc: HostAdminError) -> None:
     raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
 
@@ -77,13 +114,13 @@ def _need_confirm(body: ConfirmBody, action: str) -> None:
 async def get_host_status(identity: dict = Depends(require_host_admin)) -> dict[str, Any]:
     out = host_status()
     out["actor"] = identity.get("sub")
-    return out
+    return _with_server(out, identity)
 
 
 @router.get("/sessions")
-async def get_sessions(_: dict = Depends(require_host_admin)) -> dict[str, Any]:
+async def get_sessions(identity: dict = Depends(require_host_admin)) -> dict[str, Any]:
     try:
-        return list_sessions()
+        return _with_server(list_sessions(), identity)
     except HostAdminError as e:
         _raise_host(e)
         raise
@@ -103,7 +140,7 @@ async def post_disconnect(
             session_id,
             identity.get("sub"),
         )
-        return result
+        return _with_server(result, identity)
     except HostAdminError as e:
         _raise_host(e)
         raise
@@ -123,7 +160,7 @@ async def post_logoff(
             session_id,
             identity.get("sub"),
         )
-        return result
+        return _with_server(result, identity)
     except HostAdminError as e:
         _raise_host(e)
         raise
@@ -146,16 +183,16 @@ async def post_restart(
             body.delay_sec,
             identity.get("sub"),
         )
-        return result
+        return _with_server(result, identity)
     except HostAdminError as e:
         _raise_host(e)
         raise
 
 
 @router.get("/users")
-async def get_local_users(_: dict = Depends(require_host_admin)) -> dict[str, Any]:
+async def get_local_users(identity: dict = Depends(require_host_admin)) -> dict[str, Any]:
     try:
-        return list_local_users()
+        return _with_server(list_local_users(), identity)
     except HostAdminError as e:
         _raise_host(e)
         raise
@@ -179,16 +216,16 @@ async def post_password(
             result.get("username"),
             identity.get("sub"),
         )
-        return result
+        return _with_server(result, identity)
     except HostAdminError as e:
         _raise_host(e)
         raise
 
 
 @router.get("/programs")
-async def get_programs(_: dict = Depends(require_host_admin)) -> dict[str, Any]:
+async def get_programs(identity: dict = Depends(require_host_admin)) -> dict[str, Any]:
     try:
-        return list_installed_programs()
+        return _with_server(list_installed_programs(), identity)
     except HostAdminError as e:
         _raise_host(e)
         raise
@@ -197,19 +234,19 @@ async def get_programs(_: dict = Depends(require_host_admin)) -> dict[str, Any]:
 @router.get("/performance")
 async def get_performance(
     top: Optional[int] = Query(12, ge=0, le=50),
-    _: dict = Depends(require_host_admin),
+    identity: dict = Depends(require_host_admin),
 ) -> dict[str, Any]:
     try:
-        return performance_snapshot(top=int(top or 0))
+        return _with_server(performance_snapshot(top=int(top or 0)), identity)
     except HostAdminError as e:
         _raise_host(e)
         raise
 
 
 @router.get("/services")
-async def get_services(_: dict = Depends(require_host_admin)) -> dict[str, Any]:
+async def get_services(identity: dict = Depends(require_host_admin)) -> dict[str, Any]:
     try:
-        return list_windows_services()
+        return _with_server(list_windows_services(), identity)
     except HostAdminError as e:
         _raise_host(e)
         raise
@@ -242,7 +279,7 @@ async def post_service_start(
             service_name,
             identity.get("sub"),
         )
-        return result
+        return _with_server(result, identity)
     except HostAdminError as e:
         _raise_host(e)
         raise
@@ -270,7 +307,7 @@ async def post_service_stop(
             identity.get("sub"),
             bool(result.get("scheduled")),
         )
-        return result
+        return _with_server(result, identity)
     except HostAdminError as e:
         _raise_host(e)
         raise
@@ -298,7 +335,7 @@ async def post_service_restart(
             identity.get("sub"),
             bool(result.get("scheduled")),
         )
-        return result
+        return _with_server(result, identity)
     except HostAdminError as e:
         _raise_host(e)
         raise

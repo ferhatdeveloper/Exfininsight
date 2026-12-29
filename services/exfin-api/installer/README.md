@@ -26,7 +26,7 @@ RetailEX DeskApp / Portable modeline benzer **hafif** Windows kurulum:
 
 ### İlk kurulum (sihirbaz)
 
-1. **Firma** — Firma adı bir kez → RetailEX `tenant_registry` (Server Code); sonra ad/kod kilitli. Lisans / max kullanıcı merkezden okunur.
+1. **Firma** — Firma adı / kod → RetailEX merkez. Lisans / max kullanıcı ve **Logo kullanıcı, şifre, firma, dönem** merkezden okunur (şifre yalnızca kayıt anahtarlı `POST /api/merkez/tenant-logo-secrets`). Alanlar dolduktan sonra yerelde düzenlenip Kaydet ile yazılabilir.
 2. **Entegrasyonlar** — Birden fazla MSSQL dataset (ör. LOGO2026 @ `127.0.0.1` + LOGO2025 @ `192.168.1.10`). Ekle / Düzenle / Sil / Test / Varsayılan. Her satır `firm_connections.json` + login’de ayrı seçenek.
 3. **Object DLL** — Okuma: MSSQL. Opsiyonel “Yazma: Object”, “Object ile okuma (önerilmez)”, idle policy / max concurrent (`WRITE_ENABLED`, `READ_VIA_OBJECT`; MSSQL DML açılmaz).
 4. **API & servis** — Port, Logo firma no / dönem, LocalSystem Windows Service, AUTH_REQUIRED, **Firewall TCP (varsayılan seçili)**.
@@ -46,6 +46,8 @@ Firma kodu **önce sorulmaz** (web’de Server Code → Hub URL).
 Tek dataset varsa adım 2 atlanır. Kurulum tamamsa EXE doğrudan **Login** açar; `--setup` ile sihirbaz tekrarlanır.
 
 **Sunucu** (Login alt çubuk): bağlı Windows oturumları, bağlantı kes / oturum kapat, servis listesi / restart, yerel şifre, program listesi, performans. Yeniden başlatma, servis restart ve oturum kapatma onay ister. `ExfinApi` restart yanıt sonrası gecikmelidir. API `ExfinApi` LocalSystem olarak çalışmalıdır.
+
+Host yönetimi `GET/POST /api/v1/host/*` üzerindedir (admin JWT / API_KEY). WinForms bu API’yi çağırır. Çoklu sunucu mobil yöneticisi ayrı ve ilerideki iştir; her Windows kutusu kendi API host’udur.
 
 ### Multi-dataset (tek Hub) + Multi-API (çok Hub)
 
